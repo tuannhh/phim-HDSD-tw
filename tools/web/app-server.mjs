@@ -1,0 +1,418 @@
+// Máy chủ web của Phim HDSD TW — http://localhost:4720 (cố định).
+// - Chỉ nghe trên 127.0.0.1: trang web dùng trên chính máy này; điều khiển từ xa đi qua bot Telegram (không mở cổng).
+// - Chống trang web lạ gọi API (CSRF/DNS rebinding): kiểm Host, kiểm Origin, và mọi lệnh ghi phải có header "x-phim: 1".
+// - Việc nặng vào hàng đợi (tools/jobs.mjs), mỗi lúc chạy một việc.
+// - Bí mật (token Telegram/Vimeo, OAuth Google) chỉ nằm trong thư mục cấu hình, không bao giờ trả về trình duyệt.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { pipeline as pipe } from 'node:stream/promises';
+import { ROOT, IS_WIN, isMain, which } from '../platform.mjs';
+import { PORT, settings, saveSettings, VIENEU_PY, voicesDir, dataDir } from '../config.mjs';
+import { P, readJSON, writeJSON, exists, slugify } from '../lib.mjs';
+import * as ai from '../ai.mjs';
+import * as films from '../films.mjs';
+import * as jobs from '../jobs.mjs';
+import * as pipeline from '../pipeline.mjs';
+import * as assets from '../assets.mjs';
+import * as voices from '../voices.mjs';
+import * as script from '../steps/script.mjs';
+import { perf } from '../steps/render.mjs';
+import * as drive from './drive.mjs';
+import * as vimeo from './vimeo.mjs';
+import * as telegram from './telegram.mjs';
+import * as autostart from '../autostart.mjs';
+
+const VERSION = readJSON(path.join(ROOT, 'package.json')).version;
+const DIST = path.join(ROOT, 'web', 'dist');
+const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
+const ORIGINS = new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ico': 'image/x-icon', '.mp4': 'video/mp4', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.srt': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
+const LIMIT = { script: 50 << 20, source: 8 * 1024 ** 3, logo: 10 << 20, music: 60 << 20, voice: 60 << 20 };
+const UPLOAD_EXT = {
+  script: /\.(xlsx|docx|txt|md|csv|srt|pdf)$/i,
+  source: /\.(mp4|mov|mkv|webm|avi|m4v|xlsx|docx|txt|md|csv|srt|pdf)$/i,
+  logo: /\.(png|jpe?g|webp)$/i,
+  music: /\.(mp3|m4a|wav|aac|ogg)$/i,
+  voice: /\.(wav|mp3|m4a|flac|ogg|webm|aac)$/i,
+};
+
+class HttpError extends Error { constructor(status, msg, extra = {}) { super(msg); this.status = status; Object.assign(this, extra); } }
+const send = (res, status, body, headers = {}) => {
+  const data = Buffer.from(JSON.stringify(body));
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': data.length, 'cache-control': 'no-store', ...headers });
+  res.end(data);
+};
+async function body(req, max = 2 << 20) {
+  let size = 0; const chunks = [];
+  for await (const c of req) { size += c.length; if (size > max) throw new HttpError(413, 'Dữ liệu gửi lên quá lớn.'); chunks.push(c); }
+  if (!size) return {};
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'Dữ liệu không phải JSON hợp lệ.'); }
+}
+/** nhận file tải lên dạng thân request thô (trình duyệt gửi fetch(file)) → ghi vào dest; giới hạn dung lượng */
+async function receive(req, dest, max) {
+  const len = +(req.headers['content-length'] ?? 0);
+  if (len > max) throw new HttpError(413, `File quá lớn (tối đa ${Math.round(max / 2 ** 20)} MB).`);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const tmp = `${dest}.part`;
+  let size = 0;
+  const guard = new (await import('node:stream')).Transform({ transform(c, _e, cb) { size += c.length; if (size > max) cb(new HttpError(413, 'File quá lớn.')); else cb(null, c); } });
+  try { await pipe(req, guard, fs.createWriteStream(tmp)); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+  if (!size) { fs.rmSync(tmp, { force: true }); throw new HttpError(400, 'File rỗng.'); }
+  fs.renameSync(tmp, dest);
+  return { size };
+}
+const fileName = (q) => {
+  const n = path.basename(String(q.get('name') ?? '')).replace(/[\u0000-\u001f<>:"/\\|?*]+/g, ' ').trim().slice(0, 150);
+  if (!n || n.startsWith('.')) throw new HttpError(400, 'Thiếu tên file.');
+  return n;
+};
+
+/** gửi file (hỗ trợ Range để tua video/âm thanh trên trang) */
+function serveFile(req, res, f, { download = false } = {}) {
+  let st;
+  try { st = fs.statSync(f); } catch { throw new HttpError(404, 'Không thấy file.'); }
+  if (!st.isFile()) throw new HttpError(404, 'Không thấy file.');
+  const type = TYPES[path.extname(f).toLowerCase()] ?? 'application/octet-stream';
+  const base = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...(download ? { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(f))}` } : {}) };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+  if (m && (m[1] || m[2])) {
+    let a = m[1] ? +m[1] : st.size - +m[2], b = m[1] && m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
+    if (a < 0) a = 0;
+    if (a >= st.size || a > b) { res.writeHead(416, { 'content-range': `bytes */${st.size}` }); return res.end(); }
+    res.writeHead(206, { ...base, 'content-length': b - a + 1, 'content-range': `bytes ${a}-${b}/${st.size}` });
+    return fs.createReadStream(f, { start: a, end: b }).pipe(res);
+  }
+  res.writeHead(200, { ...base, 'content-length': st.size });
+  if (req.method === 'HEAD') return res.end();
+  fs.createReadStream(f).pipe(res);
+}
+
+const within = (root, rel) => {
+  const f = path.resolve(root, rel);
+  if (f !== root && !f.startsWith(root + path.sep)) throw new HttpError(403, 'Đường dẫn không hợp lệ.');
+  return f;
+};
+
+// ───────── dữ liệu trả cho trang
+function filmDetail(slug) {
+  const f = films.get(slug);
+  const p = P(slug);
+  const st = films.getStatus(slug);
+  const stills = exists(p.stills) ? fs.readdirSync(p.stills).filter((x) => /\.jpg$/i.test(x)).sort((a, b) => parseFloat(a.slice(2)) - parseFloat(b.slice(2))) : [];
+  let lines = [];
+  try { lines = script.speakable(slug); } catch { /* chưa có kịch bản */ }
+  const man = readJSON(path.join(p.voice, 'manifest.json'), { lines: [] });
+  const vd = Object.fromEntries(man.lines.map((l) => [l.id, l.duration]));
+  const tl = readJSON(p.timeline, null);
+  const at = tl ? Object.fromEntries(tl.lines.map((l) => [l.id, +l.voice.toFixed(2)])) : {};
+  const { scriptText: _s, ...form } = f;
+  return {
+    film: { ...form, scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', hasLogo: !!(f.logoPath && exists(f.logoPath)), hasMusic: !!(f.musicPath && exists(f.musicPath)), musicName: f.musicPath ? path.basename(f.musicPath) : '' },
+    status: { ...st, file: undefined, output: st.output ?? null, hasVideo: !!(st.file && exists(st.file)) },
+    lines: lines.map((l) => ({ ...l, duration: vd[l.id] ?? null, at: at[l.id] ?? null })),
+    hasStoryboard: exists(p.storyboard),
+    scriptNotes: readJSON(path.join(p.dir, 'script-notes.json'), { notes: [] }).notes,
+    planNotes: readJSON(path.join(p.dir, 'plan-notes.json'), { text: '' }).text,
+    feedback: exists(p.notes) ? fs.readFileSync(p.notes, 'utf8').slice(-6000) : '',
+    uploads: exists(path.join(p.source, 'upload')) ? fs.readdirSync(path.join(p.source, 'upload')).filter((x) => !x.endsWith('.part')) : [],
+    stills,
+    publish: pipeline.publishInfo(slug),
+    log: jobs.lastLogOf(slug).slice(-400),
+  };
+}
+
+async function machineInfo() {
+  const pf = perf();
+  const { execFileSync } = await import('node:child_process');
+  let gpu = '';
+  const smi = which('nvidia-smi');
+  if (smi) { try { gpu = execFileSync(smi, ['--query-gpu=name,memory.total', '--format=csv,noheader'], { encoding: 'utf8', timeout: 5000, windowsHide: true }).trim().split('\n')[0]; } catch { /* không có driver */ } }
+  let freeGB = null;
+  try { const s = fs.statfsSync(dataDir()); freeGB = Math.round((s.bavail * s.bsize) / 2 ** 30); } catch { /* thư mục chưa có */ }
+  return { cpu: os.cpus()[0]?.model?.trim() ?? '', cores: os.cpus().length, ramGB: Math.round(os.totalmem() / 2 ** 30), gpu, render: pf, freeGB, host: os.hostname() };
+}
+
+function presetSample(id) {
+  const v = voices.PRESETS.find((x) => x.id === id);
+  if (!v) throw new HttpError(404, 'Không có giọng này.');
+  return path.join(voicesDir(), '.mau', slugify(v.name), 'final', 'sample.wav');
+}
+
+function needClaude() {
+  const a = ai.authStatus();
+  if (!a.installed) throw new HttpError(409, 'Máy chưa cài Claude Code.', { hint: 'Chạy setup.cmd để cài.' });
+  if (!a.loggedIn) throw new HttpError(401, 'Claude Code trên máy này chưa đăng nhập.', { hint: 'Bấm "Đăng nhập Claude Code" ở đầu trang.' });
+}
+
+/** thêm việc của một phim vào hàng đợi */
+export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web' } = {}) {
+  const f = films.get(slug);
+  const T = { make: 'Dựng phim', script: 'Sinh kịch bản', voice: 'Sửa lời/giọng', fix: 'Sửa theo góp ý', render: 'Render lại', drive: 'Đẩy lên Google Drive', vimeo: 'Đẩy lên Vimeo', replan: 'AI lập lại kế hoạch hình + dựng' };
+  if (!T[action]) throw new HttpError(400, 'Thao tác không hợp lệ.');
+  if (['make', 'script', 'fix', 'replan'].includes(action)) needClaude();
+  if (action === 'drive' && !drive.status().connected) throw new HttpError(409, 'Chưa kết nối Google Drive (Thiết lập › Google Drive).');
+  if (action === 'vimeo' && !vimeo.status().connected) throw new HttpError(409, 'Chưa kết nối Vimeo (Thiết lập › Vimeo).');
+  if (action === 'fix' && !String(note).trim()) throw new HttpError(400, 'Nhập góp ý cần sửa.');
+  if (action === 'make' || action === 'replan') {
+    if (!f.sourcePath && !exists(path.join(P(slug).source, 'upload'))) throw new HttpError(400, 'Chưa có nguồn phim: nhập thư mục/link Drive chứa bản quay màn hình, hoặc tải video lên.');
+  }
+  const run = action === 'make' ? pipeline.make(slug) : action === 'replan' ? pipeline.make(slug, { replan: true }) : action === 'script' ? pipeline.genScript(slug, mode)
+    : action === 'voice' ? pipeline.voiceFix(slug) : action === 'fix' ? pipeline.aiFix(slug, note) : action === 'render' ? pipeline.rerender(slug)
+      : action === 'drive' ? (ctx) => pipeline.publishDrive(slug, ctx) : (ctx) => pipeline.publishVimeo(slug, ctx);
+  const job = jobs.enqueue({ kind: action, slug, title: `${T[action]}: ${f.title}`, by, run });
+  if (!['drive', 'vimeo'].includes(action)) films.setStatus(slug, { state: 'queued', error: null });
+  return job;
+}
+
+// ───────── định tuyến
+const routes = [];
+const on = (method, pattern, fn) => routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), fn });
+
+on('GET', '/api/health', () => ({ ok: true, version: VERSION, busy: jobs.busy() }));
+on('GET', '/api/auth', (req, q) => ai.authStatus({ fresh: q.get('fresh') === '1' }));
+on('POST', '/api/auth/login', () => ai.openLogin());
+
+on('GET', '/api/meta', () => ({
+  version: VERSION, products: assets.products(), assets: assets.status(), voices: voices.all(), defaults: voices.DEFAULT_BY_GENDER,
+  regions: voices.REGION_LABEL, sizes: films.SIZES, privacy: vimeo.PRIVACY_LABEL,
+  connections: { drive: drive.status().connected, vimeo: vimeo.status().connected, telegram: telegram.status().linked },
+}));
+
+on('GET', '/api/films', () => films.list());
+on('POST', '/api/films', async (req) => films.create(await body(req)));
+on('GET', '/api/films/:slug', (req, q, m) => filmDetail(m.slug));
+on('PUT', '/api/films/:slug', async (req, q, m) => { films.update(m.slug, await body(req, 4 << 20)); return filmDetail(m.slug); });
+on('DELETE', '/api/films/:slug', (req, q, m) => {
+  if (jobs.currentJob()?.slug === m.slug) throw new HttpError(409, 'Phim đang chạy việc — bấm Dừng trước.');
+  return films.remove(m.slug);
+});
+on('PUT', '/api/films/:slug/script', async (req, q, m) => { const b = await body(req, 4 << 20); script.saveScript(m.slug, b.lines); if (b.pronounce) films.update(m.slug, { pronounce: b.pronounce }); return filmDetail(m.slug); });
+on('POST', '/api/films/:slug/run', async (req, q, m) => { const b = await body(req); return runFilm(m.slug, b.action, { note: b.note, mode: b.mode }); });
+on('POST', '/api/films/:slug/upload', async (req, q, m) => {
+  const kind = q.get('kind');
+  if (!LIMIT[kind] || kind === 'voice') throw new HttpError(400, 'Loại file không hợp lệ.');
+  const name = fileName(q);
+  if (!UPLOAD_EXT[kind].test(name)) throw new HttpError(400, `File không đúng loại cho mục này (${UPLOAD_EXT[kind].source.replace(/\\\.|\(|\)|\$|\/|i$/g, '').replace(/\|/g, ', ')}).`);
+  const p = P(m.slug);
+  const f0 = films.get(m.slug);
+  if (kind === 'script' || kind === 'source') {
+    const dest = path.join(p.source, 'upload', name);
+    await receive(req, dest, LIMIT[kind]);
+    if (kind === 'script') writeJSON(p.film, { ...films.get(m.slug), scriptFiles: [...new Set([...(f0.scriptFiles ?? []), dest])] });
+  } else if (kind === 'logo') {
+    const dest = path.join(p.dir, `logo-tai-len${path.extname(name).toLowerCase()}`);
+    await receive(req, dest, LIMIT.logo);
+    writeJSON(p.film, { ...films.get(m.slug), logoUrl: '', logoPath: dest, logoAuto: false });
+  } else if (kind === 'music') {
+    const dest = path.join(p.dir, `nhac-nen${path.extname(name).toLowerCase()}`);
+    for (const x of fs.readdirSync(p.dir)) if (x.startsWith('nhac-nen.')) fs.rmSync(path.join(p.dir, x), { force: true });
+    await receive(req, dest, LIMIT.music);
+    writeJSON(p.film, { ...films.get(m.slug), musicPath: dest });
+  }
+  return filmDetail(m.slug);
+});
+on('DELETE', '/api/films/:slug/upload', (req, q, m) => {
+  const p = P(m.slug);
+  const f = within(path.join(p.source, 'upload'), fileName(q));
+  fs.rmSync(f, { force: true });
+  const film = films.get(m.slug);
+  writeJSON(p.film, { ...film, scriptFiles: (film.scriptFiles ?? []).filter((x) => x !== f) });
+  return filmDetail(m.slug);
+});
+// file trong thư mục phim cho trang xem: video thành phẩm, ảnh duyệt, lời đọc từng câu, logo
+on('GET', '/api/films/:slug/file', (req, q, m, res) => {
+  const p = P(m.slug);
+  const what = String(q.get('p') ?? '');
+  let f;
+  if (what === 'video') { f = films.getStatus(m.slug).file; if (!f) throw new HttpError(404, 'Chưa có phim.'); }
+  else if (what === 'logo') f = films.get(m.slug).logoPath;
+  else if (what === 'music') f = films.get(m.slug).musicPath;
+  else if (/^stills\/s_[\d.]+\.jpg$/.test(what)) f = within(p.stills, what.slice(7));
+  else if (/^voice\/[\w-]+$/.test(what)) f = within(path.join(p.voice, 'final'), `${what.slice(6)}.wav`);
+  else throw new HttpError(400, 'Không hỗ trợ.');
+  if (!f) throw new HttpError(404, 'Không thấy file.');
+  serveFile(req, res, f, { download: q.get('dl') === '1' });
+  return undefined;
+});
+on('POST', '/api/films/:slug/reveal', (req, q, m) => {
+  const st = films.getStatus(m.slug);
+  const f = st.output && exists(st.output) ? st.output : null;
+  if (!f) throw new HttpError(404, 'Chưa có phim thành phẩm.');
+  if (IS_WIN) spawn('explorer.exe', [`/select,${f}`], { detached: true, stdio: 'ignore' }).unref();
+  else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [path.dirname(f)], { detached: true, stdio: 'ignore' }).unref();
+  return { ok: true };
+});
+on('POST', '/api/films/:slug/suggest', async (req, q, m) => {
+  needClaude();
+  const f = films.get(m.slug);
+  const lines = script.speakable(m.slug).map((l) => l.text).join(' ');
+  const text = await ai.ask(`Viết mô tả ngắn (2–4 câu, tiếng Việt, giọng trang trọng của MISA, không emoji, không hashtag) cho video hướng dẫn sử dụng "${f.title}" của phần mềm ${f.product} để đăng Vimeo. Nội dung video: ${lines.slice(0, 3000)}\nChỉ trả về đoạn mô tả.`);
+  return { description: text.slice(0, 5000) };
+});
+
+on('GET', '/api/job', (req, q) => jobs.snapshot(+(q.get('from') ?? 0) || 0));
+on('POST', '/api/job/stop', async (req) => { const b = await body(req); return { stopped: jobs.stop(b.id) }; });
+on('GET', '/api/jobs/recent', () => jobs.recent(20));
+
+// ───────── giọng đọc
+on('GET', '/api/voices', () => ({ voices: voices.all().map((v) => ({ ...v, sample: v.kind === 'clone' ? exists(voices.samplePath(v.id)) : exists(presetSample(v.id)) })), regions: voices.REGION_LABEL, sampleText: voices.SAMPLE_TEXT }));
+on('POST', '/api/voices', async (req, q) => {
+  const name = String(q.get('label') ?? '').trim();
+  const file = fileName(q);
+  if (!UPLOAD_EXT.voice.test(file)) throw new HttpError(400, 'File mẫu phải là âm thanh: wav, mp3, m4a, flac.');
+  if (!name) throw new HttpError(400, 'Đặt tên cho giọng.');
+  if (voices.all().some((v) => v.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, `Đã có giọng tên "${name}".`);
+  const tmp = path.join(voicesDir(), '.tai-len', `${crypto.randomBytes(6).toString('hex')}${path.extname(file).toLowerCase()}`);
+  await receive(req, tmp, LIMIT.voice);
+  const opts = { file: tmp, name, gender: q.get('gender'), region: q.get('region'), note: q.get('note') ?? '' };
+  return jobs.enqueue({ kind: 'clone', title: `Clone giọng: ${name}`, run: async ({ log, signal }) => {
+    try { return await voices.createClone(opts, { log, signal }); } finally { fs.rmSync(tmp, { force: true }); }
+  } });
+});
+on('PUT', '/api/voices/:id', async (req, q, m) => voices.renameClone(decodeURIComponent(m.id), await body(req)));
+on('DELETE', '/api/voices/:id', (req, q, m) => {
+  const id = decodeURIComponent(m.id);
+  const used = films.list().filter((f) => films.get(f.slug).voice === id);
+  if (used.length) throw new HttpError(409, `Giọng đang dùng ở ${used.length} phim (${used.slice(0, 3).map((f) => f.title).join(', ')}…) — đổi giọng các phim đó trước.`);
+  voices.deleteClone(id);
+  return { ok: true };
+});
+on('GET', '/api/voices/:id/sample', (req, q, m, res) => {
+  const id = decodeURIComponent(m.id);
+  serveFile(req, res, id.startsWith('clone:') ? voices.samplePath(id) : presetSample(id));
+});
+// nghe thử giọng có sẵn: VieNeu đọc câu mẫu một lần rồi lưu lại
+on('POST', '/api/voices/:id/sample', (req, q, m) => {
+  const id = decodeURIComponent(m.id);
+  const f = presetSample(id);
+  if (exists(f)) return { ready: true };
+  const v = voices.PRESETS.find((x) => x.id === id);
+  return jobs.enqueue({ kind: 'sample', title: `Nghe thử giọng ${v.name}`, run: async ({ log, signal }) => {
+    const out = path.dirname(path.dirname(f));
+    const job = path.join(out, 'job.json');
+    writeJSON(job, { voice: v.name, temperature: settings().voice.temperature, gap_scale: settings().voice.gapScale, tempo: settings().voice.tempo, lufs: settings().voice.lufs, out, lines: [{ id: 'sample', say: voices.SAMPLE_TEXT }] });
+    const { run } = await import('../lib.mjs');
+    const code = await run(VIENEU_PY(), ['-X', 'utf8', path.join(ROOT, 'tools/py/tts_lines.py'), job], { onLine: (l) => !/HF_TOKEN|Warning/.test(l) && log(l), signal, env: { ...process.env, PYTHONUTF8: '1' } });
+    if (code !== 0) throw new Error('VieNeu không đọc được câu mẫu.');
+    return { ready: true };
+  } });
+});
+
+// ───────── thiết lập
+on('GET', '/api/settings', async () => ({
+  settings: settings(), ai: ai.aiConfig(), roles: ai.ROLES, models: ai.MODELS, efforts: ai.EFFORTS,
+  machine: await machineInfo(), vieneu: { python: VIENEU_PY(), ok: !!VIENEU_PY() && exists(VIENEU_PY()) },
+  drive: drive.status(), vimeo: vimeo.status(), telegram: telegram.status(),
+  autostart: { ...autostart.status(), boot: autostart.bootStatus() }, assets: assets.status(),
+  tools: { ffmpeg: !!which('ffmpeg'), git: !!which('git'), claude: !!ai.BIN() },
+  url: `http://localhost:${PORT}`,
+}));
+on('PUT', '/api/settings', async (req) => saveSettings(await body(req)));
+on('PUT', '/api/settings/ai', async (req) => ai.saveAiConfig(await body(req)));
+on('POST', '/api/assets/sync', () => jobs.enqueue({ kind: 'assets', title: 'Cập nhật kho logo/intro/outro', run: ({ log }) => assets.sync({ log }) }));
+on('GET', '/api/assets/logo/:file', (req, q, m, res) => { const f = assets.logoPath(decodeURIComponent(m.file)); if (!f) throw new HttpError(404, 'Không có logo.'); serveFile(req, res, f); });
+
+on('POST', '/api/drive/client', async (req) => { drive.saveClient(await body(req)); return drive.status(); });
+on('POST', '/api/drive/connect', async (req) => { const b = await body(req); return { url: drive.authUrl(PORT, '#/settings', { read: !!b.read }) }; });
+on('GET', '/api/drive/callback', async (req, q, m, res) => {
+  let back = '#/settings', err = '';
+  try { back = await drive.handleCallback(q); } catch (e) { err = e.message; back = e.back ?? back; }
+  res.writeHead(302, { location: `/${back}${err ? `${back.includes('?') ? '&' : '?'}loi=${encodeURIComponent(err)}` : ''}` });
+  res.end();
+});
+on('POST', '/api/drive/disconnect', async () => { await drive.disconnect(); return drive.status(); });
+on('POST', '/api/drive/forget', () => { drive.forgetClient(); return drive.status(); });
+
+on('POST', '/api/vimeo/token', async (req) => vimeo.setToken((await body(req)).token));
+on('PUT', '/api/vimeo/defaults', async (req) => vimeo.setDefaults(await body(req)));
+on('POST', '/api/vimeo/disconnect', () => vimeo.disconnect());
+
+on('POST', '/api/telegram/token', async (req) => telegram.setToken((await body(req)).token));
+on('POST', '/api/telegram/notify', async (req) => telegram.setNotify(await body(req)));
+on('POST', '/api/telegram/test', () => telegram.sendTest());
+on('POST', '/api/telegram/unlink', () => telegram.unlink());
+on('POST', '/api/telegram/forget', () => telegram.forget());
+
+on('POST', '/api/autostart', async (req) => {
+  const b = await body(req);
+  if (b.boot === true) return autostart.bootEnable();
+  if (b.boot === false) return autostart.bootDisable();
+  return b.on ? autostart.enable() : autostart.disable();
+});
+
+// ───────── máy chủ
+function guard(req) {
+  const host = String(req.headers.host ?? '');
+  if (!HOSTS.has(host)) throw new HttpError(403, 'Chỉ mở được qua http://localhost:' + PORT);
+  const origin = req.headers.origin;
+  if (origin && !ORIGINS.has(origin)) throw new HttpError(403, 'Yêu cầu từ trang khác bị chặn.');
+  if (!['GET', 'HEAD'].includes(req.method) && req.headers['x-phim'] !== '1') throw new HttpError(403, 'Thiếu header x-phim.');
+}
+
+function staticFile(req, res, pathname) {
+  if (!exists(DIST)) {
+    res.writeHead(503, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end('<meta charset="utf-8"><p style="font:14px Inter,Arial;padding:24px">Chưa build giao diện. Chạy <b>setup.cmd</b> (hoặc <code>npm run build:web</code>) rồi tải lại trang.</p>');
+  }
+  let f = within(DIST, decodeURIComponent(pathname).replace(/^\/+/, '') || 'index.html');
+  if (!exists(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html');
+  const isAsset = f.includes(`${path.sep}assets${path.sep}`);
+  const type = TYPES[path.extname(f).toLowerCase()] ?? 'application/octet-stream';
+  const data = fs.readFileSync(f);
+  res.writeHead(200, {
+    'content-type': type, 'content-length': data.length, 'cache-control': isAsset ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
+    ...(type.startsWith('text/html') ? { 'content-security-policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'" } : {}),
+  });
+  res.end(req.method === 'HEAD' ? undefined : data);
+}
+
+async function handle(req, res) {
+  const u = new URL(req.url, `http://localhost:${PORT}`);
+  try {
+    guard(req);
+    if (!u.pathname.startsWith('/api/')) {
+      if (!['GET', 'HEAD'].includes(req.method)) throw new HttpError(405, 'Không hỗ trợ.');
+      return staticFile(req, res, u.pathname);
+    }
+    for (const r of routes) {
+      if (r.method !== req.method && !(r.method === 'GET' && req.method === 'HEAD')) continue;
+      const m = r.re.exec(u.pathname);
+      if (!m) continue;
+      const out = await r.fn(req, u.searchParams, m.groups ?? {}, res);
+      if (out !== undefined && !res.headersSent) send(res, 200, out);
+      return;
+    }
+    throw new HttpError(404, 'Không có API này.');
+  } catch (e) {
+    const status = e.status && e.status >= 400 && e.status < 600 ? e.status : 500;
+    if (status === 500) console.error(e);
+    if (!res.headersSent) send(res, status, { error: String(e.message ?? e), hint: e.hint ?? '' });
+    else res.destroy();
+  }
+}
+
+export function main() {
+  const server = http.createServer((req, res) => { handle(req, res); });
+  server.requestTimeout = 0; // tải video nguồn lớn
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') { console.error(`Cổng ${PORT} đang bận — Phim HDSD TW đã chạy rồi? Mở http://localhost:${PORT}`); process.exit(2); }
+    throw e;
+  });
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(`Phim HDSD TW ${VERSION}: http://localhost:${PORT}`);
+    telegram.init({ port: PORT, runFilm, filmDetail });
+    if (process.env.PHIM_AUTOSTART === '1') telegram.bootNotice();
+  });
+  jobs.onFinish((j, log) => telegram.jobFinished(j, log));
+  const stop = () => { console.log('Dừng máy chủ…'); jobs.stop(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  return server;
+}
+
+if (isMain(import.meta.url)) main();

@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+// CLI của Phim HDSD TW — phần "chạy ngầm" bên dưới trang web. Trang web, Telegram và AI (Claude Code) đều gọi cùng các bước này.
+//
+//   node tools/phim.mjs list
+//   node tools/phim.mjs new --product "AMIS Lịch" --title "Kết nối Zimbra" --source "D:\Quay\zimbra" [--help <url>] [--voice nu|nam|preset:Tên]
+//   node tools/phim.mjs <mã> make [--replan]     dựng cả phim (nhận nguồn → … → render → xuất bản)
+//   node tools/phim.mjs <mã> script [tw|help]    AI viết kịch bản (từ kịch bản TW hoặc trang help)
+//   node tools/phim.mjs <mã> voicefix            chỉ sinh lại lời/giọng đã đổi rồi render (giữ hình nếu được)
+//   node tools/phim.mjs <mã> fix "góp ý"         AI sửa theo góp ý rồi dựng lại
+//   node tools/phim.mjs <mã> render              render lại (đổi tuỳ chọn hiển thị)
+//   node tools/phim.mjs <mã> publish drive|vimeo
+//   Từng bước: ingest | analyze | voice | plan | timeline | status
+//   Công cụ cho AI khi lập kế hoạch hình:
+//   node tools/phim.mjs <mã> check               kiểm tra storyboard.json + dựng thử timeline (in lỗi/cảnh báo)
+//   node tools/phim.mjs <mã> stills s3 s7 12.5   ảnh khung hình THẬT của phim (giữa câu s3, s7; hoặc giây phim)
+//   node tools/phim.mjs <mã> frame 63.2 [x,y,w,h] ảnh khung NGUỒN đúng độ phân giải, có lưới 100px
+import { isMain } from './platform.mjs';
+import { P, readJSON, exists } from './lib.mjs';
+import * as films from './films.mjs';
+import * as pipeline from './pipeline.mjs';
+import { ingest } from './steps/ingest.mjs';
+import { analyze, frame } from './steps/analyze.mjs';
+import { voice } from './steps/voice.mjs';
+import { plan, check } from './steps/plan.mjs';
+import * as render from './steps/render.mjs';
+import * as assets from './assets.mjs';
+import { build } from './steps/timeline.mjs';
+
+const log = (l) => console.log(l);
+const ctx = () => ({ log, signal: new AbortController().signal, step: (s) => log(`── ${s}`) });
+
+function args(argv) {
+  const o = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith('--')) { const k = a.slice(2); o[k] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true; } else o._.push(a);
+  }
+  return o;
+}
+
+async function stillsCmd(slug, picks) {
+  const p = P(slug);
+  if (!exists(p.timeline)) { const c = await check(slug, { log }); if (!c.ok) throw new Error(c.errors.join('\n')); }
+  const tl = readJSON(p.timeline);
+  const times = picks.map((x) => {
+    const L = tl.lines.find((l) => l.id === x);
+    if (L) return +(L.voice + Math.min(L.vdur, L.end - L.voice) * 0.6).toFixed(2);
+    if (Number.isFinite(+x)) return +x;
+    throw new Error(`Không hiểu "${x}" — dùng id câu (s3) hoặc giây phim (12.5).`);
+  });
+  if (!times.length) throw new Error('Cho biết câu (s3) hoặc giây phim (12.5) cần xem.');
+  const files = await render.stills(slug, times, { log: () => {} });
+  for (const [i, f] of files.entries()) log(`${picks[i]} (giây ${times[i]}): ${f}`);
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  const a = args(argv);
+  const [first, cmd, ...rest] = a._;
+  if (!first || first === 'help' || first === '-h') { log((await import('node:fs')).readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); return; }
+  if (first === 'list') { for (const f of films.list()) log(`${f.slug.padEnd(40)} ${f.state.padEnd(8)} ${f.product} — ${f.title}`); return; }
+  if (first === 'new') {
+    const f = films.create({ product: a.product, title: a.title, sourcePath: a.source, helpUrl: a.help, voice: a.voice });
+    log(`Đã tạo phim: ${f.slug}`);
+    return;
+  }
+  if (first === 'assets') { await assets.sync({ log }); return; }
+  const slug = first;
+  films.get(slug); // kiểm tra tồn tại
+  const run = async (job) => job(ctx());
+  switch (cmd) {
+    case 'make': return void log(JSON.stringify(await run(pipeline.make(slug, { replan: !!a.replan }))));
+    case 'script': return void (await run(pipeline.genScript(slug, rest[0] ?? 'auto')));
+    case 'voicefix': return void (await run(pipeline.voiceFix(slug)));
+    case 'fix': return void (await run(pipeline.aiFix(slug, rest.join(' '))));
+    case 'render': return void (await run(pipeline.rerender(slug)));
+    case 'publish': return void log(JSON.stringify(rest[0] === 'vimeo' ? await pipeline.publishVimeo(slug, ctx()) : await pipeline.publishDrive(slug, ctx())));
+    case 'ingest': await ingest(slug, { log }); await films.resolveLogo(slug, log); return;
+    case 'analyze': await analyze(slug, { log }); return;
+    case 'voice': await voice(slug, { log }); return;
+    case 'plan': log(JSON.stringify(await plan(slug, { log }), null, 1)); return;
+    case 'timeline': {
+      const brand = await assets.ensure(log);
+      log(JSON.stringify(build(slug, { brand, src: films.get(slug).video }), null, 1));
+      return;
+    }
+    case 'check': {
+      const c = await check(slug, { log: () => {} });
+      if (!c.ok) { log('LỖI — sửa storyboard.json rồi chạy lại check:'); for (const e of c.errors) log(`- ${e}`); process.exitCode = 1; }
+      else {
+        log(`ĐẠT. Phim dài ${c.total}s${c.estimated ? ' (độ dài lời đọc còn là ước lượng)' : ''}.`);
+        for (const L of c.lines) log(`  ${L.id.padEnd(6)} ${String(L.start).padStart(7)}–${String(L.end).padEnd(7)} lời ${L.vdur}s · nguồn ${L.src}s · tốc độ ${L.rate}×`);
+      }
+      for (const w of c.warnings) log(`! ${w}`);
+      return;
+    }
+    case 'stills': return stillsCmd(slug, rest);
+    case 'frame': {
+      const crop = rest[1] ? rest[1].split(',').map(Number) : null;
+      if (crop && (crop.length !== 4 || crop.some((v) => !Number.isFinite(v) || v < 0))) throw new Error('Vùng cắt dạng x,y,w,h (số, pixel nguồn).');
+      log(await frame(slug, +rest[0], crop));
+      return;
+    }
+    case 'status': default:
+      log(JSON.stringify({ ...films.summary(slug), dir: P(slug).dir }, null, 1));
+  }
+}
+
+if (isMain(import.meta.url)) {
+  main().catch((e) => { console.error(`✗ ${e.message}`); if (e.hint) console.error(`→ ${e.hint}`); process.exit(1); });
+}
+

@@ -1,0 +1,95 @@
+// Danh sách giọng: 25 giọng có sẵn của VieNeu v3 Turbo + giọng clone của đội (lưu ở <dữ liệu>/voices/<id>/).
+// Mỗi giọng clone: meta.json { id, name, gender, region, note, createdAt }, original.*, ref.wav, sample.wav.
+import fs from 'node:fs';
+import path from 'node:path';
+import { voicesDir, VIENEU_PY } from './config.mjs';
+import { readJSON, writeJSON, slugify, exists, run } from './lib.mjs';
+import { ROOT } from './platform.mjs';
+
+// theo bảng giọng của VieNeu (D:\MISA-project\vieneu-tts\README.md)
+export const PRESETS = [
+  ['Thanh Bình', 'nam', 'bac', 'kể chuyện'], ['Thiện Minh', 'nam', 'bac', 'kể chuyện'], ['Thiền Tâm Đức', 'nam', 'bac', 'kể chuyện'],
+  ['Minh Đức', 'nam', 'bac', 'tin tức'], ['Hải Đăng', 'nam', 'bac', ''], ['Phạm Tuyên', 'nam', 'bac', ''], ['Xuân Vĩnh', 'nam', 'bac', ''],
+  ['Quốc Tuấn', 'nam', 'bac', ''], ['Adam bựa', 'nam', 'bac', 'hài hước'],
+  ['Mai Anh', 'nu', 'bac', 'tin tức'], ['Ngọc Linh', 'nu', 'bac', 'kể chuyện'], ['Quỳnh Anh', 'nu', 'bac', 'đọc truyện'], ['Trúc Ly', 'nu', 'bac', 'trẻ trung'],
+  ['Ngọc Huyền', 'nu', 'bac', ''], ['Đoan Trang', 'nu', 'bac', ''],
+  ['Quang Sơn', 'nam', 'trung', ''], ['Ngọc Trân', 'nu', 'trung', ''],
+  ['Thái Sơn', 'nam', 'nam', 'kể chuyện'], ['Minh Triết', 'nam', 'nam', 'tin tức'], ['Đức Trí', 'nam', 'nam', 'đọc truyện'], ['Adam', 'nam', 'nam', ''],
+  ['Thùy Dung', 'nu', 'nam', 'tin tức'], ['Thục Đoan', 'nu', 'nam', 'kể chuyện'], ['Mỹ Duyên', 'nu', 'nam', 'đọc truyện'], ['Kim Thanh', 'nu', 'nam', ''],
+].map(([name, gender, region, style]) => ({ id: `preset:${name}`, name, gender, region, style, kind: 'preset' }));
+
+// mặc định theo giới tính (đã duyệt với TW: Trúc Ly nữ miền Bắc trẻ trung; nam chọn Hải Đăng giọng tự nhiên)
+export const DEFAULT_BY_GENDER = { nu: 'preset:Trúc Ly', nam: 'preset:Hải Đăng' };
+export const REGION_LABEL = { bac: 'Miền Bắc', trung: 'Miền Trung', nam: 'Miền Nam' };
+
+export function clones() {
+  const d = voicesDir();
+  if (!exists(d)) return [];
+  return fs.readdirSync(d).map((id) => {
+    const m = readJSON(path.join(d, id, 'meta.json'), null);
+    return m && exists(path.join(d, id, 'ref.wav')) ? { ...m, id: `clone:${id}`, kind: 'clone' } : null;
+  }).filter(Boolean).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+export const all = () => [...PRESETS, ...clones()];
+
+/** id giọng ("preset:Trúc Ly" | "clone:<id>" | "nam" | "nu") → giá trị truyền cho VieNeu (tên giọng hoặc đường dẫn ref.wav) */
+export function resolve(id) {
+  const v = DEFAULT_BY_GENDER[id] ?? id ?? DEFAULT_BY_GENDER.nu;
+  if (v.startsWith('preset:')) {
+    const p = PRESETS.find((x) => x.id === v);
+    if (!p) throw new Error(`Không có giọng "${v.slice(7)}" trong VieNeu.`);
+    return p.name;
+  }
+  if (v.startsWith('clone:')) {
+    const f = path.join(voicesDir(), v.slice(6).replace(/[^\w-]/g, ''), 'ref.wav');
+    if (!exists(f)) throw new Error('Giọng clone đã bị xoá — chọn giọng khác.');
+    return f;
+  }
+  throw new Error(`Giọng không hợp lệ: ${id}`);
+}
+export const labelOf = (id) => all().find((x) => x.id === (DEFAULT_BY_GENDER[id] ?? id))?.name ?? id;
+
+const AUDIO = /\.(wav|mp3|m4a|flac|ogg|webm|aac)$/i;
+export const SAMPLE_TEXT = 'Chào anh chị, em là giọng đọc mới của phim hướng dẫn sử dụng phần mềm MISA.';
+
+/** tạo giọng clone từ một file audio đã lưu tạm. Trả meta. Chạy VieNeu (mất ~30–90 giây trên CPU). */
+export async function createClone({ file, name, gender = 'nu', region = 'bac', note = '' }, { log = console.log, signal } = {}) {
+  name = String(name ?? '').trim().slice(0, 60);
+  if (!name) throw Object.assign(new Error('Đặt tên cho giọng (ví dụ: "Giọng chị Lan - TW").'), { status: 400 });
+  if (!AUDIO.test(file)) throw Object.assign(new Error('File mẫu phải là âm thanh: wav, mp3, m4a, flac.'), { status: 400 });
+  if (all().some((v) => v.name.toLowerCase() === name.toLowerCase())) throw Object.assign(new Error(`Đã có giọng tên "${name}".`), { status: 409 });
+  const py = VIENEU_PY();
+  if (!py || !exists(py)) throw new Error('Chưa cài VieNeu-TTS trên máy (chạy setup.cmd).');
+  let id = slugify(name);
+  while (exists(path.join(voicesDir(), id))) id += '-1';
+  const dir = path.join(voicesDir(), id);
+  fs.mkdirSync(dir, { recursive: true });
+  const orig = path.join(dir, `original${path.extname(file).toLowerCase()}`);
+  fs.copyFileSync(file, orig);
+  let errLine = '';
+  const code = await run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/clone_voice.py'), orig, dir, SAMPLE_TEXT], { onLine: (l) => { if (/^LỖI/.test(l)) errLine = l.slice(5); if (!/HF_TOKEN|unauthenticated/.test(l)) log(l); }, signal });
+  if (code !== 0 || !exists(path.join(dir, 'ref.wav'))) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw new Error(errLine || 'Clone giọng không thành công — thử file mẫu khác (3–8 giây, một người nói, ít tiếng ồn).');
+  }
+  const meta = { id, name, gender: gender === 'nam' ? 'nam' : 'nu', region: ['bac', 'trung', 'nam'].includes(region) ? region : 'bac', note: String(note).slice(0, 200), createdAt: new Date().toISOString(), ...readJSON(path.join(dir, 'clone.json'), {}) };
+  writeJSON(path.join(dir, 'meta.json'), meta);
+  return { ...meta, id: `clone:${id}`, kind: 'clone' };
+}
+
+export function renameClone(id, patch) {
+  const dir = path.join(voicesDir(), String(id).replace(/^clone:/, '').replace(/[^\w-]/g, ''));
+  const m = readJSON(path.join(dir, 'meta.json'), null);
+  if (!m) throw Object.assign(new Error('Không thấy giọng.'), { status: 404 });
+  if (patch.name) m.name = String(patch.name).trim().slice(0, 60);
+  if (patch.gender) m.gender = patch.gender === 'nam' ? 'nam' : 'nu';
+  if (patch.region && ['bac', 'trung', 'nam'].includes(patch.region)) m.region = patch.region;
+  writeJSON(path.join(dir, 'meta.json'), m);
+  return m;
+}
+export function deleteClone(id) {
+  const dir = path.join(voicesDir(), String(id).replace(/^clone:/, '').replace(/[^\w-]/g, ''));
+  if (!exists(path.join(dir, 'meta.json'))) throw Object.assign(new Error('Không thấy giọng.'), { status: 404 });
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+export const samplePath = (id) => path.join(voicesDir(), String(id).replace(/^clone:/, '').replace(/[^\w-]/g, ''), 'sample.wav');

@@ -1,0 +1,352 @@
+<script setup>
+// Thiết lập: AI (Claude Code) · Kết nối (Telegram, Google Drive, Vimeo) · Tự khởi động · Máy và hiệu năng · Thư mục.
+import { computed, onMounted, reactive, ref } from 'vue';
+import MButton from '../components/mds/MButton.vue';
+import MIcon from '../components/mds/MIcon.vue';
+import MInput from '../components/mds/MInput.vue';
+import MTextarea from '../components/mds/MTextarea.vue';
+import MSelect from '../components/mds/MSelect.vue';
+import MSwitch from '../components/mds/MSwitch.vue';
+import MTabs from '../components/mds/MTabs.vue';
+import MTag from '../components/mds/MTag.vue';
+import MSpinner from '../components/mds/MSpinner.vue';
+import MDialog from '../components/mds/MDialog.vue';
+import { useToast } from '../components/mds/toast.js';
+import { get, post, put, fmtDate } from '../lib/api.js';
+import { store, loadAuth, loadMeta } from '../lib/store.js';
+
+const props = defineProps({ query: { type: Object, default: () => ({}) } });
+const toast = useToast();
+const s = ref(null);
+const loading = ref(true);
+const tab = ref('ai');
+const tabs = [
+  { key: 'ai', label: 'AI (Claude Code)' },
+  { key: 'connect', label: 'Kết nối' },
+  { key: 'auto', label: 'Tự khởi động' },
+  { key: 'machine', label: 'Máy và hiệu năng' },
+  { key: 'folders', label: 'Thư mục và kho logo' },
+];
+async function load() {
+  try { s.value = await get('/api/settings'); fillForms(); } catch (e) { toast.error(e.message); }
+  finally { loading.value = false; }
+}
+onMounted(() => {
+  if (props.query.loi) { toast.error(`Google Drive: ${props.query.loi}`); tab.value = 'connect'; }
+  else if (props.query.tab) tab.value = props.query.tab;
+  load();
+});
+const busy = ref('');
+async function act(key, fn, ok) {
+  busy.value = key;
+  try { const r = await fn(); if (ok) toast.success(ok); await load(); loadMeta(); return r; }
+  catch (e) { toast.error(e.hint ? `${e.message} ${e.hint}` : e.message); return null; }
+  finally { busy.value = ''; }
+}
+
+// ───── AI
+const auth = computed(() => store.auth ?? {});
+const aiForm = ref({});
+const modelOptions = computed(() => (s.value?.models ?? []).map((m) => ({ value: m, label: { opus: 'Opus (mạnh nhất)', sonnet: 'Sonnet (cân bằng)', haiku: 'Haiku (nhanh)' }[m] ?? m })));
+const effortOptions = computed(() => (s.value?.efforts ?? []).map((e) => ({ value: e, label: { low: 'Thấp', medium: 'Vừa', high: 'Cao', xhigh: 'Rất cao', max: 'Tối đa' }[e] ?? e })));
+const saveAi = () => act('ai', () => put('/api/settings/ai', aiForm.value), 'Đã lưu thiết lập AI.');
+async function relogin() { try { await post('/api/auth/login'); toast.info('Đã mở cửa sổ đăng nhập Claude Code trên máy này.'); } catch (e) { toast.error(e.message); } }
+async function recheck() { busy.value = 'auth'; try { await loadAuth(true); } finally { busy.value = ''; } }
+
+// ───── Telegram
+const tgToken = ref('');
+const tg = computed(() => s.value?.telegram ?? {});
+const saveTg = () => act('tg', () => post('/api/telegram/token', { token: tgToken.value }), 'Đã lưu bot Telegram.').then((r) => r && (tgToken.value = ''));
+const setNotify = (k, v) => act(`n-${k}`, () => post('/api/telegram/notify', { [k]: v }));
+const askForget = ref(false);
+
+// ───── Drive
+const dv = computed(() => s.value?.drive ?? {});
+const driveJson = ref('');
+const driveClient = reactive({ clientId: '', clientSecret: '' });
+const saveClient = () => act('dc', () => post('/api/drive/client', driveJson.value.trim() ? { json: driveJson.value } : { ...driveClient }), 'Đã lưu thông tin ứng dụng Google.').then((r) => r && (driveJson.value = '', driveClient.clientId = '', driveClient.clientSecret = ''));
+async function connectDrive(read = false) {
+  busy.value = 'dconn';
+  try { const { url } = await post('/api/drive/connect', { read }); location.href = url; }
+  catch (e) { toast.error(e.message); busy.value = ''; }
+}
+
+// ───── Vimeo
+const vm = computed(() => s.value?.vimeo ?? {});
+const vimeoToken = ref('');
+const vimeoDef = reactive({ privacy: 'anybody', folder: '' });
+const privacyOptions = computed(() => Object.entries(store.meta?.privacy ?? {}).map(([value, label]) => ({ value, label })));
+const saveVimeo = () => act('vt', () => post('/api/vimeo/token', { token: vimeoToken.value }), 'Đã kết nối Vimeo.').then((r) => r && (vimeoToken.value = ''));
+const saveVimeoDef = () => act('vd', () => put('/api/vimeo/defaults', { ...vimeoDef }), 'Đã lưu mặc định Vimeo.');
+
+// ───── tự khởi động
+const au = computed(() => s.value?.autostart ?? {});
+const setAuto = (on) => act('auto', () => post('/api/autostart', { on }), on ? 'Đã bật: ứng dụng tự mở khi đăng nhập Windows.' : 'Đã tắt tự mở khi đăng nhập.');
+const setBoot = (boot) => act('boot', () => post('/api/autostart', { boot }), boot ? 'Đã bật chạy khi bật máy.' : 'Đã tắt chạy khi bật máy.');
+
+// ───── máy + thư mục
+const m = computed(() => s.value?.machine ?? {});
+const renderForm = reactive({ concurrency: 0, gl: 'auto', preset: 'balanced' });
+const folders = reactive({ dataDir: '', outputDir: '', vieneuDir: '' });
+const concurrencyOptions = [{ value: 0, label: 'Tự chọn theo máy (khuyên dùng)' }, ...[1, 2, 3, 4, 6, 8].map((n) => ({ value: n, label: `${n} luồng` }))];
+const glOptions = [{ value: 'auto', label: 'Tự chọn' }, { value: 'angle', label: 'ANGLE (dùng GPU)' }, { value: 'swangle', label: 'SwANGLE (CPU, ổn định)' }, { value: 'swiftshader', label: 'SwiftShader (CPU)' }];
+const presetOptions = [{ value: 'fast', label: 'Nhanh (máy yếu)' }, { value: 'balanced', label: 'Cân bằng' }, { value: 'quality', label: 'Chất lượng cao' }];
+const saveRender = () => act('render', () => put('/api/settings', { render: { ...renderForm } }), 'Đã lưu thiết lập render.');
+const saveFolders = () => act('folders', () => put('/api/settings', { ...folders }), 'Đã lưu thư mục. Khởi động lại ứng dụng để áp dụng thư mục dữ liệu mới.');
+const syncAssets = () => act('assets', () => post('/api/assets/sync'), 'Đang cập nhật kho logo/intro/outro (xem dải dưới cùng).');
+
+function fillForms() {
+  const v = s.value;
+  aiForm.value = JSON.parse(JSON.stringify(v.ai));
+  Object.assign(vimeoDef, { privacy: v.vimeo.privacy ?? 'anybody', folder: v.vimeo.folder ?? '' });
+  Object.assign(renderForm, v.settings.render);
+  Object.assign(folders, { dataDir: v.settings.dataDir, outputDir: v.settings.outputDir, vieneuDir: v.settings.vieneuDir });
+}
+const recommend = computed(() => {
+  const r = m.value.render;
+  if (!r) return '';
+  return `Đang dùng ${r.concurrency ?? '?'} luồng render, ${m.value.gpu ? `GPU ${m.value.gpu}` : 'không có GPU rời (render bằng CPU)'}.`;
+});
+</script>
+
+<template>
+  <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div class="flex h-14 shrink-0 items-center border-b border-[var(--mds-border-light)] bg-[var(--mds-bg)] px-4">
+      <h1 class="text-[20px] font-semibold leading-7">Thiết lập</h1>
+    </div>
+    <div class="shrink-0 bg-[var(--mds-bg)] px-4"><MTabs v-model="tab" :tabs="tabs" /></div>
+    <div v-if="loading" class="grid flex-1 place-items-center"><MSpinner :size="24" /></div>
+    <div v-else-if="s" class="relative min-h-0 flex-1 overflow-y-auto">
+      <div class="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4">
+        <!-- ═════ AI -->
+        <template v-if="tab === 'ai'">
+          <section class="mds-card p-6">
+            <h2 class="mb-3 text-[16px] font-semibold">Tài khoản Claude Code</h2>
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <div v-if="!auth.installed" class="text-[var(--mds-danger)]">Máy chưa cài Claude Code (chạy setup.cmd).</div>
+                <template v-else-if="auth.loggedIn">
+                  <div class="flex items-center gap-2"><MIcon name="circle-check" :size="16" class="text-[var(--mds-success)]" /><b>{{ auth.email || 'Đã đăng nhập' }}</b></div>
+                  <div class="mt-1 text-[var(--mds-text-secondary)]">{{ [auth.org, auth.plan && `gói ${auth.plan}`].filter(Boolean).join(' · ') }}</div>
+                </template>
+                <div v-else class="text-[var(--mds-warning)]">Chưa đăng nhập.</div>
+              </div>
+              <div class="flex gap-2">
+                <MButton variant="secondary" :loading="busy === 'auth'" @click="recheck">Kiểm tra lại</MButton>
+                <MButton v-if="auth.installed" variant="secondary" @click="relogin"><template #icon><MIcon name="login" :size="16" /></template>{{ auth.loggedIn ? 'Đăng nhập tài khoản khác' : 'Đăng nhập' }}</MButton>
+              </div>
+            </div>
+          </section>
+          <section class="mds-card p-6">
+            <h2 class="text-[16px] font-semibold">Mô hình AI cho từng việc</h2>
+            <p class="mb-4 text-[var(--mds-text-secondary)]">Việc khó (lập kế hoạch hình) nên dùng Opus; việc đơn giản dùng mô hình nhanh để tiết kiệm hạn mức.</p>
+            <div class="flex flex-col gap-3">
+              <div v-for="(r, k) in s.roles" :key="k" class="grid grid-cols-[1fr_200px_160px] items-center gap-3">
+                <span>{{ r.label }}</span>
+                <MSelect v-model="aiForm[k].model" :options="modelOptions" />
+                <MSelect v-model="aiForm[k].effort" :options="effortOptions" />
+              </div>
+            </div>
+            <div class="mt-4 flex justify-end"><MButton variant="primary" :loading="busy === 'ai'" @click="saveAi">Lưu</MButton></div>
+          </section>
+        </template>
+
+        <!-- ═════ KẾT NỐI -->
+        <template v-else-if="tab === 'connect'">
+          <section class="mds-card p-6">
+            <div class="mb-1 flex items-center gap-2">
+              <MIcon name="brand-telegram" :size="20" class="text-[var(--mds-brand-600)]" />
+              <h2 class="text-[16px] font-semibold">Điều khiển từ xa qua Telegram</h2>
+              <MTag v-if="tg.linked" size="sm" color="success">Đã liên kết</MTag>
+              <MTag v-else-if="tg.configured" size="sm" color="warning">Chờ liên kết</MTag>
+            </div>
+            <p class="mb-4 text-[var(--mds-text-secondary)]">Tạo phim, dựng, xem tiến độ, nhận phim, góp ý sửa và đổi giọng ngay trên điện thoại.</p>
+            <div v-if="!tg.configured" class="flex flex-col gap-3">
+              <ol class="list-decimal pl-5 text-[var(--mds-text-secondary)]">
+                <li>Mở Telegram, tìm <b>@BotFather</b>, gửi <b>/newbot</b>, đặt tên cho bot.</li>
+                <li>BotFather gửi lại mã bot dạng 123456789:ABC… — dán vào ô dưới.</li>
+              </ol>
+              <div class="flex gap-2">
+                <div class="flex-1"><MInput v-model="tgToken" type="password" placeholder="Mã bot từ @BotFather" /></div>
+                <MButton variant="primary" :loading="busy === 'tg'" :disabled="!tgToken.trim()" @click="saveTg">Lưu bot</MButton>
+              </div>
+            </div>
+            <div v-else class="flex flex-col gap-4">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  Bot: <a :href="`https://t.me/${tg.bot}`" target="_blank" rel="noopener" class="font-medium text-[var(--mds-brand-600)] hover:underline">@{{ tg.bot }}</a>
+                  <span v-if="tg.linked"> · liên kết với <b>{{ tg.chatName }}</b></span>
+                  <div v-if="tg.error" class="mt-1 text-[var(--mds-danger)]">{{ tg.error }}</div>
+                </div>
+                <div class="flex gap-2">
+                  <MButton v-if="tg.linked" variant="secondary" :loading="busy === 'tgt'" @click="act('tgt', () => post('/api/telegram/test'), 'Đã gửi tin thử.')">Gửi tin thử</MButton>
+                  <MButton v-if="tg.linked" variant="secondary" :loading="busy === 'tgu'" @click="act('tgu', () => post('/api/telegram/unlink'), 'Đã huỷ liên kết.')">Huỷ liên kết</MButton>
+                  <MButton variant="secondary" @click="askForget = true">Đổi bot</MButton>
+                </div>
+              </div>
+              <div v-if="!tg.linked" class="rounded-lg bg-[var(--mds-brand-50)] p-4">
+                Mở bot <b>@{{ tg.bot }}</b> trên điện thoại và gửi: <span class="ml-1 rounded bg-[var(--mds-bg)] px-2 py-1 font-mono text-[16px] font-semibold tracking-widest">/start {{ tg.code }}</span>
+                <div class="mt-1 text-[var(--mds-text-secondary)]">Chỉ chat gửi đúng mã này điều khiển được ứng dụng. <MButton variant="link" @click="load">Kiểm tra lại</MButton></div>
+              </div>
+              <div v-else class="flex flex-col gap-2">
+                <span class="field-label">Báo qua Telegram khi</span>
+                <MSwitch :model-value="tg.notify.done" label="Dựng phim xong (kèm file phim)" @update:model-value="(v) => setNotify('done', v)" />
+                <MSwitch :model-value="tg.notify.error" label="Có lỗi" @update:model-value="(v) => setNotify('error', v)" />
+                <MSwitch :model-value="tg.notify.boot" label="Máy vừa bật và ứng dụng đã sẵn sàng" @update:model-value="(v) => setNotify('boot', v)" />
+              </div>
+            </div>
+          </section>
+
+          <section class="mds-card p-6">
+            <div class="mb-1 flex items-center gap-2">
+              <MIcon name="brand-google-drive" :size="20" class="text-[var(--mds-success)]" />
+              <h2 class="text-[16px] font-semibold">Google Drive</h2>
+              <MTag v-if="dv.connected" size="sm" color="success">Đã kết nối</MTag>
+            </div>
+            <p class="mb-4 text-[var(--mds-text-secondary)]">Đồng bộ phim thành phẩm lên thư mục "{{ dv.root }}" (mỗi sản phẩm một thư mục con) và tải nguồn quay từ link Drive.</p>
+            <div v-if="!dv.configured" class="flex flex-col gap-3">
+              <p class="text-[var(--mds-text-secondary)]">Cần một OAuth client (loại Desktop app) trên Google Cloud Console, bật Google Drive API. Dán nguyên nội dung file JSON tải về, hoặc nhập Client ID và Client secret.</p>
+              <MTextarea v-model="driveJson" :rows="3" placeholder='{"installed":{"client_id":"…","client_secret":"…"}}' />
+              <div class="grid grid-cols-2 gap-3">
+                <MInput v-model="driveClient.clientId" placeholder="Client ID" />
+                <MInput v-model="driveClient.clientSecret" type="password" placeholder="Client secret" />
+              </div>
+              <div class="flex justify-end"><MButton variant="primary" :loading="busy === 'dc'" @click="saveClient">Lưu</MButton></div>
+            </div>
+            <div v-else class="flex items-center justify-between gap-3">
+              <div>
+                <template v-if="dv.connected">Tài khoản: <b>{{ dv.account?.email || dv.account?.name || 'Google' }}</b><span v-if="!dv.canRead" class="text-[var(--mds-text-secondary)]"> · chưa cấp quyền đọc file nguồn trên Drive</span></template>
+                <template v-else>Đã có OAuth client. Bấm Kết nối để đăng nhập Google.</template>
+              </div>
+              <div class="flex shrink-0 gap-2">
+                <MButton v-if="dv.connected && !dv.canRead" variant="secondary" :loading="busy === 'dconn'" @click="connectDrive(true)">Cho phép đọc nguồn từ Drive</MButton>
+                <MButton v-if="dv.connected" variant="secondary" :loading="busy === 'dd'" @click="act('dd', () => post('/api/drive/disconnect'), 'Đã ngắt kết nối Drive.')">Ngắt kết nối</MButton>
+                <MButton v-else variant="secondary" :loading="busy === 'df'" @click="act('df', () => post('/api/drive/forget'))">Đổi OAuth client</MButton>
+                <MButton v-if="!dv.connected" variant="primary" :loading="busy === 'dconn'" @click="connectDrive(true)">Kết nối Google Drive</MButton>
+              </div>
+            </div>
+          </section>
+
+          <section class="mds-card p-6">
+            <div class="mb-1 flex items-center gap-2">
+              <MIcon name="brand-vimeo" :size="20" class="text-[var(--mds-brand-600)]" />
+              <h2 class="text-[16px] font-semibold">Vimeo</h2>
+              <MTag v-if="vm.connected" size="sm" color="success">Đã kết nối</MTag>
+            </div>
+            <p class="mb-4 text-[var(--mds-text-secondary)]">Đẩy phim lên Vimeo với tiêu đề, mô tả đặt ở trang phim. Đẩy lại sẽ thay video, giữ nguyên link.</p>
+            <div v-if="!vm.connected" class="flex flex-col gap-3">
+              <ol class="list-decimal pl-5 text-[var(--mds-text-secondary)]">
+                <li>Vào developer.vimeo.com › My Apps, tạo ứng dụng (nếu chưa có).</li>
+                <li>Mục Authentication › Generate access token: chọn Authenticated (you), tích quyền Upload, Edit, Video Files.</li>
+                <li>Dán access token vào ô dưới.</li>
+              </ol>
+              <div class="flex gap-2">
+                <div class="flex-1"><MInput v-model="vimeoToken" type="password" placeholder="Access token Vimeo" /></div>
+                <MButton variant="primary" :loading="busy === 'vt'" :disabled="!vimeoToken.trim()" @click="saveVimeo">Kết nối</MButton>
+              </div>
+            </div>
+            <div v-else class="flex flex-col gap-4">
+              <div class="flex items-center justify-between gap-3">
+                <div>Tài khoản: <a :href="vm.link" target="_blank" rel="noopener" class="font-medium text-[var(--mds-brand-600)] hover:underline">{{ vm.account }}</a></div>
+                <MButton variant="secondary" :loading="busy === 'vx'" @click="act('vx', () => post('/api/vimeo/disconnect'), 'Đã ngắt kết nối Vimeo.')">Ngắt kết nối</MButton>
+              </div>
+              <div class="grid grid-cols-2 gap-x-6 gap-y-4">
+                <div><label class="field-label">Quyền xem mặc định</label><MSelect v-model="vimeoDef.privacy" :options="privacyOptions" /></div>
+                <div>
+                  <label class="field-label">Thư mục Vimeo (tuỳ chọn)</label>
+                  <MInput v-model="vimeoDef.folder" placeholder="Link thư mục …/folder/123456" clearable />
+                  <p v-if="vm.folderName" class="field-hint">Đang dùng: {{ vm.folderName }}</p>
+                </div>
+              </div>
+              <div class="flex justify-end"><MButton variant="primary" :loading="busy === 'vd'" @click="saveVimeoDef">Lưu</MButton></div>
+            </div>
+          </section>
+        </template>
+
+        <!-- ═════ TỰ KHỞI ĐỘNG -->
+        <template v-else-if="tab === 'auto'">
+          <section class="mds-card p-6">
+            <h2 class="text-[16px] font-semibold">Địa chỉ cố định của ứng dụng</h2>
+            <p class="mt-1 text-[var(--mds-text-secondary)]">Luôn mở tại <b>{{ s.url }}</b> (chỉ máy này truy cập được). Điều khiển từ xa qua Telegram.</p>
+          </section>
+          <section class="mds-card flex flex-col gap-5 p-6">
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <div class="font-semibold">Chạy ngay khi bật máy (không cần đăng nhập Windows)</div>
+                <p class="mt-1 text-[var(--mds-text-secondary)]">Bật nguồn máy là ứng dụng chạy nền: điều khiển được từ Telegram mà không cần vào profile, mở Claude hay trình duyệt. Windows sẽ hỏi quyền quản trị một lần.</p>
+                <p v-if="au.boot?.on" class="field-hint">Tác vụ "Phim HDSD TW": {{ au.boot.state }} · {{ au.boot.logon }}{{ au.boot.here ? '' : ' · trỏ tới bản ứng dụng khác' }}</p>
+              </div>
+              <MSwitch :model-value="!!au.boot?.on" :disabled="!au.boot?.supported || busy === 'boot'" @update:model-value="setBoot" />
+            </div>
+            <div class="flex items-start justify-between gap-4 border-t border-[var(--mds-border-light)] pt-5">
+              <div>
+                <div class="font-semibold">Tự mở khi đăng nhập Windows</div>
+                <p class="mt-1 text-[var(--mds-text-secondary)]">Dự phòng khi không bật được chế độ trên: ứng dụng chạy nền mỗi khi đăng nhập.</p>
+              </div>
+              <MSwitch :model-value="!!au.on" :disabled="!au.supported || busy === 'auto'" @update:model-value="setAuto" />
+            </div>
+            <p v-if="!au.supported" class="text-[var(--mds-warning)]">{{ au.why }}</p>
+          </section>
+        </template>
+
+        <!-- ═════ MÁY -->
+        <template v-else-if="tab === 'machine'">
+          <section class="mds-card p-6">
+            <h2 class="mb-3 text-[16px] font-semibold">Máy này</h2>
+            <dl class="grid grid-cols-[140px_1fr] gap-y-2">
+              <dt class="text-[var(--mds-text-secondary)]">CPU</dt><dd>{{ m.cpu }} ({{ m.cores }} luồng)</dd>
+              <dt class="text-[var(--mds-text-secondary)]">RAM</dt><dd>{{ m.ramGB }} GB</dd>
+              <dt class="text-[var(--mds-text-secondary)]">GPU rời</dt><dd>{{ m.gpu || 'Không có (dùng CPU)' }}</dd>
+              <dt class="text-[var(--mds-text-secondary)]">Ổ dữ liệu còn trống</dt><dd :class="m.freeGB != null && m.freeGB < 10 ? 'text-[var(--mds-danger)]' : ''">{{ m.freeGB != null ? `${m.freeGB} GB` : '—' }}</dd>
+              <dt class="text-[var(--mds-text-secondary)]">Công cụ</dt>
+              <dd class="flex flex-wrap gap-2">
+                <MTag size="sm" :color="s.tools.ffmpeg ? 'success' : 'danger'">ffmpeg</MTag>
+                <MTag size="sm" :color="s.tools.claude ? 'success' : 'danger'">Claude Code</MTag>
+                <MTag size="sm" :color="s.vieneu.ok ? 'success' : 'danger'">VieNeu-TTS</MTag>
+                <MTag size="sm" :color="s.tools.git ? 'success' : 'warning'">git</MTag>
+              </dd>
+            </dl>
+            <p class="field-hint mt-3">{{ recommend }}</p>
+          </section>
+          <section class="mds-card p-6">
+            <h2 class="text-[16px] font-semibold">Render</h2>
+            <p class="mb-4 text-[var(--mds-text-secondary)]">Máy cấu hình vừa (i5, 16 GB RAM, không GPU rời) nên để Tự chọn + Nhanh. Lời đọc VieNeu chỉ sinh lại câu đã đổi; đổi lời không đổi hình thì chỉ render lại tiếng.</p>
+            <div class="grid grid-cols-3 gap-4">
+              <div><label class="field-label">Số luồng render</label><MSelect v-model="renderForm.concurrency" :options="concurrencyOptions" /></div>
+              <div><label class="field-label">Đồ hoạ</label><MSelect v-model="renderForm.gl" :options="glOptions" /></div>
+              <div><label class="field-label">Mức nén video</label><MSelect v-model="renderForm.preset" :options="presetOptions" /></div>
+            </div>
+            <div class="mt-4 flex justify-end"><MButton variant="primary" :loading="busy === 'render'" @click="saveRender">Lưu</MButton></div>
+          </section>
+        </template>
+
+        <!-- ═════ THƯ MỤC -->
+        <template v-else-if="tab === 'folders'">
+          <section class="mds-card p-6">
+            <h2 class="mb-4 text-[16px] font-semibold">Thư mục</h2>
+            <div class="flex flex-col gap-4">
+              <div><label class="field-label">Thư mục phim thành phẩm</label><MInput v-model="folders.outputDir" placeholder="D:\Phim HDSD" /><p class="field-hint">Mỗi sản phẩm một thư mục con.</p></div>
+              <div><label class="field-label">Thư mục dữ liệu làm việc</label><MInput v-model="folders.dataDir" /><p class="field-hint">Dự án phim, giọng clone, kho logo. Nên để ổ D.</p></div>
+              <div><label class="field-label">Thư mục VieNeu-TTS</label><MInput v-model="folders.vieneuDir" placeholder="Để trống: tự tìm" /></div>
+            </div>
+            <div class="mt-4 flex justify-end"><MButton variant="primary" :loading="busy === 'folders'" @click="saveFolders">Lưu</MButton></div>
+          </section>
+          <section class="mds-card p-6">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h2 class="text-[16px] font-semibold">Kho logo, intro, outro MISA</h2>
+                <p class="mt-1 text-[var(--mds-text-secondary)]">Lấy từ {{ s.assets.repo }}. Chọn sản phẩm trên form là tự lấy logo tương ứng.</p>
+                <p class="mt-2">{{ s.assets.synced ? `${s.assets.products} logo sản phẩm · cập nhật ${fmtDate(s.assets.at) || '—'}` : 'Chưa tải kho.' }}</p>
+              </div>
+              <MButton variant="secondary" :loading="busy === 'assets'" @click="syncAssets"><template #icon><MIcon name="cloud-download" :size="16" /></template>Cập nhật kho</MButton>
+            </div>
+          </section>
+        </template>
+      </div>
+    </div>
+
+    <MDialog v-model="askForget" type="danger" title="Đổi bot Telegram?" confirm-text="Xoá bot" @confirm="act('tgf', () => post('/api/telegram/forget'), 'Đã xoá bot. Nhập mã bot mới.')">
+      Ứng dụng sẽ quên mã bot và liên kết hiện tại. Bot trên Telegram vẫn còn (xoá bằng @BotFather nếu muốn).
+    </MDialog>
+  </div>
+</template>

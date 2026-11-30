@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// Kiểm tra máy có đủ thứ để chạy Phim HDSD TW. `node tools/doctor.mjs --fix` tự sửa những gì sửa được
+// (tải trình duyệt render của Remotion, build giao diện, tải kho logo MISA).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { PORT, settings, dataDir } from './config.mjs';
+import { ROOT, IS_WIN, which, isMain } from './platform.mjs';
+import { authStatus } from './ai.mjs';
+
+const ok = (m) => console.log(`  ✓ ${m}`);
+const bad = (m, hint) => { console.log(`  ✗ ${m}${hint ? `\n      → ${hint}` : ''}`); return 1; };
+const warn = (m, hint) => console.log(`  ! ${m}${hint ? `\n      → ${hint}` : ''}`);
+
+const HEADLESS = path.join(ROOT, 'node_modules', '.remotion', 'chrome-headless-shell');
+const HEADLESS_EXE = path.join(HEADLESS, IS_WIN ? 'win64/chrome-headless-shell-win64/chrome-headless-shell.exe' : 'linux64/chrome-headless-shell-linux64/chrome-headless-shell');
+
+/** Trình duyệt render của Remotion. Trên thư mục có Google Drive đồng bộ, bước giải nén của Remotion có thể treo:
+ *  tải bằng Remotion, nếu đã có file zip mà chưa có exe thì tự giải nén bằng tar (có sẵn trên Windows 10+). */
+async function ensureHeadless(fix) {
+  if (fs.existsSync(HEADLESS_EXE)) return ok('Trình duyệt render (chrome-headless-shell) đã có');
+  if (!fix) return bad('Chưa có trình duyệt render của Remotion', 'Chạy: node tools/doctor.mjs --fix');
+  const zip = path.join(HEADLESS, `chrome-headless-shell-${IS_WIN ? 'win64' : 'linux64'}.zip`);
+  if (!fs.existsSync(zip)) {
+    console.log('    Đang tải chrome-headless-shell (~100 MB)…');
+    const { ensureBrowser } = await import('@remotion/renderer');
+    try {
+      await Promise.race([ensureBrowser(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 10 * 60 * 1000))]);
+    } catch (e) { if (!fs.existsSync(zip)) return bad(`Không tải được trình duyệt render: ${e.message}`, 'Kiểm tra mạng rồi chạy lại.'); }
+  }
+  if (!fs.existsSync(HEADLESS_EXE) && fs.existsSync(zip)) {
+    const out = path.join(HEADLESS, IS_WIN ? 'win64' : 'linux64');
+    fs.rmSync(out, { recursive: true, force: true });
+    fs.mkdirSync(out, { recursive: true });
+    const r = spawnSync('tar', ['-xf', zip, '-C', out], { stdio: 'inherit' });
+    if (r.status !== 0) return bad('Giải nén chrome-headless-shell lỗi');
+  }
+  return fs.existsSync(HEADLESS_EXE) ? ok('Đã cài trình duyệt render') : bad('Chưa cài được trình duyệt render');
+}
+
+export async function doctor({ fix = false } = {}) {
+  let fails = 0;
+  console.log(`Phim HDSD TW — kiểm tra máy (${os.hostname()})\n`);
+  const [maj] = process.versions.node.split('.').map(Number);
+  fails += maj >= 20 ? (ok(`Node.js ${process.versions.node}`), 0) : bad(`Node.js ${process.versions.node} quá cũ`, 'Cài Node.js 20 LTS trở lên: https://nodejs.org');
+  fails += which('ffmpeg') ? (ok('ffmpeg'), 0) : bad('Chưa có ffmpeg', IS_WIN ? 'winget install Gyan.FFmpeg (rồi mở lại cửa sổ)' : 'Cài ffmpeg bằng trình quản lý gói');
+  if (!which('ffprobe')) fails += bad('Chưa có ffprobe (đi kèm ffmpeg)');
+  const claude = which('claude');
+  fails += claude ? (ok('Claude Code'), 0) : bad('Chưa cài Claude Code', 'npm install -g @anthropic-ai/claude-code');
+  if (claude) {
+    const a = authStatus({ fresh: true });
+    if (a.loggedIn) ok(`Claude Code đã đăng nhập (${a.plan || a.method || 'ok'})`); else warn('Claude Code chưa đăng nhập', 'Mở ứng dụng và bấm "Đăng nhập Claude Code", hoặc chạy: claude auth login');
+  }
+  if (!which('git')) warn('Chưa có git (chỉ cần khi tải kho logo bằng git)');
+
+  fails += fs.existsSync(path.join(ROOT, 'node_modules', 'remotion')) ? (ok('Thư viện npm'), 0) : bad('Chưa cài thư viện', 'npm install');
+  if (fs.existsSync(path.join(ROOT, 'node_modules', '@remotion', 'renderer'))) fails += (await ensureHeadless(fix)) ?? 0;
+
+  const s = settings();
+  const py = s.vieneuDir ? path.join(s.vieneuDir, IS_WIN ? '.venv/Scripts/python.exe' : '.venv/bin/python') : '';
+  fails += py && fs.existsSync(py) ? (ok(`VieNeu-TTS: ${s.vieneuDir}`), 0) : bad('Chưa thấy VieNeu-TTS (giọng đọc tiếng Việt)', 'Cài theo README.md mục "Cài VieNeu-TTS", hoặc chỉ thư mục ở Thiết lập › Thư mục');
+
+  const dist = path.join(ROOT, 'web', 'dist', 'index.html');
+  if (!fs.existsSync(dist) && fix) spawnSync(process.execPath, [path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--config', 'web/vite.config.js'], { cwd: ROOT, stdio: 'inherit' });
+  fails += fs.existsSync(dist) ? (ok('Giao diện web đã build'), 0) : bad('Chưa build giao diện', 'npm run build:web');
+
+  try {
+    fs.mkdirSync(dataDir(), { recursive: true });
+    const st = fs.statfsSync(dataDir());
+    const free = Math.round((st.bavail * st.bsize) / 2 ** 30);
+    if (free < 10) warn(`Ổ chứa dữ liệu còn ${free} GB (nên còn trên 10 GB)`, dataDir()); else ok(`Ổ dữ liệu còn ${free} GB (${dataDir()})`);
+  } catch (e) { fails += bad(`Không ghi được thư mục dữ liệu ${dataDir()}: ${e.message}`); }
+
+  if (fix) {
+    const { sync, status } = await import('./assets.mjs');
+    if (!status().synced) { console.log('    Đang tải kho logo/intro/outro MISA…'); try { await sync({ log: (l) => console.log(`    ${l}`) }); } catch (e) { warn(`Chưa tải được kho logo: ${e.message}`); } }
+  }
+  const gpu = which('nvidia-smi') ? spawnSync('nvidia-smi', ['--query-gpu=name', '--format=csv,noheader'], { encoding: 'utf8' }).stdout.trim().split('\n')[0] : '';
+  console.log(`\nMáy: ${os.cpus()[0]?.model?.trim()} · ${os.cpus().length} luồng · RAM ${Math.round(os.totalmem() / 2 ** 30)} GB · ${gpu ? `GPU ${gpu}` : 'không có GPU rời'}`);
+  console.log(fails ? `\nCòn ${fails} mục cần xử lý.` : `\nMáy đã sẵn sàng. Mở http://localhost:${PORT}`);
+  return fails;
+}
+
+if (isMain(import.meta.url)) doctor({ fix: process.argv.includes('--fix') }).then((n) => process.exit(n ? 1 : 0));

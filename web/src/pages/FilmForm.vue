@@ -1,0 +1,392 @@
+<script setup>
+// Màn hình Thêm/Sửa phim. Lưu/Hủy ghim cuối form, nút Primary "Lưu và dựng phim" ngoài cùng bên phải (MDS).
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import MButton from '../components/mds/MButton.vue';
+import MIcon from '../components/mds/MIcon.vue';
+import MInput from '../components/mds/MInput.vue';
+import MTextarea from '../components/mds/MTextarea.vue';
+import MCombobox from '../components/mds/MCombobox.vue';
+import MSelect from '../components/mds/MSelect.vue';
+import MRadioGroup from '../components/mds/MRadioGroup.vue';
+import MSwitch from '../components/mds/MSwitch.vue';
+import MTabs from '../components/mds/MTabs.vue';
+import MUpload from '../components/mds/MUpload.vue';
+import MTag from '../components/mds/MTag.vue';
+import MSpinner from '../components/mds/MSpinner.vue';
+import MTooltip from '../components/mds/MTooltip.vue';
+import { useFormValidation, rules } from '../components/mds/useFormValidation.js';
+import { useToast } from '../components/mds/toast.js';
+import { get, post, put, del, upload, fmtBytes } from '../lib/api.js';
+import { store, loadMeta } from '../lib/store.js';
+import { GENDER } from '../lib/labels.js';
+import { playSample } from '../lib/sample.js';
+
+const props = defineProps({ slug: { type: String, default: null } });
+const toast = useToast();
+const isNew = computed(() => !props.slug);
+const loading = ref(!isNew.value);
+const saving = ref('');
+
+const form = reactive({
+  product: '', title: '', sourcePath: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
+  options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08 },
+  publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '' },
+});
+const detail = ref(null);
+const { errors, validate, validateField } = useFormValidation({
+  product: [rules.required('Chọn hoặc nhập tên sản phẩm')],
+  title: [rules.required('Nhập tên phim'), rules.maxLength(150)],
+  sourcePath: [(v) => (!v || /^https?:\/\/(drive|docs)\.google\.com\//i.test(v) || /^[a-zA-Z]:[\\/]|^\\\\|^\//.test(v) ? '' : 'Nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive')],
+  helpUrl: [(v) => (!v || /^https?:\/\/\S+$/i.test(v) ? '' : 'Link trang help phải bắt đầu bằng http:// hoặc https://')],
+});
+
+const meta = computed(() => store.meta);
+const productOptions = computed(() => (meta.value?.products ?? []).map((p) => ({ label: p.name, value: p.name })));
+const productFile = computed(() => meta.value?.products?.find((p) => p.name === form.product)?.file ?? null);
+const sizeOptions = computed(() => Object.entries(meta.value?.sizes ?? {}).map(([value, label]) => ({ value, label })));
+const privacyOptions = computed(() => [{ value: '', label: 'Theo thiết lập chung' }, ...Object.entries(meta.value?.privacy ?? {}).map(([value, label]) => ({ value, label }))]);
+const subtitleOptions = [
+  { value: 'none', label: 'Không có phụ đề' },
+  { value: 'srt', label: 'Xuất file phụ đề .srt kèm phim' },
+  { value: 'burn', label: 'In phụ đề lên hình' },
+];
+const volumeOptions = [0.04, 0.06, 0.08, 0.12, 0.18, 0.25].map((v) => ({ value: v, label: `${Math.round(v * 100)}%${v === 0.08 ? ' (mặc định)' : ''}` }));
+
+// giọng: Nữ/Nam mặc định hoặc chọn giọng cụ thể (giọng VieNeu có sẵn + giọng đã clone)
+const voiceMode = ref('nu');
+const voicePick = ref(null);
+watch(voiceMode, (m) => { if (m !== 'other') form.voice = m; else if (voicePick.value) form.voice = voicePick.value; });
+watch(voicePick, (v) => { if (voiceMode.value === 'other' && v) form.voice = v; });
+const voiceOptions = computed(() => (meta.value?.voices ?? []).map((v) => ({
+  value: v.id,
+  label: `${v.kind === 'clone' ? '★ ' : ''}${v.name} — ${GENDER[v.gender] ?? ''}, ${meta.value.regions?.[v.region] ?? ''}${v.style ? `, ${v.style}` : ''}${v.kind === 'clone' ? ' (giọng clone)' : ''}`,
+})));
+const defaultName = (g) => meta.value?.voices?.find((v) => v.id === meta.value?.defaults?.[g])?.name ?? '';
+const voiceModes = computed(() => [
+  { value: 'nu', label: `Giọng nữ (${defaultName('nu')})` },
+  { value: 'nam', label: `Giọng nam (${defaultName('nam')})` },
+  { value: 'other', label: 'Chọn giọng khác' },
+]);
+const sampling = ref(false);
+async function listen() {
+  sampling.value = true;
+  try { await playSample(meta.value?.defaults?.[form.voice] ?? form.voice, toast); } finally { sampling.value = false; }
+}
+
+// kịch bản
+const scriptTab = ref('paste');
+const scriptTabs = [{ key: 'paste', label: 'Dán kịch bản' }, { key: 'file', label: 'Tải file kịch bản' }, { key: 'help', label: 'Sinh từ trang help' }];
+const pendingScripts = ref([]); // File chờ tải lên (phim mới)
+const pendingSources = ref([]);
+const pendingLogo = ref(null);
+const pendingMusic = ref(null);
+const uploadingList = ref([]); // [{id, name, size, status, progress}]
+
+const uploads = computed(() => detail.value?.uploads ?? []);
+const isScriptFile = (n) => /\.(xlsx|docx|txt|md|csv|srt|pdf)$/i.test(n);
+const uploadedScripts = computed(() => uploads.value.filter(isScriptFile));
+const uploadedVideos = computed(() => uploads.value.filter((n) => !isScriptFile(n)));
+const scriptItems = computed(() => [
+  ...uploadedScripts.value.map((n) => ({ id: `u:${n}`, name: n, size: 0, status: 'done' })),
+  ...pendingScripts.value.map((f, i) => ({ id: `p:${i}`, name: f.name, size: f.size, status: 'done' })),
+  ...uploadingList.value.filter((x) => x.kind === 'script'),
+]);
+const videoItems = computed(() => [
+  ...uploadedVideos.value.map((n) => ({ id: `u:${n}`, name: n, size: 0, status: 'done' })),
+  ...pendingSources.value.map((f, i) => ({ id: `p:${i}`, name: f.name, size: f.size, status: 'done' })),
+  ...uploadingList.value.filter((x) => x.kind === 'source'),
+]);
+
+function fill(d) {
+  const f = d.film;
+  Object.assign(form, {
+    product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
+    scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu',
+    options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, ...f.options },
+    publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', ...f.publish },
+  });
+  if (['nu', 'nam'].includes(form.voice)) voiceMode.value = form.voice;
+  else { voicePick.value = form.voice; voiceMode.value = 'other'; }
+  if (!form.scriptText && uploadedScripts.value.length) scriptTab.value = 'file';
+}
+
+onMounted(async () => {
+  if (!meta.value) await loadMeta();
+  if (!isNew.value) {
+    try { detail.value = await get(`/api/films/${props.slug}`); fill(detail.value); }
+    catch (e) { toast.error(e.message); }
+    finally { loading.value = false; }
+  }
+});
+
+// logo xem trước
+const logoBust = ref(0);
+const logoPreview = computed(() => {
+  if (pendingLogo.value) return URL.createObjectURL(pendingLogo.value);
+  if (!isNew.value && detail.value?.film?.hasLogo && !form.logoUrl && detail.value.film.product === form.product) return `/api/films/${props.slug}/file?p=logo&v=${logoBust.value}`;
+  if (!form.logoUrl && productFile.value) return `/api/assets/logo/${encodeURIComponent(productFile.value)}`;
+  return null;
+});
+const logoNote = computed(() => {
+  if (pendingLogo.value) return `Logo tải lên: ${pendingLogo.value.name}`;
+  if (form.logoUrl) return 'Logo lấy từ link khi dựng phim.';
+  if (detail.value?.film?.logoAuto === false && detail.value?.film?.hasLogo) return 'Logo riêng đã tải lên.';
+  if (productFile.value) return `Tự lấy logo "${form.product}" từ kho logo MISA.`;
+  return form.product ? 'Kho logo chưa có sản phẩm này: nhập link logo hoặc tải ảnh lên.' : 'Chọn sản phẩm để tự lấy logo.';
+});
+
+// ───── lưu
+const payload = () => ({ ...form, options: { ...form.options }, publish: { ...form.publish } });
+
+async function sendFiles(slug) {
+  const jobs = [
+    ...pendingSources.value.map((f) => ['source', f]),
+    ...pendingScripts.value.map((f) => ['script', f]),
+    ...(pendingLogo.value ? [['logo', pendingLogo.value]] : []),
+    ...(pendingMusic.value ? [['music', pendingMusic.value]] : []),
+  ];
+  for (const [kind, f] of jobs) {
+    const item = reactive({ id: `up:${kind}:${f.name}`, kind, name: f.name, size: f.size, status: 'uploading', progress: 0 });
+    uploadingList.value.push(item);
+    try {
+      detail.value = await upload(`/api/films/${slug}/upload?kind=${kind}&name=${encodeURIComponent(f.name)}`, f, (p) => { item.progress = p; });
+      item.status = 'done';
+    } catch (e) { item.status = 'error'; item.errorMessage = e.message; throw e; }
+  }
+  pendingSources.value = []; pendingScripts.value = []; pendingLogo.value = null; pendingMusic.value = null;
+  uploadingList.value = [];
+}
+
+async function save(next = 'detail') {
+  if (!validate(form)) return;
+  saving.value = next;
+  try {
+    let slug = props.slug;
+    if (isNew.value) { slug = (await post('/api/films', payload())).slug; }
+    else await put(`/api/films/${slug}`, payload());
+    await sendFiles(slug);
+    if (next === 'make') { await post(`/api/films/${slug}/run`, { action: 'make' }); toast.success('Đã lưu và đưa phim vào hàng đợi dựng.'); }
+    else if (next === 'script') { await post(`/api/films/${slug}/run`, { action: 'script', mode: 'help' }); toast.success('AI đang đọc trang help để viết kịch bản.'); }
+    else toast.success('Đã lưu thông tin phim.');
+    location.hash = `#/phim/${slug}${next === 'script' ? '?tab=script' : ''}`;
+  } catch (e) {
+    toast.error(e.hint ? `${e.message} ${e.hint}` : e.message);
+  } finally { saving.value = ''; }
+}
+function genFromHelp() {
+  if (!form.helpUrl) { errors.helpUrl = 'Nhập link trang help để AI đọc'; return; }
+  save('script');
+}
+const goVoices = () => { location.hash = '#/giong'; };
+function onKey(e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!saving.value && !loading.value) save('detail'); } }
+onMounted(() => window.addEventListener('keydown', onKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
+const cancel = () => { location.hash = isNew.value ? '#/' : `#/phim/${props.slug}`; };
+
+// ───── tệp
+async function removeUploaded(item, kind) {
+  if (item.id.startsWith('p:')) {
+    const i = +item.id.slice(2);
+    (kind === 'script' ? pendingScripts : pendingSources).value.splice(i, 1);
+    return;
+  }
+  if (!item.id.startsWith('u:')) return;
+  try { detail.value = await del(`/api/films/${props.slug}/upload?name=${encodeURIComponent(item.id.slice(2))}`); toast.success('Đã gỡ file.'); }
+  catch (e) { toast.error(e.message); }
+}
+const tooBig = (files, mb) => toast.warning(`${files.map((f) => f.name).join(', ')} vượt quá ${mb} MB.`);
+const pickLogo = (files) => { pendingLogo.value = files[0]; form.logoUrl = ''; };
+const pickMusic = (files) => { pendingMusic.value = files[0]; form.options.music = true; };
+const connections = computed(() => meta.value?.connections ?? {});
+</script>
+
+<template>
+  <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div class="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--mds-border-light)] bg-[var(--mds-bg)] px-4">
+      <MButton variant="icon" title="Quay lại" aria-label="Quay lại" @click="cancel"><MIcon name="arrow-left" :size="20" /></MButton>
+      <h1 class="text-[20px] font-semibold leading-7">{{ isNew ? 'Thêm phim' : 'Sửa thông tin phim' }}</h1>
+    </div>
+
+    <div v-if="loading" class="grid flex-1 place-items-center"><MSpinner :size="24" /></div>
+    <div v-else class="relative min-h-0 flex-1 overflow-y-auto">
+      <div class="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-4">
+        <!-- 1. Thông tin phim -->
+        <section class="mds-card p-6">
+          <h2 class="mb-4 text-[16px] font-semibold leading-[22px]">Thông tin phim</h2>
+          <div class="grid grid-cols-[1fr_200px] gap-6">
+            <div class="flex flex-col gap-4">
+              <div data-field="product">
+                <label class="field-label">Sản phẩm <span class="req">*</span></label>
+                <MCombobox v-model="form.product" :options="productOptions" allow-create placeholder="Chọn sản phẩm MISA (gõ để tìm)" :error="errors.product" @change="validateField('product', form.product)" @create="(v) => (form.product = v)" />
+              </div>
+              <div data-field="title">
+                <label class="field-label">Tên phim <span class="req">*</span></label>
+                <MInput v-model="form.title" placeholder="Ví dụ: Hướng dẫn kết nối tài khoản Zimbra" :error="errors.title" @blur="validateField('title', form.title)" />
+              </div>
+              <div>
+                <label class="field-label">Logo sản phẩm</label>
+                <MInput v-model="form.logoUrl" placeholder="Để trống: tự lấy theo sản phẩm. Hoặc dán link ảnh logo (https://…)" clearable @update:model-value="pendingLogo = null" />
+                <div class="mt-2 w-full">
+                  <MUpload :model-value="[]" accept=".png,.jpg,.jpeg,.webp" :multiple="false" :maxSizeMB="10" label="Hoặc tải ảnh logo lên (PNG nền trong)" @select-files="pickLogo" @oversized="(f) => tooBig(f, 10)" />
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-col items-center gap-2">
+              <span class="field-label self-start">Xem trước logo</span>
+              <div class="grid h-[140px] w-full place-items-center rounded-lg bg-[var(--mds-bg-disabled)]">
+                <img v-if="logoPreview" :src="logoPreview" alt="Logo sản phẩm" class="max-h-[110px] max-w-[160px] object-contain" />
+                <MIcon v-else name="photo" :size="32" class="text-[var(--mds-text-muted)]" />
+              </div>
+              <p class="field-hint text-center">{{ logoNote }}</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Nguồn quay màn hình -->
+        <section class="mds-card p-6">
+          <h2 class="mb-1 text-[16px] font-semibold leading-[22px]">Bản quay màn hình</h2>
+          <p class="mb-4 text-[var(--mds-text-secondary)]">Thư mục trên máy hoặc link Google Drive chứa video quay màn hình (có thể kèm file kịch bản trong cùng thư mục).</p>
+          <div class="flex flex-col gap-4">
+            <div data-field="sourcePath">
+              <label class="field-label">Đường dẫn nguồn</label>
+              <MInput v-model="form.sourcePath" placeholder="D:\Quay\Zimbra  hoặc  https://drive.google.com/drive/folders/…" clearable :error="errors.sourcePath" @blur="validateField('sourcePath', form.sourcePath)">
+                <template #prefix><MIcon :name="/^https?:/i.test(form.sourcePath) ? 'brand-google-drive' : 'folder'" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
+              </MInput>
+              <p v-if="/^https?:/i.test(form.sourcePath) && !connections.drive" class="field-hint">Link Drive cần kết nối Google Drive (Thiết lập › Google Drive) để ứng dụng tải về.</p>
+            </div>
+            <div>
+              <label class="field-label">Hoặc tải video lên</label>
+              <MUpload :model-value="videoItems" accept="video/*,.mp4,.mov,.mkv,.webm" :maxSizeMB="8192" label="Kéo thả video quay màn hình (mp4, mov, mkv…)" @select-files="(fs) => pendingSources.push(...fs)" @oversized="(f) => tooBig(f, 8192)" @remove="(id) => removeUploaded(videoItems.find((x) => x.id === id), 'source')" />
+            </div>
+            <div>
+              <label class="field-label">Tỷ lệ và kích thước đầu ra</label>
+              <MRadioGroup v-model="form.size" :options="sizeOptions" />
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Kịch bản -->
+        <section class="mds-card p-6">
+          <h2 class="mb-1 text-[16px] font-semibold leading-[22px]">Kịch bản</h2>
+          <p class="mb-3 text-[var(--mds-text-secondary)]">Dán hoặc tải kịch bản TW đã viết; AI giữ nguyên câu chữ, chỉ tách câu cho khớp màn hình. Chưa có kịch bản thì để AI viết từ trang help và video.</p>
+          <MTabs v-model="scriptTab" :tabs="scriptTabs" variant="pill" />
+          <div class="mt-4">
+            <div v-show="scriptTab === 'paste'">
+              <MTextarea v-model="form.scriptText" :rows="10" :maxlength="100000" placeholder="Dán lời thoại hoặc kịch bản (mỗi câu/bước một dòng)…" />
+            </div>
+            <div v-show="scriptTab === 'file'">
+              <MUpload :model-value="scriptItems" accept=".xlsx,.docx,.txt,.md,.csv,.srt,.pdf" :maxSizeMB="50" label="Kéo thả file kịch bản (Excel, Word, txt, pdf)" @select-files="(fs) => pendingScripts.push(...fs)" @oversized="(f) => tooBig(f, 50)" @remove="(id) => removeUploaded(scriptItems.find((x) => x.id === id), 'script')" />
+            </div>
+            <div v-show="scriptTab === 'help'" class="flex flex-col gap-3">
+              <div data-field="helpUrl">
+                <label class="field-label">Link trang help</label>
+                <MInput v-model="form.helpUrl" placeholder="https://helpamis.misa.vn/…" clearable :error="errors.helpUrl" @blur="validateField('helpUrl', form.helpUrl)" />
+              </div>
+              <div class="flex items-center gap-3">
+                <MButton variant="ai" :loading="saving === 'script'" :disabled="!!saving" @click="genFromHelp">
+                  <template #icon><MIcon name="sparkles" :size="16" /></template>
+                  Sinh kịch bản hướng dẫn
+                </MButton>
+                <span class="text-[var(--mds-text-secondary)]">Lưu phim, rồi AI đọc trang help + video để viết lời thoại. Xem và sửa lại ở tab Kịch bản.</span>
+              </div>
+            </div>
+          </div>
+          <p v-if="scriptTab !== 'help' && form.helpUrl" class="field-hint">Có link help: AI dùng thêm để gọi đúng tên chức năng.</p>
+        </section>
+
+        <!-- 4. Giọng đọc -->
+        <section class="mds-card p-6">
+          <div class="mb-4 flex items-center justify-between">
+            <h2 class="text-[16px] font-semibold leading-[22px]">Giọng đọc</h2>
+            <MButton variant="link" @click="goVoices">
+              <template #icon><MIcon name="microphone-2" :size="16" /></template>
+              Clone giọng mới
+            </MButton>
+          </div>
+          <MRadioGroup v-model="voiceMode" :options="voiceModes" />
+          <div class="mt-3 flex items-start gap-2">
+            <div v-if="voiceMode === 'other'" class="w-[440px]">
+              <MCombobox v-model="voicePick" :options="voiceOptions" placeholder="Chọn giọng VieNeu hoặc giọng đã clone" />
+            </div>
+            <MButton variant="secondary" :loading="sampling" @click="listen">
+              <template #icon><MIcon name="volume" :size="16" /></template>
+              Nghe thử
+            </MButton>
+          </div>
+          <p class="field-hint">Đọc tiếng Việt theo quy tắc của TW (anh/chị, tên tiếng Anh, viết tắt…). Cách đọc riêng từng từ sửa ở tab Kịch bản của phim.</p>
+        </section>
+
+        <!-- 5. Tuỳ chọn hiển thị -->
+        <section class="mds-card p-6">
+          <h2 class="mb-4 text-[16px] font-semibold leading-[22px]">Tuỳ chọn hiển thị</h2>
+          <div class="grid grid-cols-2 gap-x-6 gap-y-4">
+            <div class="col-span-2"><MSwitch v-model="form.options.dataTag" label='Gắn nhãn "Dữ liệu mẫu" ở góc dưới trái' /></div>
+            <div>
+              <label class="field-label">Phụ đề</label>
+              <MSelect v-model="form.options.subtitles" :options="subtitleOptions" />
+            </div>
+            <div />
+            <div class="col-span-2"><MSwitch v-model="form.options.music" label="Nhạc nền (mặc định tắt theo quy chuẩn TW)" /></div>
+            <template v-if="form.options.music">
+              <div>
+                <label class="field-label">File nhạc nền</label>
+                <MUpload :model-value="pendingMusic ? [{ id: 'm', name: pendingMusic.name, size: pendingMusic.size, status: 'done' }] : detail?.film?.hasMusic ? [{ id: 'm0', name: detail.film.musicName, size: 0, status: 'done' }] : []" accept=".mp3,.m4a,.wav,.aac,.ogg" :multiple="false" :maxSizeMB="60" label="Tải nhạc nền (mp3, m4a, wav)" @select-files="pickMusic" @oversized="(f) => tooBig(f, 60)" @remove="pendingMusic = null" />
+              </div>
+              <div>
+                <label class="field-label">Âm lượng nhạc nền</label>
+                <MSelect v-model="form.options.musicVolume" :options="volumeOptions" />
+              </div>
+            </template>
+          </div>
+        </section>
+
+        <!-- 6. Xuất bản -->
+        <section class="mds-card p-6">
+          <h2 class="mb-4 text-[16px] font-semibold leading-[22px]">Tự động đẩy lên sau khi dựng xong</h2>
+          <div class="flex flex-col gap-4">
+            <div class="flex items-center gap-3">
+              <MSwitch v-model="form.publish.drive" label="Google Drive (thư mục Phim HDSD TW / tên sản phẩm)" />
+              <MTag v-if="!connections.drive" size="sm" color="warning">Chưa kết nối</MTag>
+            </div>
+            <div class="flex items-center gap-3">
+              <MSwitch v-model="form.publish.vimeo" label="Vimeo" />
+              <MTag v-if="!connections.vimeo" size="sm" color="warning">Chưa kết nối</MTag>
+            </div>
+            <div v-if="form.publish.vimeo" class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-[var(--mds-bg-disabled)] p-4">
+              <div>
+                <label class="field-label">Tiêu đề trên Vimeo</label>
+                <MInput v-model="form.publish.vimeoTitle" :placeholder="form.title ? `${form.product ? form.product + ' - ' : ''}${form.title}` : 'Để trống: dùng tên sản phẩm + tên phim'" />
+              </div>
+              <div>
+                <label class="field-label">Quyền xem</label>
+                <MSelect v-model="form.publish.vimeoPrivacy" :options="privacyOptions" />
+              </div>
+              <div class="col-span-2">
+                <label class="field-label">Mô tả</label>
+                <MTextarea v-model="form.publish.vimeoDescription" :rows="3" :maxlength="5000" placeholder="Để trống được; sau khi dựng có nút AI gợi ý mô tả ở trang phim." />
+              </div>
+            </div>
+            <p v-if="(form.publish.drive && !connections.drive) || (form.publish.vimeo && !connections.vimeo)" class="field-hint">Kết nối tài khoản ở Thiết lập trước khi dựng, nếu không phim chỉ lưu trên máy.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Lưu/Hủy ghim cuối form; Primary ngoài cùng bên phải -->
+    <div v-if="!loading" class="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--mds-border-light)] bg-[var(--mds-bg)] px-4 py-3">
+      <span class="text-[var(--mds-text-secondary)]">
+        <template v-if="uploadingList.length">Đang tải file lên… {{ uploadingList.filter((x) => x.status === 'done').length }}/{{ uploadingList.length }}</template>
+      </span>
+      <div class="flex items-center gap-2">
+        <MButton variant="secondary" :disabled="!!saving" @click="cancel">Hủy</MButton>
+        <MTooltip content="Lưu" shortcut="Ctrl+S">
+          <MButton variant="secondary" :loading="saving === 'detail'" :disabled="!!saving && saving !== 'detail'" @click="save('detail')">Lưu</MButton>
+        </MTooltip>
+        <MButton variant="primary" :loading="saving === 'make'" :disabled="!!saving && saving !== 'make'" @click="save('make')">
+          <template #icon><MIcon name="player-play" :size="16" /></template>
+          Lưu và dựng phim
+        </MButton>
+      </div>
+    </div>
+  </div>
+</template>

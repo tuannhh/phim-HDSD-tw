@@ -1,0 +1,43 @@
+# 06 — Giao diện (web/)
+
+Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ phục vụ thư mục `web/dist`, có CSP chặt và trả `index.html` cho mọi đường dẫn không phải file. Chạy dev: `npm run dev:web` (cổng 5174, proxy `/api` sang 4720).
+
+## Quy chuẩn MDS áp dụng
+
+- Control lấy từ bộ MDS (copy-in) trong `web/src/components/mds/`. Không dùng control HTML thô.
+- Token màu, font, khoảng cách import trong `web/src/style.css`. Theme `blue` (`data-mds-theme="blue"`), font Inter tự host.
+- Khung app khoá một viewport: `html, body, #app { height:100%; overflow:hidden }`. Vùng cuộn dùng `relative min-h-0 flex-1 overflow-y-auto`.
+- **Header** `MHeaderBar`, biến thể brand:
+  - logo MISA (`web/public/logo-misa-header.png`, cắt từ `D:\Logo`), tên app "Phim HDSD TW", ô tìm phim (Ctrl+K);
+  - cụm tiện ích chỉ giữ Trợ giúp → Thiết lập → avatar tài khoản Claude, các mục khác ẩn, thứ tự giữ nguyên.
+- **Sidebar** `MSidebar`: Phim · Giọng đọc · Thiết lập.
+- **Danh sách**: nền xám `--mds-bg-page`, `MDataTable`. Primary (Thêm phim / Clone giọng mới) ở ngoài cùng bên phải toolbar.
+- **Form Thêm/Sửa**: Lưu/Hủy ghim cuối trang, Primary "Lưu và dựng phim" ngoài cùng phải, Ctrl+S để lưu. Lỗi nhập hiện dưới ô và tự focus ô lỗi đầu tiên (`useFormValidation`).
+- **Chi tiết**: nút thao tác ghim góc trên phải: Sửa thông tin, Primary Dựng phim, More ⋯.
+- **Box trắng**: class `.mds-card` (shadow `--mds-shadow-card`, bo 8 px).
+- **Icon**: chỉ qua `MIcon`. Icon thiếu trong MDS lấy từ Tabler outline, đặt trong `web/icons/*.svg`. Chạy `npm run icons` để chuẩn hoá về stroke 1.5 và gộp vào `iconRegistry.generated.js`.
+- **Chỉ làm desktop**: người dùng đã chốt bỏ giao diện mobile.
+
+## Routing (hash, `App.vue`)
+
+| Hash | Màn hình |
+|---|---|
+| `#/` | `pages/FilmList.vue` |
+| `#/phim/moi`, `#/phim/<mã>/sua` | `pages/FilmForm.vue` |
+| `#/phim/<mã>[?tab=script]` | `pages/FilmDetail.vue` (tab: Phim · Kịch bản và giọng · Góp ý cho AI · Xuất bản) |
+| `#/giong` | `pages/Voices.vue` |
+| `#/settings[?tab=connect&loi=…]` | `pages/Settings.vue` (AI · Kết nối · Tự khởi động · Máy và hiệu năng · Thư mục và kho logo) |
+
+## Trạng thái và gọi API
+
+- `lib/api.js`:
+  - `api/get/post/put/del` luôn gửi `x-phim: 1` cho lệnh ghi;
+  - `upload()` dùng XHR để có tiến độ;
+  - hàm định dạng ngày, giờ, dung lượng.
+- `lib/store.js`:
+  - `meta` (danh mục) và `auth` (Claude Code);
+  - polling `/api/job` (1,2 giây khi có việc, 3 giây khi rảnh);
+  - mỗi khi một việc kết thúc, `jobTick` tăng và trang đang mở tự tải lại.
+- **Cổng đăng nhập**: Claude Code chưa cài hoặc chưa đăng nhập thì mọi màn hình (trừ Thiết lập) hiện thẻ "Đăng nhập Claude Code".
+- `pages/JobBar.vue`: dải trạng thái dưới cùng với việc đang chạy, dòng log mới nhất, nút Dừng và drawer nhật ký.
+- `lib/sample.js`: nghe thử giọng. Với giọng có sẵn, lần đầu VieNeu đọc câu mẫu dưới dạng một job, xong thì tự phát.

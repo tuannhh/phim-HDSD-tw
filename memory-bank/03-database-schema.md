@@ -1,0 +1,64 @@
+# 03 — Dữ liệu (lưu bằng file, không có CSDL)
+
+Ghi file JSON qua `writeJSON` trong `tools/lib.mjs`: ghi ra file tạm rồi đổi tên, nên file không bao giờ bị ghi dở.
+
+## Thư mục dữ liệu — `settings().dataDir` (mặc định `<repo>/data`)
+
+```text
+data/
+  projects/<mã phim>/            P(slug) trong tools/lib.mjs
+    film.json                    form của TW (nguồn sự thật)
+    status.json                  { state: draft|queued|running|done|error|stopped, step, error, output, file, renderedAt, duration, renderSeconds }
+    script.json                  { lines: [{ id, text, say? }], source }
+    script-notes.json            { notes: [] }       ghi chú AI cho TW khi viết kịch bản
+    script.ai.json               bản AI trả về (trước khi kiểm tra)
+    storyboard.json              kế hoạch hình (schema ở skill/SKILL.md mục 4)
+    plan-notes.json              { text }            ghi chú AI khi lập kế hoạch hình
+    gop-y.md                     các góp ý TW gửi AI
+    publish.json                 { drive: {link, fileId, mp4:{mtime,size}, uploadedAt}, vimeo: {uri, link, uploadedAt, title, privacy} }
+    nhat-ky.log                  log các việc của phim
+    logo.png | logo-tai-len.*    logo dùng khi dựng
+    nhac-nen.*                   nhạc nền (tuỳ chọn)
+    source/                      video nguồn (không phải H.264 yuv420p tốc độ khung cố định ≤ 31 fps thì chuyển thành screen-30fps.mp4), source/upload/ (file TW tải lên), source/kich-ban/*.txt
+    frames/                      t_<giây>.jpg (rộng 1280), index.md, index.json — sự kiện thay đổi màn hình cho AI
+    voice/                       job.json, raw/, final/<id>.wav, manifest.json { lines: [{id, duration, …}] }
+    public/                      thư mục public của Remotion cho phim (timeline.json, tư liệu render)
+    stills/                      s_<giây>.jpg — ảnh khung hình thật để duyệt
+    out/                         render tạm, rendered.json { visual } (khoá để biết chỉ cần render lại tiếng)
+  voices/<id>/                   giọng clone: meta.json, original.*, ref.wav (≤ 8 giây), sample.wav, clone.json
+  voices/.mau/<giọng>/           câu mẫu của giọng VieNeu có sẵn
+  assets/                        kho logo/intro/outro tải từ github sdctw-bot/misa-video-assets, sync.json
+  jobs.json                      lịch sử 50 việc gần nhất
+  drive-folders.json             cache id thư mục Drive theo sản phẩm
+  .thung-rac/                    phim đã xoá (chuyển vào đây, không xoá hẳn)
+```
+
+## film.json
+
+Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
+
+| Trường | Kiểu | Ghi chú |
+|---|---|---|
+| slug | string | mã phim, tạo từ tên (`slugify`), không đổi |
+| product, title | string | bắt buộc (≤ 80, ≤ 150 ký tự) |
+| sourcePath | string | đường dẫn tuyệt đối hoặc link Google Drive |
+| helpUrl | string | http(s) |
+| size | `fhd` \| `source` | |
+| scriptText | string ≤ 100 000 | kịch bản dán vào |
+| scriptFiles | string[] | file kịch bản đã tải lên |
+| logoUrl, logoPath, logoAuto | | logoUrl ưu tiên hơn; trống thì lấy theo sản phẩm |
+| voice | `nu` \| `nam` \| `preset:<Tên>` \| `clone:<id>` | |
+| options | { dataTag, subtitles: none\|srt\|burn, music, musicVolume 0.02–0.3 } | |
+| pronounce | { từ: cách đọc } | ≤ 200 mục |
+| publish | { drive, vimeo, vimeoTitle, vimeoDescription, vimeoPrivacy } | |
+| musicPath, video, createdAt, updatedAt | | do hệ thống ghi |
+
+## Cấu hình và mã bí mật — `CONF_DIR` = `%USERPROFILE%\.config\phim-hdsd-tw` (hoặc `PHIM_CONFIG_DIR`)
+
+| File | Nội dung | Quyền |
+|---|---|---|
+| settings.json | dataDir, outputDir, vieneuDir, render { concurrency, gl, preset }, voice { temperature, gapScale, tempo, lufs }, ai { role: {model, effort} } | thường |
+| telegram.json | token, botName, chatId, chatName, code, notify, offset | 600 |
+| drive.json | client {id, secret}, token {refresh_token…}, account | 600 |
+| vimeo.json | token, account, link, scopes, privacy, folder | 600 |
+| chay-nen.json | { root, log, env } cho `tools/boot-tw.mjs` khi chạy lúc bật máy | |

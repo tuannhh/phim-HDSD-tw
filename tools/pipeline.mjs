@@ -1,0 +1,186 @@
+// Quy trình dựng phim (dùng chung cho trang web, Telegram và CLI):
+//   nhận nguồn → phân tích video → kịch bản → [lời đọc VieNeu ‖ AI lập kế hoạch hình] → dựng timeline → render → xuất bản
+// Lời đọc và kế hoạch hình chạy SONG SONG (VieNeu dùng CPU/GPU, Claude chạy trên mây) → tiết kiệm vài phút mỗi phim.
+import fs from 'node:fs';
+import path from 'node:path';
+import { P, readJSON, writeJSON, exists, safeName } from './lib.mjs';
+import { settings } from './config.mjs';
+import * as films from './films.mjs';
+import * as assets from './assets.mjs';
+import { ingest } from './steps/ingest.mjs';
+import { analyze } from './steps/analyze.mjs';
+import * as script from './steps/script.mjs';
+import { voice } from './steps/voice.mjs';
+import { plan, fix, check } from './steps/plan.mjs';
+import { build } from './steps/timeline.mjs';
+import * as render from './steps/render.mjs';
+import * as drive from './web/drive.mjs';
+import * as vimeo from './web/vimeo.mjs';
+
+const noop = () => {};
+
+/** chạy 2 việc song song; một việc lỗi → dừng việc kia */
+async function both(a, b, signal) {
+  const ctrl = new AbortController();
+  const stop = () => ctrl.abort();
+  signal?.addEventListener('abort', stop, { once: true });
+  try {
+    return await Promise.all([a(ctrl.signal).catch((e) => { ctrl.abort(); throw e; }), b(ctrl.signal).catch((e) => { ctrl.abort(); throw e; })]);
+  } finally { signal?.removeEventListener('abort', stop); }
+}
+
+async function timeline(slug, { keepSlots = null, log = noop } = {}) {
+  const film = films.get(slug);
+  const brand = await assets.ensure(log);
+  const r = build(slug, { brand: { intro: brand.intro, outro: brand.outro }, src: film.video, keepSlots });
+  log(`Timeline: ${r.lines.length} câu, phim dài ${r.total.toFixed(1)} giây (cả intro/outro).`);
+  return r;
+}
+
+/** chép phim thành phẩm ra thư mục đầu ra: <đầu ra>/<sản phẩm>/<tên phim>.mp4 */
+function deliver(slug, final, log) {
+  const film = films.get(slug);
+  const dir = path.join(settings().outputDir, safeName(film.product || 'Khac'));
+  fs.mkdirSync(dir, { recursive: true });
+  const to = path.join(dir, path.basename(final));
+  fs.copyFileSync(final, to);
+  const srt = final.replace(/\.mp4$/i, '.srt');
+  if (exists(srt)) fs.copyFileSync(srt, to.replace(/\.mp4$/i, '.srt'));
+  log(`Phim thành phẩm: ${to}`);
+  return to;
+}
+
+async function finish(slug, { log, signal, step, audioOnly = false }) {
+  step('Render phim');
+  const t0 = Date.now();
+  const final = await render.video(slug, { log, signal, audioOnly });
+  const out = deliver(slug, final, log);
+  const tl = readJSON(P(slug).timeline);
+  films.setStatus(slug, { state: 'done', step: null, error: null, output: out, file: final, renderedAt: new Date().toISOString(), duration: +tl.total.toFixed(1), renderSeconds: Math.round((Date.now() - t0) / 1000) });
+  const f = films.get(slug);
+  if (f.publish?.drive && drive.status().connected) await publishDrive(slug, { log, signal, step }).catch((e) => log(`  ! Drive: ${e.message}`));
+  if (f.publish?.vimeo && vimeo.status().connected) await publishVimeo(slug, { log, signal, step }).catch((e) => log(`  ! Vimeo: ${e.message}`));
+  return { output: out, duration: +tl.total.toFixed(1) };
+}
+
+const wrap = (slug, fn) => async (ctx) => {
+  films.setStatus(slug, { state: 'running', error: null });
+  const step = (name) => { ctx.step(name); films.setStatus(slug, { step: name }); };
+  try { return await fn({ ...ctx, step }); } catch (e) {
+    films.setStatus(slug, { state: ctx.signal.aborted ? 'stopped' : 'error', error: String(e.message).slice(0, 1000), step: null });
+    throw e;
+  }
+};
+
+async function prepare(slug, { log, signal, step }) {
+  step('Nhận nguồn phim');
+  await ingest(slug, { log, signal });
+  await films.resolveLogo(slug, log);
+  await assets.ensure(log);
+  step('Phân tích video');
+  await analyze(slug, { log, signal });
+}
+
+/** dựng cả phim. replan=true: AI lập lại kế hoạch hình dù đã có. */
+export const make = (slug, { replan = false } = {}) => wrap(slug, async ({ log, signal, step }) => {
+  await prepare(slug, { log, signal, step });
+  const p = P(slug);
+  if (!exists(p.script)) { step('Viết kịch bản lời đọc'); await script.write(slug, { log, signal }); }
+  const needPlan = replan || !exists(p.storyboard) || !(await check(slug, { log: noop })).ok;
+  step(needPlan ? 'Sinh lời đọc + AI lập kế hoạch hình (song song)' : 'Sinh lời đọc');
+  const tag = (k) => (l) => log(`${k} ${l}`);
+  await both(
+    (s) => voice(slug, { log: tag('[giọng]'), signal: s }),
+    (s) => (needPlan ? plan(slug, { log: tag('[AI]'), signal: s }) : Promise.resolve()),
+    signal,
+  );
+  step('Dựng timeline');
+  await timeline(slug, { log });
+  return finish(slug, { log, signal, step });
+});
+
+/** chỉ sửa lời/giọng: giữ nguyên hình nếu câu mới vẫn vừa chỗ → chỉ render phần tiếng (nhanh hơn render cả phim nhiều lần) */
+export const voiceFix = (slug) => wrap(slug, async ({ log, signal, step }) => {
+  const p = P(slug);
+  if (!exists(p.storyboard) || !exists(p.timeline)) throw new Error('Phim chưa dựng lần nào — bấm "Dựng phim" trước.');
+  const old = readJSON(p.timeline);
+  const keepSlots = Object.fromEntries(old.lines.map((l) => [l.id, l.end - l.start]));
+  step('Sinh lại lời đọc (chỉ câu đã đổi)');
+  await voice(slug, { log, signal });
+  const c = await check(slug, { log: noop });
+  if (!c.ok) throw new Error(`Kịch bản và kế hoạch hình không còn khớp (thêm/bớt câu?) — dùng "Sửa bằng AI".\n- ${c.errors.join('\n- ')}`);
+  step('Dựng timeline');
+  const tl = await timeline(slug, { keepSlots, log });
+  const rendered = readJSON(path.join(p.out, 'rendered.json'), null);
+  const film = films.get(slug);
+  const same = rendered?.visual && rendered.visual === render.visualKey(readJSON(p.timeline)) && film.options?.subtitles !== 'burn';
+  log(same ? 'Hình không đổi → chỉ render lại phần tiếng.' : 'Có câu dài hơn chỗ cũ → render lại cả phim.');
+  void tl;
+  return finish(slug, { log, signal, step, audioOnly: same });
+});
+
+/** sửa theo góp ý của TW bằng AI, rồi dựng lại */
+export const aiFix = (slug, note) => wrap(slug, async ({ log, signal, step }) => {
+  const p = P(slug);
+  if (!exists(p.storyboard)) throw new Error('Phim chưa có kế hoạch hình — bấm "Dựng phim" trước.');
+  step('AI sửa theo góp ý');
+  await fix(slug, note, { log, signal });
+  step('Sinh lời đọc (câu đã đổi)');
+  await voice(slug, { log, signal });
+  step('Dựng timeline');
+  await timeline(slug, { log });
+  return finish(slug, { log, signal, step });
+});
+
+/** nút "Sinh kịch bản" trên form: nhận nguồn (nếu có) để AI xem video, rồi viết kịch bản */
+export const genScript = (slug, mode = 'auto') => wrap(slug, async ({ log, signal, step }) => {
+  const film = films.get(slug);
+  if (film.sourcePath) {
+    try { await prepare(slug, { log, signal, step }); } catch (e) { if (signal.aborted) throw e; log(`  ! Chưa đọc được video nguồn (${e.message}) — viết kịch bản chỉ từ tư liệu.`); }
+  }
+  step(mode === 'help' ? 'AI sinh kịch bản từ trang help' : 'AI chuyển kịch bản thành lời đọc');
+  const lines = await script.write(slug, { mode, log, signal });
+  films.setStatus(slug, { state: exists(P(slug).timeline) ? 'done' : 'draft', step: null });
+  return { lines: lines.length };
+});
+
+/** chỉ render lại (sau khi đổi tuỳ chọn hiển thị: tag dữ liệu mẫu, phụ đề, nhạc nền, kích thước) */
+export const rerender = (slug) => wrap(slug, async ({ log, signal, step }) => {
+  if (!exists(P(slug).timeline)) throw new Error('Phim chưa dựng lần nào.');
+  await films.resolveLogo(slug, log);
+  return finish(slug, { log, signal, step });
+});
+
+function outFiles(slug) {
+  const st = films.getStatus(slug);
+  if (!st.file || !exists(st.file)) throw new Error('Phim chưa có bản thành phẩm — dựng phim trước.');
+  const srt = st.file.replace(/\.mp4$/i, '.srt');
+  return { mp4: st.file, srt: exists(srt) ? srt : null };
+}
+const pubFile = (slug) => path.join(P(slug).dir, 'publish.json');
+
+export async function publishDrive(slug, { log, signal, step = noop }) {
+  step('Đẩy lên Google Drive');
+  const { mp4, srt } = outFiles(slug);
+  const f = films.get(slug);
+  const rec = readJSON(pubFile(slug), {});
+  rec.drive = await drive.uploadFilm({ mp4, srt, product: f.product, name: render.outName(f), prev: rec.drive ?? {}, log, signal });
+  writeJSON(pubFile(slug), rec);
+  return rec.drive;
+}
+export async function publishVimeo(slug, { log, signal, step = noop }) {
+  step('Đẩy lên Vimeo');
+  const { mp4 } = outFiles(slug);
+  const f = films.get(slug);
+  const rec = readJSON(pubFile(slug), {});
+  rec.vimeo = await vimeo.upload({ file: mp4, title: f.publish?.vimeoTitle || `${f.title} | ${f.product}`, description: f.publish?.vimeoDescription ?? '', privacy: f.publish?.vimeoPrivacy, prev: rec.vimeo ?? {}, log, signal });
+  writeJSON(pubFile(slug), rec);
+  return rec.vimeo;
+}
+export const publishInfo = (slug) => {
+  const r = readJSON(pubFile(slug), {});
+  const st = films.getStatus(slug);
+  const m = st.file && exists(st.file) ? fs.statSync(st.file) : null;
+  if (r.drive) r.drive.stale = !!m && (m.mtimeMs !== r.drive.mp4?.mtime || m.size !== r.drive.mp4?.size);
+  return r;
+};

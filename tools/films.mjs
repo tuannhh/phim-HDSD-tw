@@ -1,0 +1,155 @@
+// Phim = một thư mục <dữ liệu>/projects/<mã>/ ; film.json là thông tin TW nhập trên form.
+// Mọi chỗ ghi film.json đi qua đây để kiểm tra dữ liệu một lần (form web, Telegram, CLI).
+import fs from 'node:fs';
+import path from 'node:path';
+import { P, readJSON, writeJSON, slugify, exists, SLUG_RE } from './lib.mjs';
+import { projectsDir, dataDir } from './config.mjs';
+import { logoFor } from './assets.mjs';
+import * as voices from './voices.mjs';
+
+const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+const bool = (v, d) => (typeof v === 'boolean' ? v : d);
+const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+
+export const SIZES = { fhd: '16:9 Full HD (1920×1080)', source: 'Theo kích thước quay gốc (16:9)' };
+export const PRIVACY = ['anybody', 'unlisted', 'nobody', 'disable'];
+
+/** chuẩn hoá các trường form; partial=true khi sửa một phần */
+function clean(input, partial = false) {
+  const o = {};
+  const has = (k) => input[k] !== undefined || !partial;
+  if (has('product')) { o.product = str(input.product, 80); if (!o.product) throw bad('Chọn hoặc nhập tên sản phẩm.'); }
+  if (has('title')) { o.title = str(input.title, 150); if (!o.title) throw bad('Nhập tên phim.'); }
+  if (has('sourcePath')) {
+    o.sourcePath = str(input.sourcePath, 1000).replace(/^"(.*)"$/, '$1');
+    if (o.sourcePath && !/^https?:\/\//i.test(o.sourcePath) && !path.isAbsolute(o.sourcePath)) throw bad('Nguồn phim: nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive.');
+    if (/^https?:\/\//i.test(o.sourcePath) && !/(^|\.)(drive|docs)\.google\.com\//i.test(o.sourcePath)) throw bad('Link nguồn phim phải là link Google Drive.');
+  }
+  if (has('helpUrl')) { o.helpUrl = str(input.helpUrl, 1000); if (o.helpUrl && !/^https?:\/\/[^\s]+$/i.test(o.helpUrl)) throw bad('Link trang help phải bắt đầu bằng http:// hoặc https://'); }
+  if (has('size')) o.size = input.size === 'source' ? 'source' : 'fhd';
+  if (has('scriptText')) o.scriptText = String(input.scriptText ?? '').slice(0, 100000);
+  if (has('logoUrl')) { o.logoUrl = str(input.logoUrl, 1000); if (o.logoUrl && !/^https?:\/\//i.test(o.logoUrl) && !path.isAbsolute(o.logoUrl)) throw bad('Logo: nhập link ảnh (https://…) hoặc đường dẫn file trên máy.'); }
+  if (has('voice')) {
+    o.voice = str(input.voice || 'nu', 120);
+    if (!['nu', 'nam'].includes(o.voice) && !voices.all().some((v) => v.id === o.voice)) throw bad('Giọng đọc không có trong danh sách.');
+  }
+  if (input.options !== undefined || !partial) {
+    const x = input.options ?? {};
+    o.options = {
+      dataTag: bool(x.dataTag, true),
+      subtitles: ['none', 'srt', 'burn'].includes(x.subtitles) ? x.subtitles : 'none',
+      music: bool(x.music, false),
+      musicVolume: Math.min(0.3, Math.max(0.02, +x.musicVolume || 0.08)),
+    };
+  }
+  if (input.pronounce !== undefined) {
+    const p = input.pronounce ?? {};
+    if (typeof p !== 'object' || Array.isArray(p)) throw bad('Cách đọc riêng phải là danh sách "từ → cách đọc".');
+    o.pronounce = Object.fromEntries(Object.entries(p).slice(0, 200).map(([k, v]) => [str(k, 60), str(v, 120)]).filter(([k, v]) => k && v));
+  }
+  if (input.publish !== undefined || !partial) {
+    const x = input.publish ?? {};
+    o.publish = {
+      drive: bool(x.drive, false), vimeo: bool(x.vimeo, false),
+      vimeoTitle: str(x.vimeoTitle, 128), vimeoDescription: String(x.vimeoDescription ?? '').slice(0, 5000),
+      vimeoPrivacy: PRIVACY.includes(x.vimeoPrivacy) ? x.vimeoPrivacy : '',
+    };
+  }
+  return o;
+}
+
+export function list() {
+  const d = projectsDir();
+  if (!exists(d)) return [];
+  return fs.readdirSync(d).filter((s) => SLUG_RE.test(s) && exists(path.join(d, s, 'film.json'))).map(summary).filter(Boolean)
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+}
+
+export function summary(slug) {
+  const p = P(slug);
+  const f = readJSON(p.film, null);
+  if (!f) return null;
+  const st = readJSON(path.join(p.dir, 'status.json'), {});
+  return { slug, title: f.title, product: f.product, updatedAt: f.updatedAt, createdAt: f.createdAt, state: st.state ?? 'draft', step: st.step ?? null, error: st.error ?? null, output: st.output ?? null, renderedAt: st.renderedAt ?? null, duration: st.duration ?? null };
+}
+
+export function get(slug) {
+  const p = P(slug);
+  const f = readJSON(p.film, null);
+  if (!f) throw Object.assign(new Error('Không thấy phim.'), { status: 404 });
+  return f;
+}
+
+export function create(input) {
+  const o = clean(input);
+  fs.mkdirSync(projectsDir(), { recursive: true });
+  let slug = slugify(o.title).slice(0, 50);
+  for (let i = 2; exists(path.join(projectsDir(), slug)); i++) slug = `${slugify(o.title).slice(0, 46)}-${i}`;
+  const now = new Date().toISOString();
+  const film = { slug, ...o, createdAt: now, updatedAt: now };
+  const lg = logoFor(o.product);
+  if (lg && !o.logoUrl) { film.logoPath = lg; film.logoAuto = true; }
+  writeJSON(P(slug).film, film);
+  setStatus(slug, { state: 'draft' });
+  return film;
+}
+
+export function update(slug, input) {
+  const f = get(slug);
+  const o = clean(input, true);
+  const next = { ...f, ...o, updatedAt: new Date().toISOString() };
+  // đổi sản phẩm → logo tự theo sản phẩm mới (trừ khi TW đã chỉ logo riêng)
+  if ((o.product !== undefined && o.product !== f.product) || (o.logoUrl !== undefined && !o.logoUrl)) {
+    if (!next.logoUrl) { const lg = logoFor(next.product); next.logoPath = lg ?? null; next.logoAuto = !!lg; }
+  }
+  if (o.logoUrl !== undefined && o.logoUrl && o.logoUrl !== f.logoUrl) { next.logoPath = null; next.logoAuto = false; } // tải ở bước dựng
+  if (o.sourcePath !== undefined && o.sourcePath !== f.sourcePath) delete next.video;
+  writeJSON(P(slug).film, next);
+  return next;
+}
+
+/** xoá phim: chuyển cả thư mục vào <dữ liệu>/.thung-rac (không xoá hẳn) */
+export function remove(slug) {
+  const p = P(slug);
+  if (!exists(p.film)) throw Object.assign(new Error('Không thấy phim.'), { status: 404 });
+  const bin = path.join(dataDir(), '.thung-rac');
+  fs.mkdirSync(bin, { recursive: true });
+  const to = path.join(bin, `${slug}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  fs.renameSync(p.dir, to);
+  return { trashed: to };
+}
+
+export const getStatus = (slug) => readJSON(path.join(P(slug).dir, 'status.json'), { state: 'draft' });
+export function setStatus(slug, patch) {
+  const f = path.join(P(slug).dir, 'status.json');
+  return writeJSON(f, { ...readJSON(f, {}), ...patch, at: new Date().toISOString() });
+}
+
+/** logo: link ảnh → tải về <phim>/logo.<đuôi>; đường dẫn trên máy → dùng thẳng; không có → logo theo sản phẩm */
+export async function resolveLogo(slug, log = () => {}) {
+  const p = P(slug);
+  const f = get(slug);
+  if (f.logoUrl && /^https?:\/\//i.test(f.logoUrl)) {
+    const dest = path.join(p.dir, 'logo.png');
+    if (f.logoFrom !== f.logoUrl || !exists(dest)) {
+      log('Tải logo từ link…');
+      let url = f.logoUrl;
+      const gh = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/blob\/(.+)$/.exec(url); // link GitHub thường → link file thô
+      if (gh) url = `https://raw.githubusercontent.com/${gh[1]}/${gh[2]}`;
+      const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(30000) });
+      const type = r.headers.get('content-type') ?? '';
+      if (!r.ok || !/^image\/(png|jpe?g|webp|svg)/.test(type)) throw new Error(`Không tải được logo (${r.status} ${type || ''}) — link phải trỏ thẳng tới file ảnh PNG/JPG.`);
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > 10 * 1024 * 1024) throw new Error('Logo quá lớn (tối đa 10 MB).');
+      fs.writeFileSync(dest, buf);
+    }
+    return writeJSON(p.film, { ...get(slug), logoPath: dest, logoFrom: f.logoUrl, logoAuto: false });
+  }
+  if (f.logoUrl && exists(f.logoUrl)) return writeJSON(p.film, { ...f, logoPath: f.logoUrl, logoAuto: false });
+  if (!f.logoPath || f.logoAuto || !exists(f.logoPath)) {
+    const lg = logoFor(f.product);
+    if (!lg) log(`  ! Kho logo chưa có logo "${f.product}" — intro chỉ hiện tên sản phẩm. Có thể dán link logo trên form.`);
+    return writeJSON(p.film, { ...f, logoPath: lg ?? null, logoAuto: !!lg });
+  }
+  return f;
+}

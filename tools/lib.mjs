@@ -1,0 +1,74 @@
+// Tiện ích dùng chung: đọc/ghi JSON, slug tiếng Việt, đường dẫn dự án phim, chạy lệnh con.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { projectsDir } from './config.mjs';
+
+export const readJSON = (f, fallback) => {
+  try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (fallback !== undefined) return fallback; throw e; }
+};
+export function writeJSON(f, v, pretty = true) {
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const tmp = `${f}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(v, null, pretty ? 1 : 0));
+  fs.renameSync(tmp, f);
+  return v;
+}
+
+// "Hướng dẫn kết nối Zimbra" → "huong-dan-ket-noi-zimbra"
+export const slugify = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+  .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'phim';
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+// tên file an toàn trên Windows/Drive
+export const safeName = (s) => String(s ?? '').replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'phim';
+
+export function projectDir(slug) {
+  if (!SLUG_RE.test(String(slug))) throw Object.assign(new Error(`Mã phim không hợp lệ: ${slug}`), { status: 400 });
+  return path.join(projectsDir(), slug);
+}
+// các file/thư mục trong một dự án phim
+export function P(slug) {
+  const d = projectDir(slug);
+  return {
+    dir: d,
+    film: path.join(d, 'film.json'),          // form của TW (nguồn sự thật về thông tin phim)
+    script: path.join(d, 'script.json'),      // lời thoại: [{id, text, say}]
+    storyboard: path.join(d, 'storyboard.json'), // kế hoạch hình do AI lập (đoạn nguồn, camera, highlight, thẻ chữ, vùng che)
+    source: path.join(d, 'source'),           // video quay màn hình, kịch bản, tư liệu tải từ Drive
+    frames: path.join(d, 'frames'),           // ảnh trích để AI phân tích
+    voice: path.join(d, 'voice'),             // raw/ + final/ + manifest.json
+    pub: path.join(d, 'public'),              // thư mục public của Remotion cho phim này
+    timeline: path.join(d, 'public', 'timeline.json'),
+    stills: path.join(d, 'stills'),
+    out: path.join(d, 'out'),
+    notes: path.join(d, 'gop-y.md'),          // góp ý của TW cho AI sửa
+    log: path.join(d, 'nhat-ky.log'),
+  };
+}
+
+export const exists = (p) => { try { fs.accessSync(p); return true; } catch { return false; } };
+
+/** chạy lệnh con, đẩy từng dòng stdout/stderr ra onLine; trả Promise<code>. signal để dừng. */
+export function run(cmd, args, { cwd, env, onLine = (l) => process.stdout.write(`${l}\n`), signal } = {}) {
+  return new Promise((ok, no) => {
+    const ch = spawn(cmd, args, { cwd, env: env ?? process.env, windowsHide: true, signal });
+    const pipe = (s) => { let buf = ''; s.setEncoding('utf8'); s.on('data', (d) => { buf += d; const parts = buf.split(/\r?\n|\r/); buf = parts.pop(); parts.forEach((l) => l && onLine(l)); }); s.on('end', () => buf && onLine(buf)); };
+    pipe(ch.stdout); pipe(ch.stderr);
+    ch.on('error', (e) => (e.name === 'AbortError' ? no(Object.assign(new Error('Đã dừng'), { aborted: true })) : no(e)));
+    ch.on('close', (code) => ok(code));
+  });
+}
+export async function mustRun(cmd, args, opts) {
+  const code = await run(cmd, args, opts);
+  if (code !== 0) throw new Error(`${path.basename(cmd)} thoát với mã ${code}`);
+}
+
+/** ffprobe: { width, height, duration, fps } của video đầu tiên trong file */
+export async function probe(file) {
+  let out = '';
+  await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,avg_frame_rate:format=duration', '-of', 'json', file], { onLine: (l) => { out += l; } });
+  const j = JSON.parse(out || '{}');
+  const s = j.streams?.[0] ?? {};
+  const [a, b] = String(s.avg_frame_rate ?? '30/1').split('/').map(Number);
+  return { width: s.width ?? 0, height: s.height ?? 0, duration: +(j.format?.duration ?? 0), fps: b ? a / b : 30 };
+}

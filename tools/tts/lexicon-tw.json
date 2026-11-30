@@ -1,0 +1,257 @@
+[
+ {
+  "src": "Anh/chị",
+  "say": "Anh chị",
+  "note": "đọc liền, không đọc dấu gạch chéo"
+ },
+ {
+  "src": "anh/chị",
+  "say": "anh chị",
+  "note": "đọc liền, không đọc dấu gạch chéo"
+ },
+ {
+  "src": "Google Authenticator",
+  "say": "Gu gồ Ô then ti cây tơ",
+  "note": "đã dùng trong phim Zimbra"
+ },
+ {
+  "src": "Authenticator",
+  "say": "Ô then ti cây tơ",
+  "note": "đã dùng trong phim Zimbra"
+ },
+ {
+  "src": "Zimbra",
+  "say": "Dim bra",
+  "note": "đã dùng trong phim Zimbra"
+ },
+ {
+  "src": "2FA",
+  "say": "hai ép ây",
+  "note": "đã dùng trong phim Zimbra"
+ },
+ {
+  "src": "Microsoft 365",
+  "say": "Mai crô sốp ba sáu lăm",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Office 365",
+  "say": "Óp phít ba sáu lăm",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "meInvoice",
+  "say": "mi in voi",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Microsoft",
+  "say": "Mai crô sốp",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Outlook",
+  "say": "Ao lúc",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Gmail",
+  "say": "Gi meo",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Chrome",
+  "say": "Crôm",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Windows",
+  "say": "Uyn đâu",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Teams",
+  "say": "Tim",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Excel",
+  "say": "Ếch xeo",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Word",
+  "say": "Uốt",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Enter",
+  "say": "En tơ",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Setting",
+  "say": "Sét tinh",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Admin",
+  "say": "Át min",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "admin",
+  "say": "át min",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Menu",
+  "say": "Me nu",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "menu",
+  "say": "me nu",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Popup",
+  "say": "Póp áp",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "popup",
+  "say": "póp áp",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Tab",
+  "say": "Táp",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "tab",
+  "say": "táp",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "icon",
+  "say": "ai con",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "File",
+  "say": "Phai",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "file",
+  "say": "phai",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "password",
+  "say": "pát uốt",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "sync",
+  "say": "xinh",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "web",
+  "say": "oép",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "offline",
+  "say": "ọp lai",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "login",
+  "say": "lóc in",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "OK",
+  "say": "Ô kê",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "Ok",
+  "say": "Ô kê",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "POP3",
+  "say": "Póp ba",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "IMAP",
+  "say": "Ai máp",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "SMTP",
+  "say": "ét em ti pi",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "iOS",
+  "say": "ai ô ét",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "PDF",
+  "say": "pi đi ép",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "CSV",
+  "say": "xi ét vi",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "CRM",
+  "say": "xi a em",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "HRM",
+  "say": "ết a em",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "ERP",
+  "say": "i a pi",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "KPI",
+  "say": "cây pi ai",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "AVA",
+  "say": "A va",
+  "note": "trợ lý số MISA AVA"
+ },
+ {
+  "src": "ID",
+  "say": "ai đi",
+  "note": "đề xuất, TW duyệt"
+ },
+ {
+  "src": "SĐT",
+  "say": "số điện thoại",
+  "note": "viết tắt tiếng Việt"
+ },
+ {
+  "src": "MST",
+  "say": "mã số thuế",
+  "note": "viết tắt tiếng Việt"
+ }
+]

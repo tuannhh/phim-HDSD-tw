@@ -1,0 +1,43 @@
+# 07 — Cài đặt và vận hành
+
+## Cài đặt trên Windows
+
+- `setup.cmd` → `tools/windows/setup.ps1`:
+  1. Cài Node.js LTS, ffmpeg (winget) và Claude Code (npm -g) nếu thiếu.
+  2. `npm install`, sau đó `npm run build:web`.
+  3. `node tools/doctor.mjs --fix`: cài trình duyệt render Remotion (tự giải nén bằng `tar` nếu bước giải nén của Remotion treo) và tải kho logo.
+  4. Hỏi có bật tự khởi động không.
+- VieNeu-TTS cài riêng. Ứng dụng tìm ở `VIENEU_DIR`, `D:/MISA-project/vieneu-tts/VieNeu-TTS`, `../VieNeu-TTS` hoặc `./VieNeu-TTS` (thư mục có `.venv`).
+- `start.cmd`: chạy máy chủ ẩn nếu cổng 4720 chưa mở, rồi mở trình duyệt.
+- `node tools/doctor.mjs`: kiểm tra Node, ffmpeg, Claude Code (cả trạng thái đăng nhập), thư viện, trình duyệt render, VieNeu, bản build web, dung lượng ổ trống.
+
+## Tự khởi động (`tools/autostart.mjs`)
+
+| Chế độ | Cách làm | Khi nào chạy |
+|---|---|---|
+| Khi đăng nhập | File `phim-hdsd-tw.vbs` trong thư mục Startup, chạy ẩn `node tools/web/app-server.mjs` | Đăng nhập Windows |
+| Khi bật máy | Task Scheduler "Phim HDSD TW", kiểu S4U (không lưu mật khẩu), trigger AtStartup. Tạo bằng `tools/windows/quan-tri.ps1` qua UAC | Bật nguồn máy, chưa cần đăng nhập |
+
+- `boot-tw.mjs` đọc `<CONF_DIR>/chay-nen.json` (root, log, env PATH), đặt `PHIM_AUTOSTART=1` và `PHIM_BOOT=1`, ghi log ra file riêng, rồi mở máy chủ ngay trong tiến trình đó (không qua cmd.exe, để Task Scheduler dừng hoặc chạy lại đúng tiến trình). Khi máy chủ lên, Telegram báo "máy đã sẵn sàng".
+- Kill-regex chỉ khớp `tools/(web/app-server|boot-tw).mjs`, nên không đụng tới Xưởng phim (`server.mjs`/`boot.mjs`).
+
+## Biến môi trường
+
+| Biến | Ý nghĩa |
+|---|---|
+| PORT | Cổng máy chủ, mặc định 4720 |
+| PHIM_CONFIG_DIR | Thư mục cấu hình và mã bí mật, mặc định `~/.config/phim-hdsd-tw` |
+| PHIM_DATA_DIR, PHIM_OUTPUT_DIR | Ghi đè thư mục dữ liệu và thư mục thành phẩm |
+| VIENEU_DIR | Thư mục VieNeu-TTS |
+| HF_HOME | Nơi lưu model VieNeu; mặc định dùng `D:/hf-cache` nếu thư mục này có |
+| PHIM_GOOGLE_BASE | Ghi đè địa chỉ API Google (để test) |
+| PHIM_AUTOSTART, PHIM_BOOT | Do `boot-tw.mjs` đặt |
+
+## Hiệu năng (máy tầm trung i5 thế hệ 10, RAM 16 GB)
+
+- **Luồng render**: `perf()` chọn `min(8, số luồng CPU / 2, (RAM − 4) / 1,6)`. Máy 16 GB, 8 luồng CPU ra 4 luồng render.
+- **Đồ hoạ**: ANGLE trên Windows. Máy không có GPU có thể chọn SwANGLE.
+- **Mức nén x264**: fast = veryfast/crf 21, balanced = faster/18, quality = medium/17.
+- **Đo được** trên i7-12700K, RTX 3050, 8 luồng, phim 151 giây (4536 khung):
+  - giọng đọc 22 câu: 2 phút 17 giây;
+  - render: khoảng 10 phút (~7–8 khung/giây).

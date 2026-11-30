@@ -1,0 +1,87 @@
+# 05 — Quy trình nghiệp vụ
+
+Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy một việc. Mỗi phim chỉ có một việc trong hàng đợi (trùng thì báo 409). Hàng đợi tối đa 20 việc. Các bước nằm trong `tools/pipeline.mjs` và `tools/steps/*`.
+
+## 1. Dựng phim — `pipeline.make(slug, { replan })`
+
+1. **ingest** (`steps/ingest.mjs`):
+   - Lấy nguồn: thư mục trên máy, link Google Drive (`drive.fetchMaterial`, giới hạn 4 GB) hoặc file đã tải lên.
+   - Có nhiều video thì chọn file lớn nhất.
+   - Chuẩn hoá sang H.264 30 fps khi cần.
+   - Tìm thêm file kịch bản trong nguồn.
+   - Xử lý logo: `films.resolveLogo` theo thứ tự link logo → ảnh tải lên → logo theo sản phẩm trong kho.
+2. **analyze** (`steps/analyze.mjs`):
+   - ffmpeg xuất ảnh xám 192×108 ở 4 fps.
+   - So khác biệt giữa các khung → danh sách sự kiện thay đổi màn hình.
+   - Lưu ảnh `frames/t_<giây>.jpg` (rộng 1280, tối đa 180 ảnh) kèm `index.md` cho AI đọc.
+   - Có cache theo dấu file nguồn.
+3. **script** (`steps/script.mjs`):
+   - Nếu chưa có `script.json`: gom tư liệu (kịch bản dán vào, xlsx/docx/txt) vào `source/kich-ban/*.txt`.
+   - Gọi `claude -p` (vai trò `script`; được mở web khi có link help).
+   - AI ghi `script.ai.json`, sau đó kiểm tra và lưu thành `script.json` + `script-notes.json`.
+   - Kịch bản TW viết sẵn: giữ nguyên câu chữ, chỉ tách câu.
+4. **voice** và **plan** chạy **song song** (`both()`); một bên lỗi thì huỷ bên còn lại.
+   - **voice** (`steps/voice.mjs`): chuẩn hoá cách đọc (`speakable`) rồi chạy VieNeu `tts_lines.py`. Chỉ đọc lại câu có chữ hoặc giọng đã đổi, nhờ cache theo nội dung. Kết quả ở `voice/manifest.json`.
+   - **plan** (`steps/plan.mjs`): `claude -p` vai trò `plan` (mặc định Opus, effort cao) đọc `frames/index.md`, `script.json`, `skill/SKILL.md` rồi ghi `storyboard.json`. AI tự kiểm tra bằng:
+     - `phim.mjs check`: kiểm tra schema, đủ id câu, dựng thử timeline. Nếu giọng chưa xong thì dùng độ dài ước lượng (số từ / 3,7 + 0,5 giây). Cảnh báo khi tốc độ tua > 1,9×.
+     - `stills`: ảnh khung hình thật.
+     - `frame`: ảnh nguồn kèm lưới 100 px.
+   - Bước plan bị bỏ qua khi đã có storyboard và không có `--replan`.
+5. **timeline** (`steps/timeline.mjs`): ghép độ dài lời thật với đoạn nguồn (`segs`/`hold`), tính tốc độ tua (tối đa 2,2×), camera, thẻ chữ, vùng che, hiệu ứng âm → `public/timeline.json`.
+6. **render** (`steps/render.mjs`):
+   - Remotion `renderMedia` H.264.
+   - Số luồng: `perf()` tự chọn theo CPU/RAM.
+   - Đồ hoạ: ANGLE trên Windows.
+   - Nếu `size=source` và nguồn rộng hơn 1920 px thì đặt `scale` theo nguồn.
+   - Ghép tiếng, chuẩn hoá loudness.
+   - Ghi `out/rendered.json { visual }`.
+7. **deliver**:
+   - Chép sang `outputDir/<sản phẩm>/<tên phim>.mp4`, kèm `.srt` nếu chọn.
+   - `status.json` = done.
+   - Nếu form bật Drive/Vimeo thì tự đẩy lên.
+   - Telegram báo kèm file (nén ≤ 49 MB).
+
+## 2. Sửa lời / đổi giọng — `pipeline.voiceFix`
+
+1. Cần đã có storyboard và timeline.
+2. Ghi nhớ độ dài từng câu cũ (`keepSlots`).
+3. Sinh lại giọng (chỉ câu đổi), chạy `check`.
+4. Dựng timeline mới, giữ chỗ cũ khi lời mới không dài hơn.
+5. Nếu `visualKey` của timeline không đổi và không in phụ đề lên hình → **chỉ render lại tiếng** (vài giây). Ngược lại render cả phim.
+6. Thêm hoặc bớt câu làm id không khớp storyboard → báo lỗi, gợi ý "AI lập lại kế hoạch hình" (`replan`).
+
+## 3. Sửa bằng AI theo góp ý — `pipeline.aiFix(slug, note)`
+
+1. Ghi góp ý vào `gop-y.md`.
+2. `claude -p` vai trò `fix` sửa storyboard, script hoặc pronounce, rồi tự chạy `check`.
+3. Kịch bản đổi thì sinh lại giọng, sau đó timeline và render.
+
+## 4. Sinh kịch bản — `pipeline.genScript(slug, mode)`
+
+- `mode=help`: AI đọc trang help (bật web) và video.
+- `mode=tw`: AI tách kịch bản TW.
+- `mode=auto`: AI tự chọn.
+
+## 5. Clone giọng — `voices.createClone`
+
+- **Đầu vào**: file audio wav/mp3/m4a/flac, 3–8 giây là đủ (nhận tới 60 giây), một người nói, ít tạp âm.
+- **Xử lý** (`clone_voice.py`): VieNeu khử nhiễu, cắt lặng, lấy tối đa 8 giây thành `ref.wav`, đọc thử câu mẫu ra `sample.wav`. Lỗi khi phần nói còn dưới 3 giây.
+- **Lưu**: `data/voices/<id>/meta.json` với tên, giới tính, vùng miền, ghi chú. Dùng lại qua id `clone:<id>`.
+
+## 6. Giọng mặc định và cách đọc
+
+- Giọng mặc định: nữ = `preset:Trúc Ly`, nam = `preset:Hải Đăng` (`DEFAULT_BY_GENDER`).
+- Danh sách giọng có sẵn: `PRESETS` trong `tools/voices.mjs` (Bắc, Trung, Nam).
+- Thứ tự áp dụng cách đọc, sau đè trước: `lexicon.json` chung → `lexicon-tw.json` (anh/chị, Zimbra, 2FA, CRM, OK, SĐT, MST…) → `film.pronounce` → `say` riêng của từng câu.
+
+## 7. Xuất bản
+
+- **Google Drive** (`tools/web/drive.mjs`):
+  - Thư mục gốc "Phim HDSD TW", mỗi sản phẩm một thư mục con.
+  - Đẩy lại thì cập nhật đúng file cũ (giữ link).
+  - Nếu file trên Drive đã bị xoá thì tạo file mới.
+- **Vimeo** (`tools/web/vimeo.mjs`):
+  - Upload kiểu tus, mỗi phần 32 MB, có thử lại.
+  - Đẩy lại dùng `/videos/{id}/versions` để giữ link.
+  - Sau upload cập nhật metadata (tiêu đề, mô tả, quyền xem). Tài khoản không cho `unlisted` thì lùi về quyền khác.
+  - Có thể đưa vào thư mục Vimeo.

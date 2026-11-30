@@ -1,0 +1,152 @@
+// Claude Code — "bộ não" của ứng dụng (viết kịch bản, lập kế hoạch hình, sửa theo góp ý).
+// Ứng dụng BẮT BUỘC máy đã đăng nhập Claude Code: mọi bước AI gọi `claude -p` bằng chính tài khoản đó
+// (gói Claude của người dùng, không cần API key riêng). Trạng thái lấy từ `claude auth status --json`.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { which, spawnBin, spawnBinSync, IS_WIN, ROOT } from './platform.mjs';
+import { readConf, writeConf } from './config.mjs';
+
+export const BIN = () => process.env.PHIM_CLAUDE_BIN || which('claude');
+
+// model + effort theo vai trò (lưu ở settings.json → ai)
+export const ROLES = {
+  script: { label: 'Viết kịch bản lời thoại', model: 'sonnet', effort: 'medium' },
+  plan: { label: 'Lập kế hoạch hình (xem video, đặt camera, thẻ chữ, vùng che)', model: 'opus', effort: 'high' },
+  fix: { label: 'Sửa phim theo góp ý', model: 'opus', effort: 'medium' },
+  quick: { label: 'Gợi ý nhanh (mô tả Vimeo, tên phim)', model: 'haiku', effort: 'low' },
+};
+export const MODELS = ['opus', 'sonnet', 'haiku'];
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+export function aiConfig() {
+  const s = readConf('settings.json').ai ?? {};
+  return Object.fromEntries(Object.entries(ROLES).map(([k, d]) => [k, {
+    model: MODELS.includes(s[k]?.model) ? s[k].model : d.model,
+    effort: EFFORTS.includes(s[k]?.effort) ? s[k].effort : d.effort,
+  }]));
+}
+export function saveAiConfig(v) {
+  const cur = readConf('settings.json');
+  const ai = {};
+  for (const k of Object.keys(ROLES)) ai[k] = { model: MODELS.includes(v?.[k]?.model) ? v[k].model : ROLES[k].model, effort: EFFORTS.includes(v?.[k]?.effort) ? v[k].effort : ROLES[k].effort };
+  writeConf('settings.json', { ...cur, ai });
+  return aiConfig();
+}
+
+// máy chủ có thể được mở từ trong một phiên Claude (app desktop) → bỏ biến của phiên đó để `claude` dùng đăng nhập của máy
+export function childEnv() {
+  const env = { ...process.env, FORCE_COLOR: '0' };
+  if (env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT)
+    for (const k of Object.keys(env)) if ((/^CLAUDE/.test(k) && k !== 'CLAUDE_CONFIG_DIR' && k !== 'CLAUDE_CODE_OAUTH_TOKEN') || k === 'ANTHROPIC_BASE_URL') delete env[k];
+  return env;
+}
+
+// ───────── trạng thái đăng nhập (giữ 20 giây để trang hỏi liên tục không tốn)
+let cache = { at: 0, v: null };
+export function authStatus({ fresh = false } = {}) {
+  if (!fresh && cache.v && Date.now() - cache.at < 20000) return cache.v;
+  const bin = BIN();
+  let v;
+  if (!bin) v = { installed: false, loggedIn: false };
+  else {
+    const r = spawnBinSync(bin, ['auth', 'status', '--json'], { encoding: 'utf8', timeout: 20000, env: childEnv(), windowsHide: true });
+    let j = {};
+    try { j = JSON.parse(r.stdout || '{}'); } catch { /* bản claude cũ không có lệnh auth */ }
+    v = { installed: true, loggedIn: !!j.loggedIn, email: j.email ?? '', org: j.orgName ?? '', plan: j.subscriptionType ?? '', method: j.authMethod ?? '', expires: j.loginExpiresAt ?? '' };
+    if (r.status !== 0 && !j.loggedIn) v.error = (r.stderr || r.stdout || '').trim().split('\n')[0].slice(0, 200);
+  }
+  cache = { at: Date.now(), v };
+  return v;
+}
+
+// Mở cửa sổ đăng nhập Claude Code cho người ngồi tại máy (trình duyệt mở trang đăng nhập Anthropic).
+// Chạy trong cửa sổ console riêng vì quy trình đăng nhập có thể cần dán mã.
+export function openLogin() {
+  const bin = BIN();
+  if (!bin) throw Object.assign(new Error('Máy chưa cài Claude Code. Chạy setup.cmd hoặc: npm install -g @anthropic-ai/claude-code'), { status: 409 });
+  cache = { at: 0, v: null };
+  if (IS_WIN) {
+    const ch = spawn('cmd.exe', ['/c', 'start', '"Dang nhap Claude Code"', 'cmd', '/k', `claude auth login & echo. & echo Xong thi dong cua so nay va quay lai trang Phim HDSD TW.`], { detached: true, stdio: 'ignore', env: childEnv(), windowsHide: false });
+    ch.unref();
+  } else {
+    const ch = spawnBin(bin, ['auth', 'login'], { detached: true, stdio: 'ignore', env: childEnv() });
+    ch.unref();
+  }
+  return { opened: true };
+}
+
+// ───────── chạy claude -p
+const TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep',
+  'Bash(node tools/:*)', 'Bash(node tools\\:*)', 'Bash(ffmpeg:*)', 'Bash(ffprobe:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(mkdir:*)'];
+
+/** Tham số `claude -p` cho một vai trò. web=true cho phép WebFetch/WebSearch (đọc trang help). */
+export function claudeArgs(prompt, role, { web = false, addDirs = [] } = {}) {
+  const c = aiConfig()[role] ?? ROLES[role];
+  return ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
+    '--allowedTools', ...TOOLS, ...(web ? ['WebFetch', 'WebSearch'] : []),
+    ...addDirs.flatMap((d) => ['--add-dir', d]),
+    '--model', c.model, '--effort', c.effort];
+}
+
+/** Chạy Claude, chuyển luồng stream-json thành dòng nhật ký dễ đọc. Trả { summary }. Lỗi đăng nhập → Error có hint. */
+export function runClaude(prompt, role, { log = console.log, signal, web = false, addDirs = [], cwd = ROOT } = {}) {
+  const bin = BIN();
+  if (!bin) return Promise.reject(Object.assign(new Error('Máy chưa cài Claude Code.'), { hint: 'Chạy setup.cmd để cài Claude Code rồi đăng nhập.' }));
+  return new Promise((ok, no) => {
+    const child = spawnBin(bin, claudeArgs(prompt, role, { web, addDirs }), { cwd, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const kill = () => child.kill();
+    signal?.addEventListener('abort', kill, { once: true });
+    let summary = '', failed = '';
+    const rel = (s) => String(s).replaceAll(ROOT + path.sep, '').replaceAll(ROOT + '/', '');
+    let buf = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (d) => {
+      buf += d;
+      const lines = buf.split(/\r?\n/); buf = lines.pop();
+      for (const line of lines) {
+        let m; try { m = JSON.parse(line); } catch { if (line.trim()) log(line); continue; }
+        if (m.type === 'assistant')
+          for (const c of m.message?.content ?? []) {
+            if (c.type === 'text' && c.text.trim()) log(c.text.trim());
+            if (c.type === 'tool_use') {
+              const i = c.input ?? {};
+              const d = c.name === 'Bash' ? i.command : i.file_path ?? i.path ?? i.pattern ?? i.url ?? i.query ?? '';
+              log(`  ▸ ${c.name}${d ? `: ${rel(String(d)).split('\n')[0].slice(0, 160)}` : ''}`);
+            }
+          }
+        if (m.type === 'result') { if (m.is_error) failed = m.result || 'Claude báo lỗi'; else summary = m.result ?? ''; }
+      }
+    });
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (d) => String(d).split(/\r?\n/).filter(Boolean).forEach((l) => log(l)));
+    child.on('error', no);
+    child.on('close', (code) => {
+      signal?.removeEventListener('abort', kill);
+      if (signal?.aborted) return no(Object.assign(new Error('Đã dừng'), { aborted: true }));
+      if (failed || code !== 0) {
+        const msg = failed || `claude dừng với mã ${code}`;
+        const hint = /authenticat|oauth|log ?in|api key|credit|expired/i.test(msg) ? 'Claude Code trên máy này chưa đăng nhập hoặc phiên đã hết hạn. Mở trang ứng dụng, bấm "Đăng nhập Claude Code", rồi chạy lại.' : '';
+        return no(Object.assign(new Error(msg), { hint }));
+      }
+      cache = { at: Date.now(), v: { ...(cache.v ?? {}), installed: true, loggedIn: true } };
+      ok({ summary });
+    });
+  });
+}
+
+/** Hỏi nhanh một câu (không công cụ), trả văn bản. Dùng cho gợi ý mô tả Vimeo… */
+export function ask(prompt, { role = 'quick', signal } = {}) {
+  const bin = BIN();
+  if (!bin) return Promise.reject(new Error('Máy chưa cài Claude Code.'));
+  const c = aiConfig()[role];
+  return new Promise((ok, no) => {
+    const ch = spawnBin(bin, ['-p', prompt, '--output-format', 'json', '--model', c.model, '--effort', c.effort, '--max-turns', '1', '--disallowedTools', 'Bash', 'Edit', 'Write', 'WebFetch', 'WebSearch'], { env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, signal });
+    let out = '';
+    ch.stdout.setEncoding('utf8'); ch.stdout.on('data', (d) => { out += d; });
+    ch.on('error', no);
+    ch.on('close', () => { try { const j = JSON.parse(out); if (j.is_error) no(new Error(j.result || 'Claude báo lỗi')); else ok(String(j.result ?? '').trim()); } catch { no(new Error('Claude không trả lời đúng dạng.')); } });
+  });
+}
+
+export const skillPath = () => path.join(ROOT, 'skill', 'SKILL.md');
+export const exists = (p) => fs.existsSync(p);

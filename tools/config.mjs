@@ -1,0 +1,80 @@
+// Cấu hình theo MÁY của Phim HDSD TW (ngoài repo, không commit):
+//   ~/.config/phim-hdsd-tw/  (hoặc PHIM_CONFIG_DIR)
+//     settings.json  — thư mục dữ liệu/đầu ra, VieNeu, hiệu năng render (không có bí mật)
+//     telegram.json · google.json · vimeo.json — token (quyền 600, không bao giờ trả về trình duyệt)
+//     chay-nen.json  — cấu hình chạy khi bật máy (tools/autostart.mjs ghi)
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { ROOT, IS_WIN } from './platform.mjs';
+
+export const PORT = +(process.env.PORT || 4720);
+export const CONF_DIR = process.env.PHIM_CONFIG_DIR || path.join(os.homedir(), '.config', 'phim-hdsd-tw');
+
+export function readConf(name, fallback = {}) {
+  try { return JSON.parse(fs.readFileSync(path.join(CONF_DIR, name), 'utf8')); } catch { return fallback; }
+}
+// ghi nguyên tử (tmp + rename), quyền 600 cho file chứa token
+export function writeConf(name, value, { secret = false } = {}) {
+  fs.mkdirSync(CONF_DIR, { recursive: true, mode: 0o700 });
+  const f = path.join(CONF_DIR, name);
+  const tmp = `${f}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 1), secret ? { mode: 0o600 } : undefined);
+  fs.renameSync(tmp, f);
+  return value;
+}
+
+// VieNeu: ưu tiên bản đã cài trên máy này (D:\MISA-project\vieneu-tts\VieNeu-TTS), rồi thư mục cạnh repo
+function guessVieneu() {
+  const c = [process.env.VIENEU_DIR, 'D:/MISA-project/vieneu-tts/VieNeu-TTS', path.join(ROOT, '..', 'VieNeu-TTS'), path.join(ROOT, 'VieNeu-TTS')].filter(Boolean);
+  return c.find((d) => fs.existsSync(path.join(d, IS_WIN ? '.venv/Scripts/python.exe' : '.venv/bin/python'))) ?? '';
+}
+
+export const DEFAULT_SETTINGS = {
+  dataDir: path.join(ROOT, 'data'),       // dự án phim, giọng clone, kho logo
+  outputDir: path.join(ROOT, 'output'),   // phim thành phẩm
+  vieneuDir: '',                           // '' = tự tìm
+  render: { concurrency: 0, gl: 'auto', preset: 'balanced' }, // 0 = tự chọn theo CPU/RAM
+  voice: { temperature: 0.5, gapScale: 1.62, tempo: 0.964, lufs: -15 },
+};
+
+export function settings() {
+  const s = readConf('settings.json');
+  const m = { ...DEFAULT_SETTINGS, ...s, render: { ...DEFAULT_SETTINGS.render, ...s.render }, voice: { ...DEFAULT_SETTINGS.voice, ...s.voice } };
+  if (process.env.PHIM_DATA_DIR) m.dataDir = process.env.PHIM_DATA_DIR;
+  if (process.env.PHIM_OUTPUT_DIR) m.outputDir = process.env.PHIM_OUTPUT_DIR;
+  m.vieneuDir = m.vieneuDir || guessVieneu();
+  return m;
+}
+
+const ABS = (p) => typeof p === 'string' && path.isAbsolute(p);
+export function saveSettings(patch) {
+  const cur = readConf('settings.json');
+  const next = { ...cur };
+  for (const k of ['dataDir', 'outputDir', 'vieneuDir']) {
+    if (patch[k] === undefined) continue;
+    const v = String(patch[k]).trim();
+    if (v && !ABS(v)) throw Object.assign(new Error(`"${k}" phải là đường dẫn đầy đủ (ví dụ D:\\Phim).`), { status: 400 });
+    next[k] = v;
+  }
+  if (patch.render) {
+    const r = patch.render;
+    next.render = {
+      concurrency: Math.max(0, Math.min(16, Math.floor(+r.concurrency || 0))),
+      gl: ['auto', 'angle', 'swangle', 'swiftshader'].includes(r.gl) ? r.gl : 'auto',
+      preset: ['fast', 'balanced', 'quality'].includes(r.preset) ? r.preset : 'balanced',
+    };
+  }
+  writeConf('settings.json', next);
+  return settings();
+}
+
+export const VIENEU_PY = () => {
+  const d = settings().vieneuDir;
+  return d ? path.join(d, IS_WIN ? '.venv/Scripts/python.exe' : '.venv/bin/python') : '';
+};
+
+export const dataDir = () => settings().dataDir;
+export const projectsDir = () => path.join(dataDir(), 'projects');
+export const voicesDir = () => path.join(dataDir(), 'voices');
+export const assetsDir = () => path.join(dataDir(), 'assets');

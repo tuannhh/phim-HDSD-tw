@@ -1,0 +1,36 @@
+{
+  "name": "phim-hdsd-tw",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Phim HDSD TW: ứng dụng chạy trên máy để đội Technical Writer MISA dựng phim hướng dẫn sử dụng từ bản quay màn hình + kịch bản",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node tools/web/app-server.mjs",
+    "build:web": "vite build --config web/vite.config.js",
+    "dev:web": "vite --config web/vite.config.js",
+    "phim": "node tools/phim.mjs",
+    "doctor": "node tools/doctor.mjs",
+    "icons": "node web/scripts/build-icons.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test tests/"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.290",
+    "@remotion/renderer": "4.0.290",
+    "fflate": "0.8.2",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.290"
+  },
+  "devDependencies": {
+    "@remotion/cli": "4.0.290",
+    "@tailwindcss/vite": "4.1.4",
+    "@types/react": "18.3.12",
+    "@vitejs/plugin-vue": "5.2.1",
+    "tailwindcss": "4.1.4",
+    "typescript": "5.7.2",
+    "vite": "6.3.5",
+    "vue": "3.5.13"
+  }
+}

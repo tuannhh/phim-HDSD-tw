@@ -1,0 +1,107 @@
+// Bước 5 — AI lập kế hoạch hình (storyboard.json): mỗi câu lời đọc ↔ đoạn video nguồn, camera, highlight, thẻ chữ, vùng che.
+// AI tự kiểm tra bằng CLI: `node tools/phim.mjs <mã> check` (kiểm schema + dựng thử timeline) và
+// `node tools/phim.mjs <mã> stills s3 s7` (ảnh khung hình thật của phim) rồi sửa tới khi đạt.
+// Cũng dùng cho "Sửa phim theo góp ý" (gop-y.md) — AI sửa storyboard/kịch bản theo yêu cầu của TW.
+import fs from 'node:fs';
+import path from 'node:path';
+import { P, readJSON, writeJSON, exists } from '../lib.mjs';
+import { ROOT } from '../platform.mjs';
+import { runClaude, skillPath } from '../ai.mjs';
+import { dataDir } from '../config.mjs';
+import * as assets from '../assets.mjs';
+import { build, validate } from './timeline.mjs';
+import { estimate } from './voice.mjs';
+import { speakable } from './script.mjs';
+
+const rel = (f) => path.relative(ROOT, f).replaceAll('\\', '/');
+const addDirs = () => (path.resolve(dataDir()).startsWith(path.resolve(ROOT)) ? [] : [dataDir()]);
+
+/** kiểm tra storyboard + dựng thử timeline. Trả { ok, errors, warnings, summary } — dùng cho AI (CLI) và pipeline. */
+export async function check(slug, { log = console.log } = {}) {
+  const p = P(slug);
+  const film = readJSON(p.film);
+  if (!exists(p.storyboard)) return { ok: false, errors: ['Chưa có storyboard.json.'], warnings: [] };
+  let sb;
+  try { sb = readJSON(p.storyboard); } catch (e) { return { ok: false, errors: [`storyboard.json không phải JSON hợp lệ: ${e.message}`], warnings: [] }; }
+  const brand = await assets.ensure(log);
+  const man = estimate(slug);
+  const src = film.video;
+  const errors = validate(sb, { voiceIds: new Set(man.lines.map((l) => l.id)), src });
+  const warnings = [];
+  const scriptIds = speakable(slug).map((l) => l.id);
+  const sbIds = new Set((sb.lines ?? []).map((l) => l.id));
+  const missing = scriptIds.filter((id) => !sbIds.has(id));
+  if (missing.length) errors.push(`Các câu trong script.json chưa có trong storyboard: ${missing.join(', ')}.`);
+  const order = (sb.lines ?? []).map((l) => l.id).filter((id) => scriptIds.includes(id));
+  if (order.join() !== scriptIds.filter((id) => sbIds.has(id)).join()) warnings.push('Thứ tự câu trong storyboard khác script.json (phim sẽ theo thứ tự storyboard).');
+  if (errors.length) return { ok: false, errors, warnings };
+  let res;
+  try { res = build(slug, { brand: { intro: brand.intro, outro: brand.outro }, src, manifest: man }); } catch (e) { return { ok: false, errors: e.errors ?? [e.message], warnings }; }
+  for (const L of res.lines) {
+    if (L.rate > 1.9) warnings.push(`${L.id}: video tua nhanh ${L.rate}× (đoạn nguồn ${L.src}s cho câu đọc ${L.vdur}s) — cân nhắc bớt đoạn thừa trong "segs" hoặc tách câu.`);
+    if (L.src > 0 && L.end - L.start > L.vdur + 3 && L.rate === 1) warnings.push(`${L.id}: đoạn nguồn dài hơn lời đọc ${(L.end - L.start - L.vdur).toFixed(1)}s (khoảng lặng) — có thể cắt bớt segs.`);
+  }
+  return { ok: true, errors: [], warnings, estimated: man.lines.some((l) => l.est), total: +res.total.toFixed(1), lines: res.lines };
+}
+
+function context(slug) {
+  const p = P(slug);
+  const film = readJSON(p.film);
+  return [
+    `Phim: "${film.title}" — sản phẩm ${film.product}. Mã phim: ${slug}.`,
+    `Video nguồn: ${film.video.width}×${film.video.height}, ${film.video.duration}s (đường dẫn: ${film.video.path}).`,
+    `Phân tích video: ${rel(path.join(p.frames, 'index.md'))} (bảng sự kiện thay đổi + ảnh trích t_<giây>.jpg trong cùng thư mục).`,
+    `Kịch bản: ${rel(p.script)} (lines[].id/text — KHÔNG đổi id).`,
+    `Storyboard cần ghi: ${rel(p.storyboard)}.`,
+    `Công cụ (chạy bằng Bash, trong thư mục gốc ứng dụng):
+- node tools/phim.mjs ${slug} frame <giây> [x,y,w,h]  → ảnh khung nguồn đúng độ phân giải (lưới 100px) để đọc toạ độ chính xác
+- node tools/phim.mjs ${slug} check                   → kiểm tra storyboard + dựng thử timeline (độ dài lời đọc có thể là ước lượng)
+- node tools/phim.mjs ${slug} stills s3 s7 [giây…]    → ảnh khung hình THẬT của phim ở giữa câu s3, s7 (hoặc giây phim) để tự soát`,
+  ].join('\n');
+}
+
+export async function plan(slug, { log = console.log, signal } = {}) {
+  const p = P(slug);
+  const prompt = [
+    `Bạn là người dựng phim hướng dẫn sử dụng phần mềm MISA. Đọc kỹ ${rel(skillPath())} trước (quy chuẩn TW + định dạng storyboard).`,
+    context(slug),
+    `Nhiệm vụ: lập ${rel(p.storyboard)} cho TẤT CẢ các câu trong kịch bản, theo đúng quy trình trong SKILL.md:
+1) đọc index.md, xem ảnh trước/sau các sự kiện để biết mỗi câu ứng với đoạn nào của video;
+2) đọc toạ độ chính xác bằng lệnh frame khi đặt camera/highlight/vùng che;
+3) ghi storyboard.json; chạy check tới khi không còn lỗi;
+4) chạy stills cho 4–8 câu tiêu biểu (câu có thẻ chữ, câu zoom sâu, câu có vùng che) và XEM ảnh: chữ không bị cắt, camera đúng chỗ, dữ liệu cá nhân đã che; sửa nếu sai.
+Xong thì trả lời ngắn: tổng thời lượng phim + những điểm TW cần xác nhận (kịch bản khác màn hình, dữ liệu thật chưa che được…).`,
+  ].join('\n\n');
+  log('AI đang xem video và lập kế hoạch hình…');
+  const r = await runClaude(prompt, 'plan', { log, signal, addDirs: addDirs() });
+  const c = await check(slug, { log: () => {} });
+  if (!c.ok) throw new Error(`Kế hoạch hình còn lỗi:\n- ${c.errors.join('\n- ')}`);
+  if (r.summary) writeJSON(path.join(p.dir, 'plan-notes.json'), { text: r.summary.slice(0, 4000), at: new Date().toISOString() });
+  return c;
+}
+
+/** sửa phim theo góp ý của TW (ghi thêm vào gop-y.md để giữ lịch sử) */
+export async function fix(slug, note, { log = console.log, signal } = {}) {
+  const p = P(slug);
+  note = String(note ?? '').trim();
+  if (!note) throw Object.assign(new Error('Nhập góp ý cần sửa.'), { status: 400 });
+  const stamp = new Date().toLocaleString('vi-VN');
+  fs.appendFileSync(p.notes, `\n## Góp ý ${stamp}\n\n${note}\n`);
+  const before = fs.existsSync(p.script) ? fs.readFileSync(p.script, 'utf8') : '';
+  const prompt = [
+    `Bạn là người dựng phim hướng dẫn sử dụng phần mềm MISA. Đọc ${rel(skillPath())} trước.`,
+    context(slug),
+    `Phim đã dựng xong một bản. TW góp ý (mục mới nhất ở cuối ${rel(p.notes)}):\n"""\n${note}\n"""`,
+    `Sửa đúng phần được góp ý, giữ nguyên phần khác:
+- sửa hình (camera, highlight, thẻ chữ, vùng che, đoạn video) → sửa ${rel(p.storyboard)};
+- sửa lời → sửa "text" trong ${rel(p.script)} (giữ id; câu mới đặt id mới không trùng, thêm vào storyboard);
+- cách đọc sai → thêm vào "pronounce" của ${rel(p.film)} (dạng {"Từ":"cách đọc"}), KHÔNG sửa text.
+Chạy check tới khi hết lỗi; chạy stills các câu đã sửa và xem lại. Trả lời ngắn: đã sửa gì.`,
+  ].join('\n\n');
+  log('AI đang sửa phim theo góp ý…');
+  const r = await runClaude(prompt, 'fix', { log, signal, addDirs: addDirs() });
+  const c = await check(slug, { log: () => {} });
+  if (!c.ok) throw new Error(`Sau khi sửa, kế hoạch hình còn lỗi:\n- ${c.errors.join('\n- ')}`);
+  fs.appendFileSync(p.notes, `\n> AI: ${String(r.summary ?? '').trim().replace(/\n/g, '\n> ')}\n`);
+  return { scriptChanged: before !== (fs.existsSync(p.script) ? fs.readFileSync(p.script, 'utf8') : ''), summary: r.summary };
+}

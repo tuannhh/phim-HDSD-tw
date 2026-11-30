@@ -1,0 +1,26 @@
+@import "tailwindcss";
+@source "./";
+@import "./assets/fonts/inter.css";
+@import "./assets/tokens.css";
+@import "./assets/tokens/base-colors.css";
+@import "./assets/tokens/number.css";
+@import "./assets/tokens/font.css";
+@import "./assets/tokens/themes/blue.css";
+
+/* Khung app khoá đúng 1 viewport: chỉ vùng nội dung cuộn, body không bao giờ cuộn (MDS). */
+html, body, #app { height: 100%; overflow: hidden; }
+body {
+  margin: 0;
+  font-family: 'InterVariable', Inter, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mds-text);
+  background: var(--mds-bg-page);
+  -webkit-font-smoothing: antialiased;
+}
+/* Box trắng trên nền xám: shadow card + bo 8px, không viền (MDS). */
+.mds-card { background: var(--mds-bg); border-radius: 8px; box-shadow: var(--mds-shadow-card); }
+.field-label { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 500; line-height: 18px; color: var(--mds-text); }
+.field-hint { margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--mds-text-muted); }
+.req { color: var(--mds-danger); }
+.log-box { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; line-height: 18px; white-space: pre-wrap; word-break: break-word; }
