@@ -90,7 +90,7 @@ Các lệnh trên bot:
 | Bước | Thời gian |
 |---|---|
 | Giọng đọc 22 câu | 2 phút 17 giây |
-| Render | khoảng 10 phút |
+| Render | 13 phút (785 giây) |
 
 Máy i5 thế hệ 10 dự kiến chậm hơn 2–2,5 lần.
 

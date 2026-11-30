@@ -40,4 +40,4 @@
 - **Mức nén x264**: fast = veryfast/crf 21, balanced = faster/18, quality = medium/17.
 - **Đo được** trên i7-12700K, RTX 3050, 8 luồng, phim 151 giây (4536 khung):
   - giọng đọc 22 câu: 2 phút 17 giây;
-  - render: khoảng 10 phút (~7–8 khung/giây).
+  - render: 13 phút (785 giây, khoảng 5,8 khung/giây).
