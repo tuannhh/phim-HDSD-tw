@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Kiểm tra máy có đủ thứ để chạy Phim HDSD TW. `node tools/doctor.mjs --fix` tự sửa những gì sửa được
-// (tải trình duyệt render của Remotion, build giao diện, tải kho logo MISA).
+// (tải trình duyệt render của Remotion, cài VieNeu-TTS + model giọng đọc, build giao diện, tải kho logo MISA).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -57,9 +57,13 @@ export async function doctor({ fix = false } = {}) {
   fails += fs.existsSync(path.join(ROOT, 'node_modules', 'remotion')) ? (ok('Thư viện npm'), 0) : bad('Chưa cài thư viện', 'npm install');
   if (fs.existsSync(path.join(ROOT, 'node_modules', '@remotion', 'renderer'))) fails += (await ensureHeadless(fix)) ?? 0;
 
-  const s = settings();
-  const py = s.vieneuDir ? path.join(s.vieneuDir, IS_WIN ? '.venv/Scripts/python.exe' : '.venv/bin/python') : '';
-  fails += py && fs.existsSync(py) ? (ok(`VieNeu-TTS: ${s.vieneuDir}`), 0) : bad('Chưa thấy VieNeu-TTS (giọng đọc tiếng Việt)', 'Cài theo README.md mục "Cài VieNeu-TTS", hoặc chỉ thư mục ở Thiết lập › Thư mục');
+  const vn = await import('./vieneu-setup.mjs');
+  const vieneuOk = () => { const d = settings().vieneuDir; return !!d && fs.existsSync(path.join(d, IS_WIN ? '.venv/Scripts/python.exe' : '.venv/bin/python')); };
+  if ((!vieneuOk() || !vn.modelReady()) && fix) {
+    try { await vn.setupVieneu({ log: (l) => console.log(`    ${l}`) }); } catch (e) { warn(`Chưa cài xong VieNeu-TTS: ${e.message}`); }
+  }
+  fails += vieneuOk() ? (ok(`VieNeu-TTS: ${settings().vieneuDir}`), 0) : bad('Chưa có VieNeu-TTS (giọng đọc tiếng Việt)', 'Chạy: node tools/doctor.mjs --fix (hoặc setup.cmd)');
+  if (vieneuOk()) fails += vn.modelReady() ? (ok(`Model VieNeu v3 Turbo (${vn.hfHome()})`), 0) : bad('Chưa tải model VieNeu v3 Turbo', 'Chạy: node tools/doctor.mjs --fix');
 
   const dist = path.join(ROOT, 'web', 'dist', 'index.html');
   if (!fs.existsSync(dist) && fix) spawnSync(process.execPath, [path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--config', 'web/vite.config.js'], { cwd: ROOT, stdio: 'inherit' });

@@ -9,3 +9,4 @@ output/
 .claude/settings.local.json
 
 __pycache__/
+VieNeu-TTS/
