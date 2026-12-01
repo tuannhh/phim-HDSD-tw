@@ -231,4 +231,4 @@ Mọi lần so khớp đều chuẩn hoá NFC (tiếng Việt gõ kiểu tổ h�
 
 **Nguyên nhân gốc rễ:** `tar` trong PATH là tar của Git (GNU), hiểu `D:\...` là `máy:đường-dẫn` ở xa. Chỉ tar.exe của Windows (bsdtar) mới giải nén đúng file .zip với đường dẫn ổ đĩa.
 
-**Cách xử lý:** `platform.mjs` có `TAR` trỏ thẳng `%SystemRoot%\System32	ar.exe`; `doctor.mjs` và `assets.mjs` dùng `TAR`.
+**Cách xử lý:** `platform.mjs` có `TAR` trỏ thẳng `%SystemRoot%\System32\tar.exe`; `doctor.mjs` và `assets.mjs` dùng `TAR`.
