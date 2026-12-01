@@ -108,3 +108,4 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - Logo sản phẩm (127 file PNG) kèm trong repo ở `assets/logos/`; `assets.products()` gộp kho đã tải (ưu tiên) với bản kèm repo. Dữ liệu phim (`data/`) vẫn không đưa lên GitHub.
 
 **Test:** 35/35 test qua.
+- Clone về là cài được: `setup.cmd` tự cài Node.js, ffmpeg, git, uv, Claude Code, thư viện, trình duyệt render, VieNeu-TTS (đúng commit đã kiểm) + model v3 Turbo, kho intro/outro (`tools/vieneu-setup.mjs`, bẫy #23). Đã thử cài từ bản clone sạch: doctor đạt hết, sinh được giọng đọc.

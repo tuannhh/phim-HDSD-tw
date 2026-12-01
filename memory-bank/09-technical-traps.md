@@ -224,3 +224,11 @@ Mọi lần so khớp đều chuẩn hoá NFC (tiếng Việt gõ kiểu tổ h�
 **Triệu chứng:** Phủ trắng 32% (không nhoè) cho ra hình gần như y hệt không phủ, vì phần lớn giao diện MISA/Gmail vốn nền trắng.
 
 **Cách xử lý:** Mức "nhẹ" dùng 50%, bỏ nhoè: chữ giao diện nhạt đi nhưng vẫn đọc được, thẻ vẫn nổi. Khi so ảnh khung hình, ghép các bản cạnh nhau bằng ffmpeg `hstack` (công cụ xem ảnh có thể giữ bản cũ cùng tên).
+
+## 23. Giải nén trình duyệt render lỗi "tar: Cannot connect to D: resolve failed"
+
+**Triệu chứng:** Cài từ bản clone sạch, bước giải nén `chrome-headless-shell` báo lỗi trên.
+
+**Nguyên nhân gốc rễ:** `tar` trong PATH là tar của Git (GNU), hiểu `D:\...` là `máy:đường-dẫn` ở xa. Chỉ tar.exe của Windows (bsdtar) mới giải nén đúng file .zip với đường dẫn ổ đĩa.
+
+**Cách xử lý:** `platform.mjs` có `TAR` trỏ thẳng `%SystemRoot%\System32	ar.exe`; `doctor.mjs` và `assets.mjs` dùng `TAR`.
