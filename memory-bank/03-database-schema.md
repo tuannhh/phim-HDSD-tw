@@ -26,7 +26,7 @@ data/
     stills/                      s_<giây>.jpg — ảnh khung hình thật để duyệt
     out/                         render tạm, rendered.json { visual } (khoá để biết chỉ cần render lại tiếng)
   voices/<id>/                   giọng clone: meta.json, original.*, ref.wav (≤ 8 giây), sample.wav, clone.json
-  voices/.mau/<giọng>/           câu mẫu của giọng VieNeu có sẵn
+  voices/.mau/<giọng>/           câu mẫu của giọng VieNeu có sẵn (sinh một lần cho cả 25 giọng, thư mục tạm `.mau/_lo/`)
   assets/                        kho logo/intro/outro tải từ github sdctw-bot/misa-video-assets, sync.json
   jobs.json                      lịch sử 50 việc gần nhất
   drive-folders.json             cache id thư mục Drive theo sản phẩm
@@ -42,6 +42,9 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | slug | string | mã phim, tạo từ tên (`slugify`), không đổi |
 | product, title | string | bắt buộc (≤ 80, ≤ 150 ký tự) |
 | sourcePath | string | đường dẫn tuyệt đối hoặc link Google Drive |
+| sourceFile | string | tên file video trong thư mục nguồn, cách nhau bằng `; `; trống = tất cả (ghép theo tên) |
+| scriptPath, scriptFile | string | thư mục (hoặc link Drive) và tên file kịch bản; trống tên file = mọi file kịch bản ở đó |
+| video.parts | [{name,start,end}] | chỉ có khi ghép nhiều video |
 | helpUrl | string | http(s) |
 | size | `fhd` \| `source` | |
 | scriptText | string ≤ 100 000 | kịch bản dán vào |

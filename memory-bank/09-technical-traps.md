@@ -76,3 +76,65 @@
 **Nguyên nhân:** Không đạt True Peak thì `loudnorm` tự chuyển sang chế độ động, làm lệch mức âm lượng outro.
 
 **Cách xử lý:** Đo LUFS bằng `ebur128` rồi tăng/giảm âm lượng tuyến tính (`steps/render.mjs`).
+
+## 9. Mẫu quyền `Bash(x:*)` của `claude -p` khớp tiền tố theo TỪ
+
+**Triệu chứng:** Lần chạy AI đầu tiên (1/12/2026), AI lập kế hoạch hình báo "Lệnh `node` bị từ chối trong phiên này". Nó không chạy được `check`, `frame`, `stills`, nên đã ghi storyboard mà chưa xem khung hình thật.
+
+**Nguyên nhân gốc rễ:**
+- Mẫu cũ là `Bash(node tools/:*)`.
+- Dạng `:*` chỉ khớp khi phần tiền tố là trọn một từ, ví dụ `ffmpeg:*` khớp `ffmpeg -i …`.
+- `node tools/` + `phim.mjs` không có ranh giới từ nên không khớp.
+- Đã thử bằng `claude -p --model haiku`: `Bash(node tools/:*)` bị từ chối; `Bash(node tools/phim.mjs *)` và `Bash(node tools/*)` chạy được.
+
+**Cách xử lý:**
+- `tools/ai.mjs` chỉ mở đúng CLI của ứng dụng bằng `Bash(node tools/phim.mjs *)`.
+- Bỏ `cat` và `ls`.
+
+**Bài học:** Thêm quyền mới cho `claude -p` thì phải chạy thử thật một lệnh, không suy từ cú pháp.
+
+## 10. AI chép kế hoạch hình của phim khác
+
+**Triệu chứng:** Khi lập kế hoạch hình cho phim Zimbra (AI), AI dùng `ls data/projects/*/storyboard.json` và tìm thấy phim Zimbra làm tay, cùng video nguồn. Nó chép camera, highlight và vùng che từ phim đó. Với video khác hoặc phim mới hoàn toàn, cách này cho toạ độ sai và che sót dữ liệu cá nhân.
+
+**Cách xử lý:**
+- `runClaude(..., { film: slug })` thêm `--disallowedTools Read(<phim khác>/**) Edit(<phim khác>/**)` cho mọi phim khác và cho thùng rác (`otherFilmsDeny`).
+- Lời nhắc ghi rõ "chỉ dùng dữ liệu của phim này".
+- Luật chặn `Read` cũng chặn `Grep` và `Glob`. Đó là lý do bỏ `cat` và `ls` khỏi danh sách Bash được phép.
+
+**Cách viết đường dẫn trong luật quyền** (đã thử trên Windows):
+- Đường dẫn trong thư mục ứng dụng: viết `./data/projects/x/**`.
+- Đường dẫn ngoài thư mục ứng dụng: viết `//d/duong/dan/**` (ổ đĩa chữ thường, gạch chéo xuôi).
+- `//D:/…` và `//D:\…` KHÔNG có tác dụng.
+- Hàm `permPath()` xử lý việc này.
+
+## 11. Bấm vùng tải file (`MUpload`) không mở hộp chọn file
+
+**Triệu chứng:** TW báo bấm "Tải file kịch bản" không có phản ứng. Lỗi xảy ra ở mọi ô tải file: video, logo, nhạc, clone giọng.
+
+**Nguyên nhân gốc rễ:**
+- `<label @click.prevent="openBrowse">` bọc `<input type="file">`.
+- `openBrowse()` gọi `input.click()`. Cú click này nổi bọt lên label, `.prevent` gọi `preventDefault()`, và hộp chọn file bị huỷ.
+- Đã đo bằng JS: `defaultPrevented = true` trước khi sửa, `false` sau khi sửa.
+- Kiểm thử bằng `setInputFiles` hay `DataTransfer` không phát hiện được lỗi này, vì cả hai bỏ qua bước click.
+
+**Cách xử lý:**
+- Thêm `@click.stop` vào input trong `web/src/components/mds/MUpload.vue`.
+- Đây là ngoại lệ duy nhất với quy tắc "không sửa file MDS gốc". Bản gốc trong skill MDS (`ui/components/MUpload.vue`) cũng có lỗi này.
+
+**Bài học:** Kiểm thử ô tải file phải kiểm tra cả việc hộp chọn file thật có được mở hay không, không chỉ sự kiện `change`.
+
+## 12. "Nghe thử" giọng phải chờ việc dựng phim
+
+**Triệu chứng:** Bấm Nghe thử giọng nam hoặc giọng khác (trừ Trúc Ly) thì không nghe thấy gì.
+
+**Nguyên nhân gốc rễ:**
+- Lúc đó chỉ Trúc Ly có file mẫu.
+- Giọng khác phải chờ việc "đọc câu mẫu" xếp cuối hàng đợi, sau việc dựng phim đang chạy (10 phút trở lên).
+- Trang chỉ chờ 4,5 phút rồi thôi, không báo gì.
+
+**Cách xử lý:**
+- `voices.makePresetSamples` đọc câu mẫu cho mọi giọng còn thiếu trong MỘT lần chạy VieNeu, chỉ nạp model một lần. `tts_lines.py` cho phép mỗi câu mang `voice` riêng.
+- Máy chủ tự xếp việc này khi khởi động.
+- Bấm Nghe thử thì việc được xếp lên đầu hàng đợi (`front`), và không xếp trùng (`jobs.findActive`).
+- Trang báo rõ đang chờ việc gì, và chờ tối đa 30 phút rồi báo lỗi.

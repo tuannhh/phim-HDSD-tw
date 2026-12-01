@@ -7,7 +7,7 @@ import { P, readJSON, writeJSON, exists, safeName } from './lib.mjs';
 import { settings } from './config.mjs';
 import * as films from './films.mjs';
 import * as assets from './assets.mjs';
-import { ingest } from './steps/ingest.mjs';
+import { ingest, gatherScripts } from './steps/ingest.mjs';
 import { analyze } from './steps/analyze.mjs';
 import * as script from './steps/script.mjs';
 import { voice } from './steps/voice.mjs';
@@ -135,9 +135,11 @@ export const aiFix = (slug, note) => wrap(slug, async ({ log, signal, step }) =>
 /** nút "Sinh kịch bản" trên form: nhận nguồn (nếu có) để AI xem video, rồi viết kịch bản */
 export const genScript = (slug, mode = 'auto') => wrap(slug, async ({ log, signal, step }) => {
   const film = films.get(slug);
+  let ready = false;
   if (film.sourcePath) {
-    try { await prepare(slug, { log, signal, step }); } catch (e) { if (signal.aborted) throw e; log(`  ! Chưa đọc được video nguồn (${e.message}) — viết kịch bản chỉ từ tư liệu.`); }
+    try { await prepare(slug, { log, signal, step }); ready = true; } catch (e) { if (signal.aborted) throw e; log(`  ! Chưa đọc được video nguồn (${e.message}) — viết kịch bản chỉ từ tư liệu.`); }
   }
+  if (!ready) await gatherScripts(slug, [], { log, signal }); // kịch bản ở đường dẫn riêng / tải lên, khi chưa có video
   step(mode === 'help' ? 'AI sinh kịch bản từ trang help' : 'AI chuyển kịch bản thành lời đọc');
   const lines = await script.write(slug, { mode, log, signal });
   films.setStatus(slug, { state: exists(P(slug).timeline) ? 'done' : 'draft', step: null });

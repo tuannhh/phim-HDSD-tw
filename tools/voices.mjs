@@ -2,7 +2,7 @@
 // Mỗi giọng clone: meta.json { id, name, gender, region, note, createdAt }, original.*, ref.wav, sample.wav.
 import fs from 'node:fs';
 import path from 'node:path';
-import { voicesDir, VIENEU_PY } from './config.mjs';
+import { voicesDir, VIENEU_PY, settings } from './config.mjs';
 import { readJSON, writeJSON, slugify, exists, run } from './lib.mjs';
 import { ROOT } from './platform.mjs';
 
@@ -93,3 +93,40 @@ export function deleteClone(id) {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 export const samplePath = (id) => path.join(voicesDir(), String(id).replace(/^clone:/, '').replace(/[^\w-]/g, ''), 'sample.wav');
+
+// ───────── câu mẫu "Nghe thử" của giọng có sẵn
+/** file mẫu của một giọng VieNeu có sẵn (sinh một lần, dùng mãi). */
+export function presetSamplePath(id) {
+  const v = PRESETS.find((x) => x.id === id);
+  if (!v) throw Object.assign(new Error('Không có giọng này.'), { status: 404 });
+  return path.join(voicesDir(), '.mau', slugify(v.name), 'final', 'sample.wav');
+}
+export const missingPresetSamples = () => PRESETS.filter((v) => !exists(presetSamplePath(v.id)));
+
+/** Sinh câu mẫu cho các giọng có sẵn còn thiếu trong MỘT lần chạy VieNeu (nạp model một lần, mỗi giọng ~2–3 giây).
+ *  Trước đây mỗi giọng một việc riêng → bấm "Nghe thử" giọng chưa có mẫu phải xếp hàng sau việc dựng phim. */
+export async function makePresetSamples({ log = console.log, signal } = {}) {
+  const todo = missingPresetSamples();
+  if (!todo.length) return { made: 0 };
+  const py = VIENEU_PY();
+  if (!py || !exists(py)) throw new Error('Chưa cài VieNeu-TTS trên máy (chạy setup.cmd).');
+  const s = settings().voice;
+  const out = path.join(voicesDir(), '.mau', '_lo');
+  const job = path.join(out, 'job.json');
+  const ids = todo.map((v) => slugify(v.name));
+  writeJSON(job, { voice: todo[0].name, temperature: s.temperature, gap_scale: s.gapScale, tempo: s.tempo, lufs: s.lufs, out,
+    lines: todo.map((v, i) => ({ id: ids[i], voice: v.name, say: SAMPLE_TEXT })) });
+  log(`Đọc câu mẫu cho ${todo.length} giọng…`);
+  const code = await run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/tts_lines.py'), job], { onLine: (l) => !/HF_TOKEN|Warning/.test(l) && log(l), signal, env: { ...process.env, PYTHONUTF8: '1' } });
+  let made = 0;
+  todo.forEach((v, i) => {
+    const src = path.join(out, 'final', `${ids[i]}.wav`);
+    if (!exists(src)) return;
+    const dst = presetSamplePath(v.id);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(src, dst);
+    made++;
+  });
+  if (code !== 0 && !made) throw new Error('VieNeu không đọc được câu mẫu.');
+  return { made };
+}

@@ -158,7 +158,7 @@ Nhiệm vụ: viết lời đọc hướng dẫn đúng các bước trên trang
 Không ghi file nào khác.`,
   ].filter(Boolean).join('\n\n');
   log(mode === 'tw' ? 'AI đang chuyển kịch bản của TW thành lời đọc…' : 'AI đang đọc trang help và viết kịch bản…');
-  await runClaude(prompt, 'script', { log, signal, web: mode === 'help' || !!help, addDirs: dataDir().startsWith(ROOT) ? [] : [dataDir()] });
+  await runClaude(prompt, 'script', { log, signal, web: mode === 'help' || !!help, addDirs: dataDir().startsWith(ROOT) ? [] : [dataDir()], film: slug });
   const out = readJSON(tmp, null);
   if (!out?.lines?.length) throw new Error('AI chưa ghi được kịch bản (script.ai.json trống). Xem nhật ký rồi chạy lại.');
   const lines = saveScript(slug, out.lines, { source: mode === 'tw' ? 'tw' : 'help' });

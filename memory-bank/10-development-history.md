@@ -50,3 +50,27 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - Tự chạy khi bật máy.
 - Clone giọng qua giao diện.
 - Chạy trên máy i5 thế hệ 10.
+
+## 01/12/2026 — Chạy thử luồng AI từ đầu và sửa theo phản hồi TW
+
+**Chạy thử AI** trên phim mới "Kết nối tài khoản Zimbra (AI)", dùng cùng video và kịch bản xlsx của TW:
+
+| Bước | Thời gian (i7-12700K) | Kết quả |
+|---|---|---|
+| Phân tích video | 8 giây | 41 sự kiện, 102 ảnh |
+| AI viết lời (Sonnet) | 39 giây | 21 câu, giữ câu chữ TW, tự sửa tên trường theo màn hình, 10 ghi chú cho TW |
+| Giọng đọc (song song với kế hoạch hình) | 64 giây | 21 câu, 119 giây lời |
+| AI lập kế hoạch hình (Opus, effort cao) | 11 phút 30 giây | tự chạy frame/check/stills, xem 15 câu, tự sửa vùng che tràn, tự che thêm danh sách mật khẩu Chrome |
+| Render | 4–6 phút | phim 145 giây |
+
+**Lỗi tìm thấy và đã sửa:**
+- AI không chạy được lệnh `node tools/phim.mjs …` do mẫu quyền viết sai (bẫy #9).
+- AI chép kế hoạch hình của phim khác (bẫy #10). Đã chặn bằng luật quyền, rồi chạy lại lập kế hoạch hình từ đầu.
+
+**Phản hồi của TW, đã làm:**
+- **Nguồn quay:** thêm ô "Tên file video". Bỏ trống thì lấy tất cả video và ghép theo tên. Có nhập thì lấy đúng file, theo thứ tự nhập.
+- **Kịch bản:** thêm tab "Đường dẫn trên máy", gồm thư mục (hoặc link Drive) và tên file kịch bản.
+- **Lỗi bấm tải file không có phản ứng** (bẫy #11).
+- **Lỗi Nghe thử** (bẫy #12): giờ sinh sẵn câu mẫu cho 25 giọng, mất 110 giây.
+
+**Test:** thêm `tests/ingest.test.mjs` (ghép video, lọc tên file, đường dẫn kịch bản). Tổng 15/15 test qua.

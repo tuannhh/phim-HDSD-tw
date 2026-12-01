@@ -39,9 +39,9 @@ Model nên lưu ở ổ D: đặt biến `HF_HOME=D:\hf-cache`.
 1. **Phim › Thêm phim**. Điền:
    - sản phẩm (logo tự lấy theo sản phẩm);
    - tên phim;
-   - thư mục hoặc link Google Drive chứa bản quay màn hình;
+   - thư mục hoặc link Google Drive chứa bản quay màn hình, và tên file video (bỏ trống thì lấy tất cả video trong thư mục, ghép theo tên; nhiều file cách nhau bằng dấu `;`);
    - link trang help;
-   - kịch bản (dán, tải file Excel/Word, hoặc bấm **Sinh kịch bản hướng dẫn** từ trang help);
+   - kịch bản: dán, tải file Excel/Word, nhập **đường dẫn thư mục + tên file** kịch bản trên máy, hoặc bấm **Sinh kịch bản hướng dẫn** từ trang help. Không nhập gì thì ứng dụng tự lấy file kịch bản nằm cùng thư mục bản quay;
    - giọng đọc;
    - tuỳ chọn và nơi đẩy lên.
 2. Bấm **Lưu và dựng phim**. Có thể đóng trang, việc vẫn chạy. Dải dưới cùng hiện tiến độ.
@@ -49,7 +49,8 @@ Model nên lưu ở ổ D: đặt biến `HF_HOME=D:\hf-cache`.
    - **Kịch bản và giọng**: sửa lời, nghe từng câu, sửa cách đọc, đổi giọng rồi bấm "Lưu và sinh lại giọng". Ứng dụng chỉ sinh lại câu đã đổi. Nếu hình không đổi thì chỉ render lại phần tiếng.
    - **Góp ý cho AI**: viết góp ý như góp ý cho người dựng; AI sửa và dựng lại.
    - **Xuất bản**: đẩy lên Google Drive hoặc Vimeo (đặt tiêu đề, mô tả, quyền xem). Đẩy lại sẽ giữ nguyên link.
-4. **Giọng đọc › Clone giọng mới**: tải file ghi âm 3–8 giây của một người nói, đặt tên để dùng cho các phim sau.
+4. **Nghe thử giọng**: lần đầu chạy, ứng dụng tự đọc câu mẫu cho cả 25 giọng VieNeu (khoảng 2 phút), sau đó bấm là nghe ngay.
+5. **Giọng đọc › Clone giọng mới**: tải file ghi âm 3–8 giây của một người nói, đặt tên để dùng cho các phim sau.
 
 ### Telegram
 
@@ -98,7 +99,7 @@ Máy i5 thế hệ 10 dự kiến chậm hơn 2–2,5 lần.
 
 ```text
 node tools/phim.mjs list
-node tools/phim.mjs new --product "AMIS Lịch" --title "Kết nối Zimbra" --source "D:\Quay\zimbra"
+node tools/phim.mjs new --product "AMIS Lịch" --title "Kết nối Zimbra" --source "D:\Quay\zimbra" [--source-file "b1.mp4; b2.mp4"] [--script "D:\Kich ban" --script-file "zimbra.xlsx"]
 node tools/phim.mjs <mã> make | script [tw|help] | voicefix | fix "góp ý" | render | publish drive|vimeo
 node tools/phim.mjs <mã> check | stills s3 12.5 | frame 63.2 [x,y,w,h]   (công cụ AI dùng khi lập kế hoạch hình)
 node tools/doctor.mjs [--fix]

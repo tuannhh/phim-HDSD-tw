@@ -83,6 +83,7 @@ export async function analyze(slug, { log = console.log, signal } = {}) {
     `# Phân tích video: ${path.basename(film.video.original ?? v.path)}`,
     '',
     `Khung nguồn ${v.width}×${v.height}, dài ${v.duration}s. Ảnh trong thư mục này rộng 1280px: toạ độ NGUỒN = toạ độ ảnh × ${(v.width / 1280).toFixed(4)}.`,
+    ...(film.video.parts ? [`Video ghép từ ${film.video.parts.length} file theo thứ tự: ${film.video.parts.map((x) => `${x.name} (${x.start}–${x.end}s)`).join(', ')}.`] : []),
     'Cần toạ độ chính xác: `node tools/phim.mjs ' + slug + ' frame <giây> [x,y,w,h]` (ảnh đúng độ phân giải nguồn, có lưới 100px).',
     '',
     '## Sự kiện thay đổi trên màn hình (toạ độ nguồn [x0,y0,x1,y1])',

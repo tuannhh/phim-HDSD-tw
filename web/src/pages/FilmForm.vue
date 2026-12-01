@@ -28,15 +28,21 @@ const loading = ref(!isNew.value);
 const saving = ref('');
 
 const form = reactive({
-  product: '', title: '', sourcePath: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
+  product: '', title: '', sourcePath: '', sourceFile: '', scriptPath: '', scriptFile: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
   options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08 },
   publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '' },
 });
 const detail = ref(null);
+const pathRule = (v) => (!v || /^https?:\/\/(drive|docs)\.google\.com\//i.test(v) || /^[a-zA-Z]:[\\/]|^\\\\|^\//.test(v) ? '' : 'Nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive');
+// tên file: chỉ tên (có thể nhiều, cách nhau bằng ;), không ghi ổ đĩa hay ".."
+const namesRule = (v) => (String(v ?? '').split(/[;\n]+/).some((n) => /^[a-zA-Z]:|^[\\/]|(^|[\\/])\.\.([\\/]|$)/.test(n.trim())) ? 'Chỉ ghi tên file (ví dụ buoc1.mp4); đường dẫn thư mục nhập ở ô bên cạnh' : '');
 const { errors, validate, validateField } = useFormValidation({
   product: [rules.required('Chọn hoặc nhập tên sản phẩm')],
   title: [rules.required('Nhập tên phim'), rules.maxLength(150)],
-  sourcePath: [(v) => (!v || /^https?:\/\/(drive|docs)\.google\.com\//i.test(v) || /^[a-zA-Z]:[\\/]|^\\\\|^\//.test(v) ? '' : 'Nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive')],
+  sourcePath: [pathRule],
+  sourceFile: [namesRule],
+  scriptPath: [pathRule],
+  scriptFile: [namesRule],
   helpUrl: [(v) => (!v || /^https?:\/\/\S+$/i.test(v) ? '' : 'Link trang help phải bắt đầu bằng http:// hoặc https://')],
 });
 
@@ -75,7 +81,7 @@ async function listen() {
 
 // kịch bản
 const scriptTab = ref('paste');
-const scriptTabs = [{ key: 'paste', label: 'Dán kịch bản' }, { key: 'file', label: 'Tải file kịch bản' }, { key: 'help', label: 'Sinh từ trang help' }];
+const scriptTabs = [{ key: 'paste', label: 'Dán kịch bản' }, { key: 'file', label: 'Tải file kịch bản' }, { key: 'path', label: 'Đường dẫn trên máy' }, { key: 'help', label: 'Sinh từ trang help' }];
 const pendingScripts = ref([]); // File chờ tải lên (phim mới)
 const pendingSources = ref([]);
 const pendingLogo = ref(null);
@@ -100,14 +106,15 @@ const videoItems = computed(() => [
 function fill(d) {
   const f = d.film;
   Object.assign(form, {
-    product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
+    product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
     scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu',
     options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, ...f.options },
     publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', ...f.publish },
   });
   if (['nu', 'nam'].includes(form.voice)) voiceMode.value = form.voice;
   else { voicePick.value = form.voice; voiceMode.value = 'other'; }
-  if (!form.scriptText && uploadedScripts.value.length) scriptTab.value = 'file';
+  if (form.scriptPath) scriptTab.value = 'path';
+  else if (!form.scriptText && uploadedScripts.value.length) scriptTab.value = 'file';
 }
 
 onMounted(async () => {
@@ -247,13 +254,25 @@ const connections = computed(() => meta.value?.connections ?? {});
           <h2 class="mb-1 text-[16px] font-semibold leading-[22px]">Bản quay màn hình</h2>
           <p class="mb-4 text-[var(--mds-text-secondary)]">Thư mục trên máy hoặc link Google Drive chứa video quay màn hình (có thể kèm file kịch bản trong cùng thư mục).</p>
           <div class="flex flex-col gap-4">
-            <div data-field="sourcePath">
-              <label class="field-label">Đường dẫn nguồn</label>
-              <MInput v-model="form.sourcePath" placeholder="D:\Quay\Zimbra  hoặc  https://drive.google.com/drive/folders/…" clearable :error="errors.sourcePath" @blur="validateField('sourcePath', form.sourcePath)">
-                <template #prefix><MIcon :name="/^https?:/i.test(form.sourcePath) ? 'brand-google-drive' : 'folder'" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
-              </MInput>
-              <p v-if="/^https?:/i.test(form.sourcePath) && !connections.drive" class="field-hint">Link Drive cần kết nối Google Drive (Thiết lập › Google Drive) để ứng dụng tải về.</p>
+            <div class="grid grid-cols-[3fr_2fr] gap-4">
+              <div data-field="sourcePath">
+                <label class="field-label">Đường dẫn thư mục nguồn</label>
+                <MInput v-model="form.sourcePath" placeholder="D:\Quay\Zimbra  hoặc  https://drive.google.com/drive/folders/…" clearable :error="errors.sourcePath" @blur="validateField('sourcePath', form.sourcePath)">
+                  <template #prefix><MIcon :name="/^https?:/i.test(form.sourcePath) ? 'brand-google-drive' : 'folder'" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
+                </MInput>
+              </div>
+              <div data-field="sourceFile">
+                <label class="field-label">Tên file video</label>
+                <MInput v-model="form.sourceFile" placeholder="Để trống: lấy tất cả video" clearable :error="errors.sourceFile" @blur="validateField('sourceFile', form.sourceFile)">
+                  <template #prefix><MIcon name="movie" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
+                </MInput>
+              </div>
             </div>
+            <p class="field-hint -mt-2">
+              <template v-if="form.sourceFile.trim()">Chỉ lấy các file đã nhập, ghép theo đúng thứ tự nhập. Nhiều file cách nhau bằng dấu ; (ví dụ <b>buoc1.mp4; buoc2.mp4</b>).</template>
+              <template v-else>Để trống tên file: lấy tất cả video trong thư mục, ghép lần lượt theo tên file (buoc1, buoc2, … buoc10).</template>
+              <template v-if="/^https?:/i.test(form.sourcePath) && !connections.drive"> Link Drive cần kết nối Google Drive (Thiết lập › Kết nối) để ứng dụng tải về.</template>
+            </p>
             <div>
               <label class="field-label">Hoặc tải video lên</label>
               <MUpload :model-value="videoItems" accept="video/*,.mp4,.mov,.mkv,.webm" :maxSizeMB="8192" label="Kéo thả video quay màn hình (mp4, mov, mkv…)" @select-files="(fs) => pendingSources.push(...fs)" @oversized="(f) => tooBig(f, 8192)" @remove="(id) => removeUploaded(videoItems.find((x) => x.id === id), 'source')" />
@@ -276,6 +295,26 @@ const connections = computed(() => meta.value?.connections ?? {});
             </div>
             <div v-show="scriptTab === 'file'">
               <MUpload :model-value="scriptItems" accept=".xlsx,.docx,.txt,.md,.csv,.srt,.pdf" :maxSizeMB="50" label="Kéo thả file kịch bản (Excel, Word, txt, pdf)" @select-files="(fs) => pendingScripts.push(...fs)" @oversized="(f) => tooBig(f, 50)" @remove="(id) => removeUploaded(scriptItems.find((x) => x.id === id), 'script')" />
+            </div>
+            <div v-show="scriptTab === 'path'" class="flex flex-col gap-2">
+              <div class="grid grid-cols-[3fr_2fr] gap-4">
+                <div data-field="scriptPath">
+                  <label class="field-label">Đường dẫn thư mục kịch bản</label>
+                  <MInput v-model="form.scriptPath" placeholder="D:\Kich ban\Zimbra  hoặc  link Google Drive" clearable :error="errors.scriptPath" @blur="validateField('scriptPath', form.scriptPath)">
+                    <template #prefix><MIcon :name="/^https?:/i.test(form.scriptPath) ? 'brand-google-drive' : 'folder'" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
+                  </MInput>
+                </div>
+                <div data-field="scriptFile">
+                  <label class="field-label">Tên file kịch bản</label>
+                  <MInput v-model="form.scriptFile" placeholder="Ví dụ: kich-ban-zimbra.xlsx" clearable :error="errors.scriptFile" @blur="validateField('scriptFile', form.scriptFile)">
+                    <template #prefix><MIcon name="file-text" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
+                  </MInput>
+                </div>
+              </div>
+              <p class="field-hint">
+                Excel, Word, txt hoặc pdf. Để trống tên file: lấy mọi file kịch bản trong thư mục. Nhiều file cách nhau bằng dấu ;.
+                Không nhập đường dẫn kịch bản: ứng dụng tự lấy file kịch bản nằm cùng thư mục với bản quay màn hình.
+              </p>
             </div>
             <div v-show="scriptTab === 'help'" class="flex flex-col gap-3">
               <div data-field="helpUrl">

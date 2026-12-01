@@ -53,6 +53,7 @@ function context(slug) {
     `Phân tích video: ${rel(path.join(p.frames, 'index.md'))} (bảng sự kiện thay đổi + ảnh trích t_<giây>.jpg trong cùng thư mục).`,
     `Kịch bản: ${rel(p.script)} (lines[].id/text — KHÔNG đổi id).`,
     `Storyboard cần ghi: ${rel(p.storyboard)}.`,
+    `Chỉ dùng dữ liệu của phim này (thư mục ${rel(p.dir)}). Thư mục của phim khác bị chặn: không tìm, không chép storyboard/toạ độ/vùng che từ phim khác — mọi toạ độ phải đọc từ chính video này bằng lệnh frame.`,
     `Công cụ (chạy bằng Bash, trong thư mục gốc ứng dụng):
 - node tools/phim.mjs ${slug} frame <giây> [x,y,w,h]  → ảnh khung nguồn đúng độ phân giải (lưới 100px) để đọc toạ độ chính xác
 - node tools/phim.mjs ${slug} check                   → kiểm tra storyboard + dựng thử timeline (độ dài lời đọc có thể là ước lượng)
@@ -73,7 +74,7 @@ export async function plan(slug, { log = console.log, signal } = {}) {
 Xong thì trả lời ngắn: tổng thời lượng phim + những điểm TW cần xác nhận (kịch bản khác màn hình, dữ liệu thật chưa che được…).`,
   ].join('\n\n');
   log('AI đang xem video và lập kế hoạch hình…');
-  const r = await runClaude(prompt, 'plan', { log, signal, addDirs: addDirs() });
+  const r = await runClaude(prompt, 'plan', { log, signal, addDirs: addDirs(), film: slug });
   const c = await check(slug, { log: () => {} });
   if (!c.ok) throw new Error(`Kế hoạch hình còn lỗi:\n- ${c.errors.join('\n- ')}`);
   if (r.summary) writeJSON(path.join(p.dir, 'plan-notes.json'), { text: r.summary.slice(0, 4000), at: new Date().toISOString() });
@@ -99,7 +100,7 @@ export async function fix(slug, note, { log = console.log, signal } = {}) {
 Chạy check tới khi hết lỗi; chạy stills các câu đã sửa và xem lại. Trả lời ngắn: đã sửa gì.`,
   ].join('\n\n');
   log('AI đang sửa phim theo góp ý…');
-  const r = await runClaude(prompt, 'fix', { log, signal, addDirs: addDirs() });
+  const r = await runClaude(prompt, 'fix', { log, signal, addDirs: addDirs(), film: slug });
   const c = await check(slug, { log: () => {} });
   if (!c.ok) throw new Error(`Sau khi sửa, kế hoạch hình còn lỗi:\n- ${c.errors.join('\n- ')}`);
   fs.appendFileSync(p.notes, `\n> AI: ${String(r.summary ?? '').trim().replace(/\n/g, '\n> ')}\n`);

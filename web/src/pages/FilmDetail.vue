@@ -234,7 +234,9 @@ const conn = computed(() => store.meta?.connections ?? {});
                   <dt class="text-[var(--mds-text-secondary)]">Thời gian render</dt><dd>{{ st.renderSeconds ? `${Math.floor(st.renderSeconds / 60)} phút ${st.renderSeconds % 60} giây` : '—' }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Giọng đọc</dt><dd>{{ voiceLabel(film.voice) }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Kích thước</dt><dd>{{ store.meta?.sizes?.[film.size] ?? film.size }}</dd>
-                  <dt class="text-[var(--mds-text-secondary)]">Nguồn</dt><dd class="break-all">{{ film.sourcePath || (d.uploads.length ? `${d.uploads.length} file tải lên` : '—') }}</dd>
+                  <dt class="text-[var(--mds-text-secondary)]">Nguồn</dt><dd class="break-all">{{ film.sourcePath || (d.uploads.length ? `${d.uploads.length} file tải lên` : '—') }}<template v-if="film.sourcePath"> · {{ film.sourceFile || 'tất cả video' }}</template></dd>
+                  <template v-if="film.video?.parts"><dt class="text-[var(--mds-text-secondary)]">Video ghép</dt><dd class="break-all">{{ film.video.parts.map((x) => x.name).join(' → ') }}</dd></template>
+                  <template v-if="film.scriptPath"><dt class="text-[var(--mds-text-secondary)]">Kịch bản</dt><dd class="break-all">{{ film.scriptPath }}<template v-if="film.scriptFile"> · {{ film.scriptFile }}</template></dd></template>
                   <dt class="text-[var(--mds-text-secondary)]">File phim</dt><dd class="break-all">{{ st.output || '—' }}</dd>
                 </dl>
                 <div v-if="pub.drive?.link || pub.vimeo?.link" class="flex flex-col gap-1 border-t border-[var(--mds-border-light)] pt-3">

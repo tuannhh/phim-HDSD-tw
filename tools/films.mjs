@@ -10,6 +10,13 @@ import * as voices from './voices.mjs';
 const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 const bool = (v, d) => (typeof v === 'boolean' ? v : d);
 const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+/** danh sách tên file "a.mp4; b.mp4" — chỉ tên/đường dẫn con, không cho "..", tối đa 50 file */
+function fileNames(v) {
+  const names = String(v ?? '').split(/[;\r\n]+/).map((x) => str(x, 260).replace(/^"(.*)"$/, '$1')).filter(Boolean);
+  if (names.length > 50) throw bad('Tối đa 50 tên file.');
+  if (names.some((n) => n.split(/[\\/]/).includes('..') || path.isAbsolute(n))) throw bad('Tên file chỉ ghi tên (ví dụ buoc1.mp4), không ghi cả đường dẫn. Đường dẫn thư mục nhập ở ô bên cạnh.');
+  return names.join('; ');
+}
 
 export const SIZES = { fhd: '16:9 Full HD (1920×1080)', source: 'Theo kích thước quay gốc (16:9)' };
 export const PRIVACY = ['anybody', 'unlisted', 'nobody', 'disable'];
@@ -25,6 +32,14 @@ function clean(input, partial = false) {
     if (o.sourcePath && !/^https?:\/\//i.test(o.sourcePath) && !path.isAbsolute(o.sourcePath)) throw bad('Nguồn phim: nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive.');
     if (/^https?:\/\//i.test(o.sourcePath) && !/(^|\.)(drive|docs)\.google\.com\//i.test(o.sourcePath)) throw bad('Link nguồn phim phải là link Google Drive.');
   }
+  // tên file trong thư mục nguồn quay / thư mục kịch bản: bỏ trống = lấy tất cả; nhiều file cách nhau bằng ";"
+  if (has('sourceFile')) o.sourceFile = fileNames(input.sourceFile);
+  if (has('scriptPath')) {
+    o.scriptPath = str(input.scriptPath, 1000).replace(/^"(.*)"$/, '$1');
+    if (o.scriptPath && !/^https?:\/\//i.test(o.scriptPath) && !path.isAbsolute(o.scriptPath)) throw bad('Đường dẫn kịch bản: nhập đường dẫn đầy đủ (ví dụ D:\\Kich ban) hoặc link Google Drive.');
+    if (/^https?:\/\//i.test(o.scriptPath) && !/(^|\.)(drive|docs)\.google\.com\//i.test(o.scriptPath)) throw bad('Link kịch bản phải là link Google Drive.');
+  }
+  if (has('scriptFile')) o.scriptFile = fileNames(input.scriptFile);
   if (has('helpUrl')) { o.helpUrl = str(input.helpUrl, 1000); if (o.helpUrl && !/^https?:\/\/[^\s]+$/i.test(o.helpUrl)) throw bad('Link trang help phải bắt đầu bằng http:// hoặc https://'); }
   if (has('size')) o.size = input.size === 'source' ? 'source' : 'fhd';
   if (has('scriptText')) o.scriptText = String(input.scriptText ?? '').slice(0, 100000);
@@ -103,7 +118,7 @@ export function update(slug, input) {
     if (!next.logoUrl) { const lg = logoFor(next.product); next.logoPath = lg ?? null; next.logoAuto = !!lg; }
   }
   if (o.logoUrl !== undefined && o.logoUrl && o.logoUrl !== f.logoUrl) { next.logoPath = null; next.logoAuto = false; } // tải ở bước dựng
-  if (o.sourcePath !== undefined && o.sourcePath !== f.sourcePath) delete next.video;
+  if ((o.sourcePath !== undefined && o.sourcePath !== f.sourcePath) || (o.sourceFile !== undefined && o.sourceFile !== (f.sourceFile ?? ''))) delete next.video;
   writeJSON(P(slug).film, next);
   return next;
 }

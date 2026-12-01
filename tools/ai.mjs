@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { which, spawnBin, spawnBinSync, IS_WIN, ROOT } from './platform.mjs';
-import { readConf, writeConf } from './config.mjs';
+import { readConf, writeConf, projectsDir, dataDir } from './config.mjs';
 
 export const BIN = () => process.env.PHIM_CLAUDE_BIN || which('claude');
 
@@ -76,24 +76,45 @@ export function openLogin() {
 }
 
 // ───────── chạy claude -p
+// Mẫu "Bash(x:*)" khớp tiền tố THEO TỪ: "node tools/:*" KHÔNG khớp "node tools/phim.mjs …" (đã thử: bị từ chối,
+// AI không chạy được check/stills). Dùng dạng "*" và chỉ mở đúng CLI của ứng dụng.
+// Không cho cat/ls: AI đọc file qua Read/Glob/Grep để luật chặn otherFilmsDeny có hiệu lực.
 const TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep',
-  'Bash(node tools/:*)', 'Bash(node tools\\:*)', 'Bash(ffmpeg:*)', 'Bash(ffprobe:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(mkdir:*)'];
+  'Bash(node tools/phim.mjs *)', 'Bash(node tools\\phim.mjs *)', 'Bash(ffmpeg:*)', 'Bash(ffprobe:*)', 'Bash(mkdir:*)'];
 
-/** Tham số `claude -p` cho một vai trò. web=true cho phép WebFetch/WebSearch (đọc trang help). */
-export function claudeArgs(prompt, role, { web = false, addDirs = [] } = {}) {
+/** Đường dẫn trong luật quyền Claude Code: trong thư mục app → "./tương-đối"; ngoài → "//d/…" (Windows: ổ chữ thường, gạch xuôi — đã thử "//D:/…" không ăn). */
+export function permPath(abs) {
+  const r = path.relative(ROOT, abs);
+  if (r && !r.startsWith('..') && !path.isAbsolute(r)) return './' + r.replaceAll('\\', '/');
+  const p = path.resolve(abs).replaceAll('\\', '/');
+  return IS_WIN ? '//' + p[0].toLowerCase() + p.slice(2) : '/' + p;
+}
+
+/** Luật chặn: AI làm phim nào chỉ đọc/ghi thư mục của phim đó — không chép storyboard, vùng che… của phim khác
+ *  (video khác thì toạ độ khác; phim mới hoàn toàn không có bản mẫu nào để chép). */
+export function otherFilmsDeny(slug) {
+  const dirs = [];
+  try { for (const d of fs.readdirSync(projectsDir(), { withFileTypes: true })) if (d.isDirectory() && d.name !== slug) dirs.push(path.join(projectsDir(), d.name)); } catch {}
+  dirs.push(path.join(dataDir(), '.thung-rac'));
+  return dirs.flatMap((d) => [`Read(${permPath(d)}/**)`, `Edit(${permPath(d)}/**)`]);
+}
+
+/** Tham số `claude -p` cho một vai trò. web=true cho phép WebFetch/WebSearch (đọc trang help). film=mã phim → chặn phim khác. */
+export function claudeArgs(prompt, role, { web = false, addDirs = [], film } = {}) {
   const c = aiConfig()[role] ?? ROLES[role];
   return ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
     '--allowedTools', ...TOOLS, ...(web ? ['WebFetch', 'WebSearch'] : []),
+    ...(film ? ['--disallowedTools', ...otherFilmsDeny(film)] : []),
     ...addDirs.flatMap((d) => ['--add-dir', d]),
     '--model', c.model, '--effort', c.effort];
 }
 
 /** Chạy Claude, chuyển luồng stream-json thành dòng nhật ký dễ đọc. Trả { summary }. Lỗi đăng nhập → Error có hint. */
-export function runClaude(prompt, role, { log = console.log, signal, web = false, addDirs = [], cwd = ROOT } = {}) {
+export function runClaude(prompt, role, { log = console.log, signal, web = false, addDirs = [], cwd = ROOT, film } = {}) {
   const bin = BIN();
   if (!bin) return Promise.reject(Object.assign(new Error('Máy chưa cài Claude Code.'), { hint: 'Chạy setup.cmd để cài Claude Code rồi đăng nhập.' }));
   return new Promise((ok, no) => {
-    const child = spawnBin(bin, claudeArgs(prompt, role, { web, addDirs }), { cwd, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawnBin(bin, claudeArgs(prompt, role, { web, addDirs, film }), { cwd, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     const kill = () => child.kill();
     signal?.addEventListener('abort', kill, { once: true });
     let summary = '', failed = '';

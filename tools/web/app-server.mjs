@@ -137,9 +137,7 @@ async function machineInfo() {
 }
 
 function presetSample(id) {
-  const v = voices.PRESETS.find((x) => x.id === id);
-  if (!v) throw new HttpError(404, 'Không có giọng này.');
-  return path.join(voicesDir(), '.mau', slugify(v.name), 'final', 'sample.wav');
+  try { return voices.presetSamplePath(id); } catch (e) { throw new HttpError(e.status ?? 500, e.message); }
 }
 
 function needClaude() {
@@ -285,21 +283,15 @@ on('GET', '/api/voices/:id/sample', (req, q, m, res) => {
   const id = decodeURIComponent(m.id);
   serveFile(req, res, id.startsWith('clone:') ? voices.samplePath(id) : presetSample(id));
 });
-// nghe thử giọng có sẵn: VieNeu đọc câu mẫu một lần rồi lưu lại
+// nghe thử giọng có sẵn: VieNeu đọc câu mẫu cho TẤT CẢ giọng còn thiếu trong một lần, lưu lại dùng mãi.
+// Việc này xếp đầu hàng (front) và không xếp trùng; trả kèm tên việc đang chạy để trang báo người dùng phải chờ.
+const enqueueSamples = (by) => jobs.findActive('sample') ?? jobs.enqueue({ kind: 'sample', by, front: true, title: 'Đọc câu mẫu cho các giọng có sẵn', run: (ctx) => voices.makePresetSamples(ctx) });
 on('POST', '/api/voices/:id/sample', (req, q, m) => {
   const id = decodeURIComponent(m.id);
-  const f = presetSample(id);
-  if (exists(f)) return { ready: true };
-  const v = voices.PRESETS.find((x) => x.id === id);
-  return jobs.enqueue({ kind: 'sample', title: `Nghe thử giọng ${v.name}`, run: async ({ log, signal }) => {
-    const out = path.dirname(path.dirname(f));
-    const job = path.join(out, 'job.json');
-    writeJSON(job, { voice: v.name, temperature: settings().voice.temperature, gap_scale: settings().voice.gapScale, tempo: settings().voice.tempo, lufs: settings().voice.lufs, out, lines: [{ id: 'sample', say: voices.SAMPLE_TEXT }] });
-    const { run } = await import('../lib.mjs');
-    const code = await run(VIENEU_PY(), ['-X', 'utf8', path.join(ROOT, 'tools/py/tts_lines.py'), job], { onLine: (l) => !/HF_TOKEN|Warning/.test(l) && log(l), signal, env: { ...process.env, PYTHONUTF8: '1' } });
-    if (code !== 0) throw new Error('VieNeu không đọc được câu mẫu.');
-    return { ready: true };
-  } });
+  if (exists(presetSample(id))) return { ready: true };
+  const j = enqueueSamples('web');
+  const cur = jobs.snapshot(Number.MAX_SAFE_INTEGER).current;
+  return { ...j, ready: false, behind: cur && cur.kind !== 'sample' ? cur.title : null };
 });
 
 // ───────── thiết lập
@@ -407,6 +399,9 @@ export function main() {
     console.log(`Phim HDSD TW ${VERSION}: http://localhost:${PORT}`);
     telegram.init({ port: PORT, runFilm, filmDetail });
     if (process.env.PHIM_AUTOSTART === '1') telegram.bootNotice();
+    // máy mới cài: sinh sẵn câu mẫu các giọng để "Nghe thử" phát ngay, không phải chờ việc dựng phim
+    const py = VIENEU_PY();
+    if (py && exists(py) && voices.missingPresetSamples().length) enqueueSamples('auto');
   });
   jobs.onFinish((j, log) => telegram.jobFinished(j, log));
   const stop = () => { console.log('Dừng máy chủ…'); jobs.stop(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };

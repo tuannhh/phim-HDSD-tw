@@ -40,4 +40,5 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
   - mỗi khi một việc kết thúc, `jobTick` tăng và trang đang mở tự tải lại.
 - **Cổng đăng nhập**: Claude Code chưa cài hoặc chưa đăng nhập thì mọi màn hình (trừ Thiết lập) hiện thẻ "Đăng nhập Claude Code".
 - `pages/JobBar.vue`: dải trạng thái dưới cùng với việc đang chạy, dòng log mới nhất, nút Dừng và drawer nhật ký.
-- `lib/sample.js`: nghe thử giọng. Với giọng có sẵn, lần đầu VieNeu đọc câu mẫu dưới dạng một job, xong thì tự phát.
+- `lib/sample.js`: nghe thử giọng. Giọng có sẵn chưa có mẫu → máy chủ xếp việc "Đọc câu mẫu cho các giọng có sẵn" lên đầu hàng đợi (một lần cho mọi giọng). Nếu đang có việc khác chạy, trang báo tên việc đó; chờ tối đa 30 phút rồi báo lỗi, không im lặng.
+- `components/mds/MUpload.vue`: đã sửa `@click.stop` trên input (bẫy #11). Đây là chỗ duy nhất sửa file MDS gốc.

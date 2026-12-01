@@ -16,14 +16,18 @@ const listeners = new Set();
 export const onFinish = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const pub = (j) => j && { id: j.id, kind: j.kind, slug: j.slug, title: j.title, state: j.state, step: j.step, startedAt: j.startedAt, endedAt: j.endedAt, error: j.error, hint: j.hint, result: j.result, by: j.by, logCount: j.log?.length ?? 0 };
 
-/** thêm việc. run({ log, signal, step }) → kết quả. Trả job công khai. */
-export function enqueue({ kind, slug = null, title, by = 'web', run }) {
+/** việc cùng loại đang chạy/chờ (để không xếp trùng, ví dụ bấm "Nghe thử" nhiều lần). */
+export const findActive = (kind) => pub([current, ...queue].find((j) => j && j.kind === kind && ['queued', 'running'].includes(j.state)));
+
+/** thêm việc. run({ log, signal, step }) → kết quả. Trả job công khai.
+ *  front=true: việc ngắn người dùng đang chờ (nghe thử giọng) — xếp lên đầu hàng, chạy ngay sau việc hiện tại. */
+export function enqueue({ kind, slug = null, title, by = 'web', run, front = false }) {
   if (slug && [current, ...queue].some((j) => j && j.slug === slug && j.state !== 'done')) {
     throw Object.assign(new Error('Phim này đang có việc chạy hoặc đang chờ — đợi xong hoặc bấm Dừng.'), { status: 409 });
   }
   if (queue.length >= 20) throw Object.assign(new Error('Hàng đợi đã đầy (20 việc).'), { status: 429 });
   const j = { id: `${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`, kind, slug, title, by, run, state: 'queued', log: [], createdAt: new Date().toISOString() };
-  queue.push(j);
+  if (front) queue.unshift(j); else queue.push(j);
   setImmediate(next);
   return pub(j);
 }

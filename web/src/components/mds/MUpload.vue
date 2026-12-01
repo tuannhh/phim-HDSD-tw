@@ -99,8 +99,11 @@ function onDrop(e) {
         :accept="accept"
         :multiple="multiple"
         :disabled="disabled"
+        @click.stop
         @change="onInputChange"
       />
+      <!-- Phim HDSD TW: @click.stop — inputRef.click() nổi bọt lên <label @click.prevent> làm huỷ hộp chọn file
+           (bấm vùng tải file không có phản ứng). Lỗi có ở bản gốc MDS ui/components/MUpload.vue. -->
     </label>
 
     <!-- Danh sách file đã chọn/đang tải -->

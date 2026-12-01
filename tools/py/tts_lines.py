@@ -170,7 +170,8 @@ def main():
     total = len(job["lines"])
     for n, ln in enumerate(job["lines"], 1):
         lid, say = ln["id"], ln["say"].strip()
-        raw_key = json.dumps([VER, say, voice, temp, seed_of(lid)], ensure_ascii=False)
+        lv = ln.get("voice") or voice  # câu có thể mang giọng riêng (sinh câu mẫu nhiều giọng trong một lần nạp model)
+        raw_key = json.dumps([VER, say, lv, temp, seed_of(lid)], ensure_ascii=False)
         rh = hashlib.sha1(raw_key.encode()).hexdigest()[:12]
         fh = hashlib.sha1(json.dumps([rh, job.get("gap_scale"), job.get("tempo"), job.get("lufs")]).encode()).hexdigest()[:12]
         raw, final = out / "raw" / f"{lid}.wav", out / "final" / f"{lid}.wav"
@@ -183,7 +184,7 @@ def main():
         if not (raw.exists() and prev.get("raw") == rh):
             np.random.seed(seed_of(lid))
             kw = {"temperature": temp} if temp is not None else {}
-            audio = tts().infer(say, voice=voice_name(voice), **kw)
+            audio = tts().infer(say, voice=voice_name(lv), **kw)
             sf.write(str(raw), audio, tts().sample_rate)
         d = finish(raw, final, job)
         rec = {"id": lid, "file": f"final/{lid}.wav", "duration": round(d, 3), "hash": fh, "raw": rh}

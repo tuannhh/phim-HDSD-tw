@@ -2,7 +2,8 @@
 // CLI của Phim HDSD TW — phần "chạy ngầm" bên dưới trang web. Trang web, Telegram và AI (Claude Code) đều gọi cùng các bước này.
 //
 //   node tools/phim.mjs list
-//   node tools/phim.mjs new --product "AMIS Lịch" --title "Kết nối Zimbra" --source "D:\Quay\zimbra" [--help <url>] [--voice nu|nam|preset:Tên]
+//   node tools/phim.mjs new --product "AMIS Lịch" --title "Kết nối Zimbra" --source "D:\Quay\zimbra" [--source-file "a.mp4; b.mp4"]
+//        [--script "D:\Kich ban" [--script-file "zimbra.xlsx"]] [--help <url>] [--voice nu|nam|preset:Tên]
 //   node tools/phim.mjs <mã> make [--replan]     dựng cả phim (nhận nguồn → … → render → xuất bản)
 //   node tools/phim.mjs <mã> script [tw|help]    AI viết kịch bản (từ kịch bản TW hoặc trang help)
 //   node tools/phim.mjs <mã> voicefix            chỉ sinh lại lời/giọng đã đổi rồi render (giữ hình nếu được)
@@ -56,10 +57,10 @@ async function stillsCmd(slug, picks) {
 export async function main(argv = process.argv.slice(2)) {
   const a = args(argv);
   const [first, cmd, ...rest] = a._;
-  if (!first || first === 'help' || first === '-h') { log((await import('node:fs')).readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); return; }
+  if (!first || first === 'help' || first === '-h') { log((await import('node:fs')).readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 21).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); return; }
   if (first === 'list') { for (const f of films.list()) log(`${f.slug.padEnd(40)} ${f.state.padEnd(8)} ${f.product} — ${f.title}`); return; }
   if (first === 'new') {
-    const f = films.create({ product: a.product, title: a.title, sourcePath: a.source, helpUrl: a.help, voice: a.voice });
+    const f = films.create({ product: a.product, title: a.title, sourcePath: a.source, sourceFile: a['source-file'], scriptPath: a.script, scriptFile: a['script-file'], helpUrl: a.help, voice: a.voice });
     log(`Đã tạo phim: ${f.slug}`);
     return;
   }

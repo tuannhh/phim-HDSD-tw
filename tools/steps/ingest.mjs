@@ -1,6 +1,11 @@
 // Bước 1 — nhận nguồn: video quay màn hình + kịch bản/tư liệu từ thư mục trên máy hoặc link Google Drive.
-// Video chuẩn (H.264, khung hình đều, yuv420p) dùng thẳng, không chép; video khác chuẩn được chuyển một lần
-// sang H.264 30 fps (GOP ngắn để Remotion tua nhanh).
+// - Nguồn quay: thư mục/file/link Drive (film.sourcePath) + tên file (film.sourceFile, không bắt buộc).
+//   Bỏ trống tên file → lấy TẤT CẢ video trong thư mục, ghép lần lượt theo tên. Nhập tên (cách nhau bằng ";")
+//   → chỉ lấy đúng các file đó, ghép theo thứ tự đã nhập.
+// - Kịch bản: mặc định lấy file kịch bản nằm trong thư mục nguồn quay. Nếu nhập đường dẫn kịch bản riêng
+//   (film.scriptPath + film.scriptFile) thì chỉ lấy kịch bản ở đó.
+// Video chuẩn (H.264, khung hình đều, yuv420p) dùng thẳng, không chép; video khác chuẩn hoặc nhiều video được
+// chuyển một lần sang H.264 30 fps (GOP ngắn để Remotion tua nhanh).
 import fs from 'node:fs';
 import path from 'node:path';
 import { P, readJSON, writeJSON, mustRun, run, exists, probe } from '../lib.mjs';
@@ -8,13 +13,44 @@ import * as drive from '../web/drive.mjs';
 
 const VIDEO = /\.(mp4|mov|mkv|webm|avi|m4v)$/i;
 export const SCRIPT_FILE = /\.(xlsx|xls|docx|txt|md|csv|srt|pdf)$/i;
+const bad = (msg, hint) => Object.assign(new Error(msg), { status: 400, hint });
 
 function walk(dir, depth = 0, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const f = path.join(dir, e.name);
-    if (e.isDirectory()) { if (depth < 3 && !e.name.startsWith('.')) walk(f, depth + 1, out); } else out.push(f);
+    if (e.isDirectory()) { if (depth < 3 && !e.name.startsWith('.')) walk(f, depth + 1, out); } else if (!e.name.startsWith('.') && !e.name.startsWith('~$')) out.push(f);
   }
   return out;
+}
+
+/** "a.mp4; b.mp4" → ['a.mp4','b.mp4'] (dấu ";" hoặc xuống dòng; tên file có thể chứa dấu phẩy nên không tách theo ","). */
+export const splitNames = (s) => String(s ?? '').split(/[;\r\n]+/).map((x) => x.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean);
+/** sắp xếp theo tên như Explorer: "buoc 2" trước "buoc 10" */
+const natural = (a, b) => path.basename(a).localeCompare(path.basename(b), 'vi', { numeric: true, sensitivity: 'base' }) || a.localeCompare(b);
+
+/** mọi file trong một nguồn: thư mục trên máy, một file trên máy, hoặc link Google Drive (tải về cacheDir) */
+async function collect(src, cacheDir, { log, signal, what }) {
+  src = String(src ?? '').trim();
+  if (/^https?:\/\//i.test(src)) {
+    log(`Tải ${what} từ Google Drive…`);
+    const got = await drive.fetchMaterial(src, cacheDir, { log, signal, maxBytes: 4 * 1024 ** 3 });
+    return got.flatMap((g) => (fs.statSync(g).isDirectory() ? walk(g) : [g]));
+  }
+  if (!exists(src)) throw bad(`Không thấy "${src}" trên máy.`, `Kiểm tra lại đường dẫn ${what}.`);
+  return fs.statSync(src).isDirectory() ? walk(src) : [src];
+}
+
+/** lọc theo tên file người dùng nhập (đúng thứ tự nhập); không nhập → tất cả, xếp theo tên */
+export function pick(files, names, { what, where }) {
+  const want = splitNames(names);
+  if (!want.length) return [...files].sort(natural);
+  return want.map((n) => {
+    const key = n.replaceAll('\\', '/').toLowerCase();
+    const hit = files.find((f) => path.basename(f).toLowerCase() === key)
+      ?? files.find((f) => f.replaceAll('\\', '/').toLowerCase().endsWith(`/${key}`));
+    if (!hit) throw bad(`Không thấy ${what} "${n}" trong ${where}.`, 'Kiểm tra tên file (có cả phần đuôi, ví dụ .mp4), nhiều file cách nhau bằng dấu ;');
+    return hit;
+  });
 }
 
 async function streamInfo(file) {
@@ -23,50 +59,84 @@ async function streamInfo(file) {
   return JSON.parse(out || '{}').streams?.[0] ?? {};
 }
 const rate = (s) => { const [a, b] = String(s ?? '0/1').split('/').map(Number); return b ? a / b : 0; };
+const stampOf = (list) => list.map((f) => { const s = fs.statSync(f); return `${f}|${s.size}|${s.mtimeMs}`; }).join(';');
+const ffLog = (log) => (l) => /time=/.test(l) && log(`  ${l.trim().replace(/\s+/g, ' ').slice(0, 100)}`);
+
+/** một video: dùng thẳng nếu đã chuẩn, không thì chuyển H.264 30 fps */
+async function single(main, p, { log, signal }) {
+  const info = await streamInfo(main);
+  const cfr = Math.abs(rate(info.r_frame_rate) - rate(info.avg_frame_rate)) < 0.5;
+  if (info.codec_name === 'h264' && info.pix_fmt === 'yuv420p' && cfr && rate(info.avg_frame_rate) <= 31) return main;
+  const out = path.join(p.source, 'screen-30fps.mp4');
+  const stamp = stampOf([main]);
+  if (readJSON(path.join(p.source, 'convert.json'), {}).stamp !== stamp || !exists(out)) {
+    log(`Chuyển video về H.264 30 fps (${info.codec_name}, ${info.pix_fmt}, ${rate(info.avg_frame_rate).toFixed(1)} fps)…`);
+    await mustRun('ffmpeg', ['-v', 'error', '-stats', '-y', '-i', main, '-vf', 'fps=30', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '60', '-pix_fmt', 'yuv420p', '-an', out], { onLine: ffLog(log), signal });
+    writeJSON(path.join(p.source, 'convert.json'), { stamp });
+  }
+  return out;
+}
+
+/** nhiều video: ghép lần lượt thành một (khung theo video đầu, video khác cỡ thì thu vừa + viền đen). Trả { path, parts } */
+async function join(list, p, { log, signal }) {
+  const infos = [];
+  for (const f of list) infos.push(await probe(f));
+  const W = infos[0].width - (infos[0].width % 2), H = infos[0].height - (infos[0].height % 2);
+  let t = 0;
+  const parts = list.map((f, i) => { const s = { name: path.basename(f), start: +t.toFixed(2), end: +(t + infos[i].duration).toFixed(2) }; t += infos[i].duration; return s; });
+  const out = path.join(p.source, 'screen-ghep.mp4');
+  const stamp = stampOf(list);
+  if (readJSON(path.join(p.source, 'convert.json'), {}).stamp !== stamp || !exists(out)) {
+    log(`Ghép ${list.length} video thành một (khung ${W}×${H}, 30 fps)…`);
+    const chains = list.map((_, i) => `[${i}:v]fps=30,scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v${i}]`);
+    const filter = `${chains.join(';')};${list.map((_, i) => `[v${i}]`).join('')}concat=n=${list.length}:v=1:a=0[v]`;
+    await mustRun('ffmpeg', ['-v', 'error', '-stats', '-y', ...list.flatMap((f) => ['-i', f]), '-filter_complex', filter, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '60', '-an', out], { onLine: ffLog(log), signal });
+    writeJSON(path.join(p.source, 'convert.json'), { stamp });
+  }
+  return { path: out, parts };
+}
 
 export async function ingest(slug, { log = console.log, signal } = {}) {
   const p = P(slug);
   const film = readJSON(p.film);
   fs.mkdirSync(p.source, { recursive: true });
   const src = String(film.sourcePath ?? '').trim();
-  let files = [];
-  if (!src) throw Object.assign(new Error('Chưa nhập nguồn phim (thư mục trên máy hoặc link Google Drive).'), { status: 400 });
-  if (/^https?:\/\//i.test(src)) {
-    log(`Tải nguồn từ Google Drive…`);
-    const got = await drive.fetchMaterial(src, path.join(p.source, 'drive'), { log, signal, maxBytes: 4 * 1024 ** 3 });
-    for (const g of got) files.push(...(fs.statSync(g).isDirectory() ? walk(g) : [g]));
-  } else {
-    if (!exists(src)) throw Object.assign(new Error(`Không thấy "${src}" trên máy.`), { status: 400 });
-    files = fs.statSync(src).isDirectory() ? walk(src) : [src];
-  }
-  // tệp đính kèm/kịch bản tải lên qua form
-  if (exists(path.join(p.source, 'upload'))) files.push(...walk(path.join(p.source, 'upload')));
+  const up = path.join(p.source, 'upload');
+  const uploads = exists(up) ? walk(up) : []; // tệp tải lên qua form
+  if (!src && !uploads.some((f) => VIDEO.test(f))) throw bad('Chưa nhập nguồn phim (thư mục trên máy hoặc link Google Drive).');
+  const files = src ? await collect(src, path.join(p.source, 'drive'), { log, signal, what: 'nguồn quay màn hình' }) : [];
 
-  const videos = files.filter((f) => VIDEO.test(f) && !f.includes(`${path.sep}.`)).sort();
-  if (!videos.length) throw new Error('Không tìm thấy video quay màn hình (mp4, mov, mkv, webm) trong nguồn.');
-  // nhiều video: lấy file lớn nhất (bản quay chính); các file khác bỏ qua và ghi rõ trong nhật ký
-  const sizes = videos.map((f) => [f, fs.statSync(f).size]).sort((a, b) => b[1] - a[1]);
-  const main = sizes[0][0];
-  if (videos.length > 1) log(`Có ${videos.length} video — dùng file lớn nhất: ${path.basename(main)}`);
-  const info = await streamInfo(main);
-  const cfr = Math.abs(rate(info.r_frame_rate) - rate(info.avg_frame_rate)) < 0.5;
-  let videoPath = main;
-  if (info.codec_name !== 'h264' || info.pix_fmt !== 'yuv420p' || !cfr || rate(info.avg_frame_rate) > 31) {
-    const out = path.join(p.source, 'screen-30fps.mp4');
-    const stamp = `${main}|${fs.statSync(main).mtimeMs}`;
-    if (readJSON(path.join(p.source, 'convert.json'), {}).stamp !== stamp || !exists(out)) {
-      log(`Chuyển video về H.264 30 fps (${info.codec_name}, ${info.pix_fmt}, ${rate(info.avg_frame_rate).toFixed(1)} fps)…`);
-      await mustRun('ffmpeg', ['-v', 'error', '-stats', '-y', '-i', main, '-vf', 'fps=30', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '60', '-pix_fmt', 'yuv420p', '-an', out], { onLine: (l) => /time=/.test(l) && log(`  ${l.trim().replace(/\s+/g, ' ').slice(0, 100)}`), signal });
-      writeJSON(path.join(p.source, 'convert.json'), { stamp });
-    }
-    videoPath = out;
-  }
+  // video: lọc theo tên file đã nhập (nếu có), cộng video tải lên qua form
+  const videos = [...pick(files.filter((f) => VIDEO.test(f)), film.sourceFile, { what: 'video', where: 'thư mục nguồn quay' }), ...uploads.filter((f) => VIDEO.test(f)).sort(natural)];
+  if (!videos.length) throw bad('Không tìm thấy video quay màn hình (mp4, mov, mkv, webm) trong nguồn.');
+  let videoPath, parts = null;
+  if (videos.length === 1) videoPath = await single(videos[0], p, { log, signal });
+  else ({ path: videoPath, parts } = await join(videos, p, { log, signal }));
   const v = await probe(videoPath);
-  const scripts = files.filter((f) => SCRIPT_FILE.test(f) && !/(^|[\\/])~\$/.test(f));
-  film.video = { path: videoPath, original: main, width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100 };
-  film.sourceFiles = scripts;
+
+  film.video = { path: videoPath, original: videos.length === 1 ? videos[0] : videoPath, ...(parts ? { parts } : {}), width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100 };
   writeJSON(p.film, film);
-  log(`Video: ${path.basename(main)} · ${v.width}×${v.height} · ${v.duration.toFixed(1)} giây`);
-  if (scripts.length) log(`Tư liệu/kịch bản: ${scripts.map((f) => path.basename(f)).join(', ')}`);
+  if (parts) log(`Video ghép từ ${parts.length} file: ${parts.map((x) => `${x.name} (${x.start}–${x.end}s)`).join(', ')}`);
+  else log(`Video: ${path.basename(videos[0])} · ${v.width}×${v.height} · ${v.duration.toFixed(1)} giây`);
+  await gatherScripts(slug, files, { log, signal });
   return film.video;
+}
+
+/** kịch bản/tư liệu → film.sourceFiles: đường dẫn kịch bản riêng (nếu có), nếu không thì file kịch bản trong
+ *  thư mục nguồn quay (sourceFiles); cộng file tải lên qua form. Chạy được cả khi chưa có video (nút "Sinh kịch bản"). */
+export async function gatherScripts(slug, sourceFiles = [], { log = console.log, signal } = {}) {
+  const p = P(slug);
+  const film = readJSON(p.film);
+  let scripts;
+  if (String(film.scriptPath ?? '').trim()) {
+    const all = await collect(film.scriptPath, path.join(p.source, 'drive-kich-ban'), { log, signal, what: 'kịch bản' });
+    scripts = pick(all.filter((f) => SCRIPT_FILE.test(f)), film.scriptFile, { what: 'file kịch bản', where: 'thư mục kịch bản' });
+    if (!scripts.length) throw bad('Không thấy file kịch bản (Excel, Word, txt, pdf) ở đường dẫn kịch bản.', 'Kiểm tra lại đường dẫn hoặc tên file kịch bản.');
+  } else scripts = sourceFiles.filter((f) => SCRIPT_FILE.test(f)).sort(natural);
+  const up = path.join(p.source, 'upload');
+  if (exists(up)) scripts.push(...walk(up).filter((f) => SCRIPT_FILE.test(f)));
+  film.sourceFiles = [...new Set(scripts)];
+  writeJSON(p.film, film);
+  if (film.sourceFiles.length) log(`Tư liệu/kịch bản: ${film.sourceFiles.map((f) => path.basename(f)).join(', ')}`);
+  return film.sourceFiles;
 }

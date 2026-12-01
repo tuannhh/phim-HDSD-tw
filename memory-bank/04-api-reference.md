@@ -25,7 +25,7 @@
 | GET | /api/jobs/recent | 20 việc gần nhất |
 | GET / POST | /api/voices | danh sách / clone (`?label&name&gender&region&note`, body là file audio) → job |
 | PUT / DELETE | /api/voices/:id | đổi tên / xoá giọng clone (409 nếu phim đang dùng) |
-| GET / POST | /api/voices/:id/sample | nghe câu mẫu / yêu cầu VieNeu đọc câu mẫu cho giọng có sẵn |
+| GET / POST | /api/voices/:id/sample | nghe câu mẫu / yêu cầu đọc câu mẫu (POST trả `{ready}` hoặc job + `behind`: tên việc đang chạy phải chờ) |
 | GET / PUT | /api/settings | thiết lập + thông tin máy (CPU, RAM, GPU, ổ trống) |
 | PUT | /api/settings/ai | model/effort từng vai trò |
 | POST | /api/assets/sync | tải lại kho logo/intro/outro |
