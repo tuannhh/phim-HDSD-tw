@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { PORT, settings, dataDir } from './config.mjs';
-import { ROOT, IS_WIN, which, isMain } from './platform.mjs';
+import { ROOT, IS_WIN, which, isMain, TAR } from './platform.mjs';
 import { authStatus } from './ai.mjs';
 
 const ok = (m) => console.log(`  ✓ ${m}`);
@@ -33,7 +33,7 @@ async function ensureHeadless(fix) {
     const out = path.join(HEADLESS, IS_WIN ? 'win64' : 'linux64');
     fs.rmSync(out, { recursive: true, force: true });
     fs.mkdirSync(out, { recursive: true });
-    const r = spawnSync('tar', ['-xf', zip, '-C', out], { stdio: 'inherit' });
+    const r = spawnSync(TAR, ['-xf', zip, '-C', out], { stdio: 'inherit' });
     if (r.status !== 0) return bad('Giải nén chrome-headless-shell lỗi');
   }
   return fs.existsSync(HEADLESS_EXE) ? ok('Đã cài trình duyệt render') : bad('Chưa cài được trình duyệt render');

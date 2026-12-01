@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { assetsDir } from './config.mjs';
 import { run, mustRun, exists, readJSON, writeJSON } from './lib.mjs';
-import { which, ROOT } from './platform.mjs';
+import { which, ROOT, TAR } from './platform.mjs';
 
 export const REPO = 'https://github.com/sdctw-bot/misa-video-assets';
 const repoDir = () => path.join(assetsDir(), 'repo');
@@ -98,7 +98,7 @@ export async function sync({ log = console.log } = {}) {
     fs.rmSync(d, { recursive: true, force: true });
     const tmp = path.join(assetsDir(), 'unzip');
     fs.rmSync(tmp, { recursive: true, force: true });
-    await mustRun('tar', ['-xf', zip, '-C', assetsDir()]); // tar của Windows 10+ giải nén được zip
+    await mustRun(TAR, ['-xf', zip, '-C', assetsDir()]); // tar của Windows 10+ giải nén được zip
     fs.renameSync(path.join(assetsDir(), 'misa-video-assets-main'), d);
     fs.rmSync(zip, { force: true });
   }

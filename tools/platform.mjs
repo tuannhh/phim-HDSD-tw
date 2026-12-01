@@ -90,3 +90,8 @@ export function probe(name, args = []) {
   const r = spawnBinSync(bin, args, { encoding: 'utf8', timeout: 15000 });
   return r.status === 0 ? (r.stdout || r.stderr || '').trim().split('\n')[0] : null;
 }
+
+/** tar giải nén được .zip: trên Windows dùng đúng tar.exe (bsdtar) của hệ thống — tar của Git (GNU) hiểu "D:\..." là máy ở xa
+ *  ("Cannot connect to D: resolve failed") khi Git\usr\bin đứng trước trong PATH */
+const SYS_TAR = path.join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe');
+export const TAR = IS_WIN && fs.existsSync(SYS_TAR) ? SYS_TAR : 'tar';

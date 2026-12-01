@@ -2,14 +2,19 @@
 
 ## Cài đặt trên Windows
 
-- `setup.cmd` → `tools/windows/setup.ps1`:
-  1. Cài Node.js LTS, ffmpeg (winget) và Claude Code (npm -g) nếu thiếu.
+- `setup.cmd` → `tools/windows/setup.ps1` (thêm `-Yes` để chạy không hỏi). Clone repo về rồi chạy là đủ:
+  1. Cài bằng winget nếu thiếu: Node.js LTS, ffmpeg (Gyan, bản full có rubberband), git, uv. Claude Code cài bằng npm -g.
   2. `npm install`, sau đó `npm run build:web`.
-  3. `node tools/doctor.mjs --fix`: cài trình duyệt render Remotion (tự giải nén bằng `tar` nếu bước giải nén của Remotion treo) và tải kho logo.
+  3. `node tools/doctor.mjs --fix`:
+     - trình duyệt render Remotion (tự giải nén bằng `tar` nếu bước giải nén của Remotion treo);
+     - VieNeu-TTS (`tools/vieneu-setup.mjs`): clone `pnnbao97/VieNeu-TTS` đúng commit `VIENEU_REF` vào `<ứng dụng>/VieNeu-TTS` (gitignore), `uv sync`, nạp thử `Vieneu()` để tải model v3 Turbo về HF_HOME (`D:/hf-cache` khi có ổ D);
+     - kho intro/outro/tag "Dữ liệu mẫu" (misa-video-assets).
   4. Hỏi có bật tự khởi động không.
-- VieNeu-TTS cài riêng. Ứng dụng tìm ở `VIENEU_DIR`, `D:/MISA-project/vieneu-tts/VieNeu-TTS`, `../VieNeu-TTS` hoặc `./VieNeu-TTS` (thư mục có `.venv`).
+- Có sẵn trong repo: logo sản phẩm (`assets/logos`), font (`remotion/fonts-inline.json`, Inter của giao diện), mẫu nghe thử 25 giọng (`assets/voice-samples`), hiệu ứng âm (`assets/sfx`).
+- Không đi kèm repo: `data/` (phim, giọng clone, kho tải về), cấu hình và mã bí mật ở `PHIM_CONFIG_DIR`.
+- VieNeu-TTS: ứng dụng tìm ở `VIENEU_DIR`, `D:/MISA-project/vieneu-tts/VieNeu-TTS`, `../VieNeu-TTS` hoặc `./VieNeu-TTS` (thư mục có `.venv`). Đổi bản VieNeu: sửa `VIENEU_REF` sau khi đã thử giọng.
 - `start.cmd`: chạy máy chủ ẩn nếu cổng 4720 chưa mở, rồi mở trình duyệt.
-- `node tools/doctor.mjs`: kiểm tra Node, ffmpeg, Claude Code (cả trạng thái đăng nhập), thư viện, trình duyệt render, VieNeu, bản build web, dung lượng ổ trống.
+- `node tools/doctor.mjs`: kiểm tra Node, ffmpeg, Claude Code (cả trạng thái đăng nhập), thư viện, trình duyệt render, VieNeu và model v3 Turbo, bản build web, dung lượng ổ trống.
 
 ## Tự khởi động (`tools/autostart.mjs`)
 

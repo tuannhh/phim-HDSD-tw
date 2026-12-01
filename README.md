@@ -10,15 +10,31 @@
 
 ## Cài đặt (Windows)
 
-1. Tải mã nguồn về ổ D, ví dụ `D:\MISA-project\phim-HDSD-tw`.
-2. Cài VieNeu-TTS (giọng đọc tiếng Việt). Xem mục [Cài VieNeu-TTS](#cài-vieneu-tts).
-3. Bấm đúp **`setup.cmd`**. Script này:
-   - cài Node.js, ffmpeg và Claude Code nếu máy chưa có;
-   - cài thư viện, trình duyệt render của Remotion, build giao diện và tải kho logo MISA;
-   - hỏi có bật chế độ tự chạy khi bật máy không.
-4. Bấm đúp **`start.cmd`**. Trình duyệt mở http://localhost:4720. Bấm **Đăng nhập Claude Code** ở lần đầu.
+Máy mới chỉ cần mạng và quyền cài phần mềm (winget có sẵn trên Windows 10/11).
 
-Kiểm tra máy bất cứ lúc nào bằng lệnh:
+1. Tải mã nguồn về ổ D (repo riêng tư, cần tài khoản GitHub có quyền):
+
+   ```powershell
+   git clone https://github.com/tuannhh/phim-HDSD-tw.git D:\MISA-project\phim-HDSD-tw
+   ```
+
+   Máy chưa có git thì tải file zip của repo trên GitHub rồi giải nén vào đó.
+2. Bấm đúp **`setup.cmd`**. Script tự cài mọi thứ còn thiếu, chạy lại bao nhiêu lần cũng được:
+
+   | Thành phần | Cài bằng |
+   |---|---|
+   | Node.js LTS, ffmpeg (bản full, có rubberband), git, uv | winget |
+   | Claude Code | npm |
+   | Thư viện Remotion, giao diện web | `npm install`, `npm run build:web` |
+   | Trình duyệt render của Remotion (~100 MB) | `doctor --fix` |
+   | VieNeu-TTS: mã nguồn đúng bản đã kiểm, thư viện Python (uv tự tải Python 3.12), model v3 Turbo | `tools/vieneu-setup.mjs` |
+   | Intro/outro mẫu MISA, tag "Dữ liệu mẫu" | tải từ kho misa-video-assets |
+   | Logo sản phẩm, font Inter, mẫu 25 giọng nghe thử | có sẵn trong repo |
+
+   Cuối cùng script hỏi có bật chế độ tự chạy khi bật máy không.
+3. Bấm đúp **`start.cmd`**. Trình duyệt mở http://localhost:4720. Bấm **Đăng nhập Claude Code** ở lần đầu.
+
+Lần đầu mất khoảng 10–20 phút tuỳ mạng (tải khoảng 2 GB: thư viện VieNeu ~0,8 GB, model ~0,8 GB, trình duyệt render ~0,1 GB). Kiểm tra máy bất cứ lúc nào:
 
 ```powershell
 node tools/doctor.mjs
@@ -26,13 +42,13 @@ node tools/doctor.mjs
 
 Thêm `--fix` để tự sửa những gì sửa được.
 
-### Cài VieNeu-TTS
+Không đi kèm repo (là dữ liệu riêng của từng máy): phim đã làm, giọng đã clone, kết nối Google Drive/Vimeo/Telegram.
 
-Ứng dụng tự tìm VieNeu-TTS ở `D:\MISA-project\vieneu-tts\VieNeu-TTS`, hoặc thư mục `VieNeu-TTS` nằm cạnh/bên trong thư mục ứng dụng. Thư mục đó cần có `.venv\Scripts\python.exe`.
+### VieNeu-TTS
 
-Nếu cài ở chỗ khác, khai báo trong **Thiết lập › Thư mục và kho logo › Thư mục VieNeu-TTS**. Cách cài VieNeu-TTS xem trong README của repo VieNeu-TTS: tạo `.venv` bằng `uv sync` và tải model VieNeu v3 Turbo.
-
-Model nên lưu ở ổ D: đặt biến `HF_HOME=D:\hf-cache`.
+- Setup cài VieNeu vào `VieNeu-TTS\` trong thư mục ứng dụng (không đưa lên GitHub). Máy đã có VieNeu ở `D:\MISA-project\vieneu-tts\VieNeu-TTS`, cạnh thư mục ứng dụng, hoặc chỉ định ở **Thiết lập › Thư mục và kho logo › Thư mục VieNeu-TTS** thì dùng bản đó.
+- Model lưu ở `D:\hf-cache` nếu máy có ổ D (hoặc theo biến `HF_HOME`).
+- Cài riêng VieNeu: `node tools/vieneu-setup.mjs`.
 
 ## Dùng hằng ngày
 
