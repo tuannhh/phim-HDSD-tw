@@ -200,10 +200,17 @@ export function restart() {
   return run('systemctl', ['--user', 'restart', 'phim-hdsd-tw.service']).status === 0;
 }
 
+/** Gỡ bộ cài: chỉ tắt tự mở nếu mục tự mở là của chính bản ứng dụng này (máy có thể còn bản khác đang dùng) */
+export function disableIfMine() {
+  let vbs = '';
+  try { vbs = fs.readFileSync(STARTUP_VBS, 'utf8'); } catch { return { mine: false }; }
+  return vbs.toLowerCase().includes(ROOT.toLowerCase()) ? { mine: true, ...disable() } : { mine: false };
+}
+
 if (isMain(import.meta.url)) {
   const cmd = process.argv[2] ?? 'status';
   try {
-    const r = cmd === 'on' ? enable() : cmd === 'off' ? disable() : cmd === 'restart' ? { restarted: restart() }
+    const r = cmd === 'on' ? enable() : cmd === 'off' ? disable() : cmd === 'off-mine' ? disableIfMine() : cmd === 'restart' ? { restarted: restart() }
       : cmd === 'boot-on' ? await bootEnable() : cmd === 'boot-off' ? await bootDisable() : { ...status(), boot: bootStatus() };
     console.log(JSON.stringify(r, null, 2));
   } catch (e) { console.error(`✗ ${e.message}`); process.exit(1); }

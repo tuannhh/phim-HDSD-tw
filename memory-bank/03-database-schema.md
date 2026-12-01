@@ -63,7 +63,7 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 
 | File | Nội dung | Quyền |
 |---|---|---|
-| settings.json | dataDir, outputDir, vieneuDir, render { concurrency, gl, preset }, voice { temperature, gapScale, tempo, lufs }, ai { role: {model, effort} } | thường |
+| settings.json | dataDir, outputDir, modelDir (thư mục model giọng đọc, rỗng = tự chọn), vieneuDir, render { concurrency, gl, preset }, voice { temperature, gapScale, tempo, lufs }, ai { role: {model, effort} } | thường |
 | telegram.json | token, botName, chatId, chatName, code, notify, offset | 600 |
 | drive.json | client {id, secret}, token {refresh_token…}, account | 600 |
 | vimeo.json | token, account, link, scopes, privacy, folder | 600 |

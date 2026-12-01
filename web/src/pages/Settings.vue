@@ -87,7 +87,7 @@ const setBoot = (boot) => act('boot', () => post('/api/autostart', { boot }), bo
 // ───── máy + thư mục
 const m = computed(() => s.value?.machine ?? {});
 const renderForm = reactive({ concurrency: 0, gl: 'auto', preset: 'balanced' });
-const folders = reactive({ dataDir: '', outputDir: '', vieneuDir: '' });
+const folders = reactive({ dataDir: '', outputDir: '', modelDir: '', vieneuDir: '' });
 const concurrencyOptions = [{ value: 0, label: 'Tự chọn theo máy (khuyên dùng)' }, ...[1, 2, 3, 4, 6, 8].map((n) => ({ value: n, label: `${n} luồng` }))];
 const glOptions = [{ value: 'auto', label: 'Tự chọn' }, { value: 'angle', label: 'ANGLE (dùng GPU)' }, { value: 'swangle', label: 'SwANGLE (CPU, ổn định)' }, { value: 'swiftshader', label: 'SwiftShader (CPU)' }];
 const presetOptions = [{ value: 'fast', label: 'Nhanh (máy yếu)' }, { value: 'balanced', label: 'Cân bằng' }, { value: 'quality', label: 'Chất lượng cao' }];
@@ -100,7 +100,7 @@ function fillForms() {
   aiForm.value = JSON.parse(JSON.stringify(v.ai));
   Object.assign(vimeoDef, { privacy: v.vimeo.privacy ?? 'anybody', folder: v.vimeo.folder ?? '' });
   Object.assign(renderForm, v.settings.render);
-  Object.assign(folders, { dataDir: v.settings.dataDir, outputDir: v.settings.outputDir, vieneuDir: v.settings.vieneuDir });
+  Object.assign(folders, { dataDir: v.settings.dataDir, outputDir: v.settings.outputDir, modelDir: v.settings.modelDir ?? '', vieneuDir: v.settings.vieneuDir });
 }
 const recommend = computed(() => {
   const r = m.value.render;
@@ -325,8 +325,9 @@ const recommend = computed(() => {
           <section class="mds-card p-6">
             <h2 class="mb-4 text-[16px] font-semibold">Thư mục</h2>
             <div class="flex flex-col gap-4">
-              <div><label class="field-label">Thư mục phim thành phẩm</label><MInput v-model="folders.outputDir" placeholder="D:\Phim HDSD" /><p class="field-hint">Mỗi sản phẩm một thư mục con.</p></div>
-              <div><label class="field-label">Thư mục dữ liệu làm việc</label><MInput v-model="folders.dataDir" /><p class="field-hint">Dự án phim, giọng clone, kho logo. Nên để ổ D.</p></div>
+              <div><label class="field-label">Thư mục phim thành phẩm</label><MInput v-model="folders.outputDir" placeholder="Ví dụ E:\Phim HDSD" /><p class="field-hint">Mỗi sản phẩm một thư mục con.</p></div>
+              <div><label class="field-label">Thư mục dữ liệu làm việc</label><MInput v-model="folders.dataDir" /><p class="field-hint">Dự án phim, giọng clone, kho logo. Nên để ở ổ còn nhiều chỗ trống, tránh ổ C nếu ổ C hay đầy.</p></div>
+              <div><label class="field-label">Thư mục model giọng đọc</label><MInput v-model="folders.modelDir" :placeholder="`Để trống: ${s?.hfHome ?? 'tự chọn'}`" /><p class="field-hint">Model VieNeu khoảng 1 GB. Đổi thư mục thì model được tải lại ở lần sinh giọng tiếp theo.</p></div>
               <div><label class="field-label">Thư mục VieNeu-TTS</label><MInput v-model="folders.vieneuDir" placeholder="Để trống: tự tìm" /></div>
             </div>
             <div class="mt-4 flex justify-end"><MButton variant="primary" :loading="busy === 'folders'" @click="saveFolders">Lưu</MButton></div>

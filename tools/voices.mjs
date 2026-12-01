@@ -2,7 +2,7 @@
 // Mỗi giọng clone: meta.json { id, name, gender, region, note, createdAt }, original.*, ref.wav, sample.wav.
 import fs from 'node:fs';
 import path from 'node:path';
-import { voicesDir, VIENEU_PY, settings } from './config.mjs';
+import { voicesDir, VIENEU_PY, settings, pyEnv } from './config.mjs';
 import { readJSON, writeJSON, slugify, exists, run } from './lib.mjs';
 import { ROOT } from './platform.mjs';
 import { normalize } from './tts/normalize.mjs';
@@ -71,7 +71,7 @@ export async function createClone({ file, name, gender = 'nu', region = 'bac', n
   const orig = path.join(dir, `original${path.extname(file).toLowerCase()}`);
   fs.copyFileSync(file, orig);
   let errLine = '';
-  const code = await run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/clone_voice.py'), orig, dir, sampleSay()], { onLine: (l) => { if (/^LỖI/.test(l)) errLine = l.slice(5); if (!/HF_TOKEN|unauthenticated/.test(l)) log(l); }, signal });
+  const code = await run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/clone_voice.py'), orig, dir, sampleSay()], { env: pyEnv(), onLine: (l) => { if (/^LỖI/.test(l)) errLine = l.slice(5); if (!/HF_TOKEN|unauthenticated/.test(l)) log(l); }, signal });
   if (code !== 0 || !exists(path.join(dir, 'ref.wav'))) {
     fs.rmSync(dir, { recursive: true, force: true });
     throw new Error(errLine || 'Clone giọng không thành công — thử file mẫu khác (3–8 giây, một người nói, ít tiếng ồn).');
@@ -130,7 +130,7 @@ export async function makePresetSamples({ log = console.log, signal } = {}) {
   writeJSON(job, { voice: todo[0].name, temperature: s.temperature, gap_scale: s.gapScale, tempo: s.tempo, lufs: s.lufs, out,
     lines: todo.map((v, i) => ({ id: ids[i], voice: v.name, say: sampleSay() })) });
   log(`Đọc câu mẫu cho ${todo.length} giọng…`);
-  const code = await run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/tts_lines.py'), job], { onLine: (l) => !/HF_TOKEN|Warning/.test(l) && log(l), signal, env: { ...process.env, PYTHONUTF8: '1' } });
+  const code = await run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/tts_lines.py'), job], { onLine: (l) => !/HF_TOKEN|Warning/.test(l) && log(l), signal, env: pyEnv() });
   let made = 0;
   todo.forEach((v, i) => {
     const src = path.join(out, 'final', `${ids[i]}.wav`);

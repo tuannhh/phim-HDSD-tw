@@ -24,7 +24,7 @@ export function writeConf(name, value, { secret = false } = {}) {
   return value;
 }
 
-// VieNeu: ưu tiên bản đã cài trên máy này (D:\MISA-project\vieneu-tts\VieNeu-TTS), rồi thư mục cạnh repo
+// VieNeu: ưu tiên bản cài sẵn của máy gốc (D:\MISA-project\vieneu-tts\VieNeu-TTS), rồi cạnh repo, rồi trong repo (setup cài vào đây)
 function guessVieneu() {
   const c = [process.env.VIENEU_DIR, 'D:/MISA-project/vieneu-tts/VieNeu-TTS', path.join(ROOT, '..', 'VieNeu-TTS'), path.join(ROOT, 'VieNeu-TTS')].filter(Boolean);
   return c.find((d) => fs.existsSync(path.join(d, IS_WIN ? '.venv/Scripts/python.exe' : '.venv/bin/python'))) ?? '';
@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS = {
   dataDir: path.join(ROOT, 'data'),       // dự án phim, giọng clone, kho logo
   outputDir: path.join(ROOT, 'output'),   // phim thành phẩm
   vieneuDir: '',                           // '' = tự tìm
+  modelDir: '',                            // nơi lưu model giọng đọc (HF_HOME); '' = tự chọn, xem hfHome()
   render: { concurrency: 0, gl: 'auto', preset: 'balanced' }, // 0 = tự chọn theo CPU/RAM
   voice: { temperature: 0.5, gapScale: 1.62, tempo: 0.964, lufs: -15 },
 };
@@ -51,10 +52,10 @@ const ABS = (p) => typeof p === 'string' && path.isAbsolute(p);
 export function saveSettings(patch) {
   const cur = readConf('settings.json');
   const next = { ...cur };
-  for (const k of ['dataDir', 'outputDir', 'vieneuDir']) {
+  for (const k of ['dataDir', 'outputDir', 'vieneuDir', 'modelDir']) {
     if (patch[k] === undefined) continue;
     const v = String(patch[k]).trim();
-    if (v && !ABS(v)) throw Object.assign(new Error(`"${k}" phải là đường dẫn đầy đủ (ví dụ D:\\Phim).`), { status: 400 });
+    if (v && !ABS(v)) throw Object.assign(new Error(`"${k}" phải là đường dẫn đầy đủ (ví dụ E:\\Phim HDSD).`), { status: 400 });
     next[k] = v;
   }
   if (patch.render) {
@@ -73,6 +74,30 @@ export const VIENEU_PY = () => {
   const d = settings().vieneuDir;
   return d ? path.join(d, IS_WIN ? '.venv/Scripts/python.exe' : '.venv/bin/python') : '';
 };
+
+/** Thư mục model VieNeu (HF_HOME). Thứ tự: biến HF_HOME › Thiết lập › nơi đã có sẵn model (D:\hf-cache của máy gốc,
+ *  ~/.cache/huggingface) › <ứng dụng>/hf-cache, tức cùng ổ với nơi TW clone repo (không mặc định ổ C hay ổ D). */
+const hasModel = (d) => fs.existsSync(path.join(d, 'hub', 'models--pnnbao-ump--VieNeu-TTS-v3-Turbo', 'snapshots'));
+export function hfHome({ create = false } = {}) {
+  const dir = process.env.HF_HOME || settings().modelDir
+    || ['D:/hf-cache', path.join(os.homedir(), '.cache', 'huggingface')].find(hasModel) || path.join(ROOT, 'hf-cache');
+  if (create) fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+/** Biến môi trường cho script Python của VieNeu: model nằm đúng thư mục đã chọn */
+export const pyEnv = (extra = {}) => ({
+  ...process.env, PYTHONUTF8: '1', HF_HOME: hfHome({ create: true }), HF_HUB_DISABLE_SYMLINKS_WARNING: '1', HF_HUB_DISABLE_TELEMETRY: '1', ...extra,
+});
+
+/** Đặt mọi thư mục dữ liệu vào một chỗ (setup.cmd hỏi lúc cài): <gốc>\data, <gốc>\output, <gốc>\hf-cache */
+export function setBaseDir(base) {
+  const b = String(base ?? '').trim().replace(/^"|"$/g, '');
+  if (!ABS(b)) throw Object.assign(new Error('Nhập đường dẫn đầy đủ, ví dụ E:\\PhimHDSD'), { status: 400 });
+  const dirs = { dataDir: path.join(b, 'data'), outputDir: path.join(b, 'output'), modelDir: path.join(b, 'hf-cache') };
+  if (hasModel(hfHome())) delete dirs.modelDir; // máy đã có model ở chỗ khác: giữ, khỏi tải lại ~1 GB
+  for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
+  return saveSettings(dirs);
+}
 
 export const dataDir = () => settings().dataDir;
 export const projectsDir = () => path.join(dataDir(), 'projects');

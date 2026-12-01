@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { pipeline as pipe } from 'node:stream/promises';
 import { ROOT, IS_WIN, isMain, which } from '../platform.mjs';
-import { PORT, settings, saveSettings, VIENEU_PY, voicesDir, dataDir } from '../config.mjs';
+import { PORT, settings, saveSettings, VIENEU_PY, voicesDir, dataDir, hfHome } from '../config.mjs';
 import { P, readJSON, writeJSON, exists, slugify } from '../lib.mjs';
 import * as ai from '../ai.mjs';
 import * as films from '../films.mjs';
@@ -333,7 +333,7 @@ on('POST', '/api/voices/:id/sample', (req, q, m) => {
 
 // ───────── thiết lập
 on('GET', '/api/settings', async () => ({
-  settings: settings(), ai: ai.aiConfig(), roles: ai.ROLES, models: ai.MODELS, efforts: ai.EFFORTS,
+  settings: settings(), hfHome: hfHome(), ai: ai.aiConfig(), roles: ai.ROLES, models: ai.MODELS, efforts: ai.EFFORTS,
   machine: await machineInfo(), vieneu: { python: VIENEU_PY(), ok: !!VIENEU_PY() && exists(VIENEU_PY()) },
   drive: drive.status(), vimeo: vimeo.status(), telegram: telegram.status(),
   autostart: { ...autostart.status(), boot: autostart.bootStatus() }, assets: assets.status(),

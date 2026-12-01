@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node tools/web/app-server.mjs",
     "build:web": "vite build --config web/vite.config.js",
+    "build:installer": "node tools/windows/build-installer.mjs",
     "dev:web": "vite --config web/vite.config.js",
     "phim": "node tools/phim.mjs",
     "doctor": "node tools/doctor.mjs",

@@ -10,3 +10,5 @@ output/
 
 __pycache__/
 VieNeu-TTS/
+hf-cache/
+dist-installer/

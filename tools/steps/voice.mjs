@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { P, readJSON, writeJSON, run, exists } from '../lib.mjs';
 import { ROOT } from '../platform.mjs';
-import { settings, VIENEU_PY } from '../config.mjs';
+import { settings, VIENEU_PY, pyEnv } from '../config.mjs';
 import * as voices from '../voices.mjs';
 import { speakable } from './script.mjs';
 
@@ -25,7 +25,7 @@ export async function voice(slug, { log = console.log, signal } = {}) {
   writeJSON(jf, job);
   log(`Lời đọc: giọng ${voices.labelOf(film.voice || 'nu')}, ${lines.length} câu (câu không đổi được giữ nguyên).`);
   let err = '';
-  const env = { ...process.env, PYTHONUTF8: '1', HF_HUB_DISABLE_TELEMETRY: '1' };
+  const env = pyEnv();
   const code = await run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/tts_lines.py'), jf], {
     env, signal,
     onLine: (l) => {

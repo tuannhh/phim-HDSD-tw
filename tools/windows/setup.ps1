@@ -1,13 +1,22 @@
-# Cai dat Phim HDSD TW tren Windows (chay qua setup.cmd). Chay lai bao nhieu lan cung duoc: buoc nao da xong thi bo qua.
+# Cai dat Phim HDSD TW tren Windows (chay qua setup.cmd hoac bo cai PhimHDSD-TW-Setup.exe).
+# Chay lai bao nhieu lan cung duoc: buoc nao da xong thi bo qua.
+# 0. Chon thu muc luu du lieu (phim, giong clone, model giong doc, phim thanh pham): tools/folders.mjs
 # 1. Phan mem: Node.js, ffmpeg (ban full, co rubberband), git, uv (cai bang winget), Claude Code (npm)
 # 2. Thu vien npm (Remotion, giao dien web)
 # 3. tools/doctor.mjs --fix: trinh duyet render Remotion, VieNeu-TTS (clone + uv sync + model v3 Turbo),
 #    kho logo/intro/outro MISA. Logo san pham va font da co san trong repo.
 # 4. Hoi bat tu chay khi bat may (bo qua khi chay voi -Yes)
-param([switch]$Yes)
+#
+# Tham so:
+#   -Yes            khong hoi gi (dung mac dinh)
+#   -DataDir <dir>  dat du lieu vao <dir>\data, <dir>\output, <dir>\hf-cache
+#   -Autostart      bat tu mo khi dang nhap Windows (dung cung -Yes)
+#   -FromInstaller  bo cai .exe goi: dung lai cho doc thong bao truoc khi dong cua so
+param([switch]$Yes, [string]$DataDir = '', [switch]$Autostart, [switch]$FromInstaller)
 $ErrorActionPreference = 'Stop'
 $Root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 Set-Location $Root
+$Host.UI.RawUI.WindowTitle = 'Cai dat Phim HDSD TW'
 function Say($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 function Have($c) { [bool](Get-Command $c -ErrorAction SilentlyContinue) }
 function Refresh-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
@@ -17,46 +26,75 @@ function Winget-Install($id) {
   Refresh-Path
 }
 
-Say 'Kiem tra Node.js'
-if (-not (Have 'node')) { Need-Winget 'Node.js'; Winget-Install 'OpenJS.NodeJS.LTS' }
-if (-not (Have 'node')) { throw 'Chua cai duoc Node.js. Cai Node.js 20 LTS tro len tu https://nodejs.org roi chay lai setup.cmd' }
-node --version
+$ok = $false
+try {
+  Say 'Kiem tra Node.js'
+  if (-not (Have 'node')) { Need-Winget 'Node.js'; Winget-Install 'OpenJS.NodeJS.LTS' }
+  if (-not (Have 'node')) { throw 'Chua cai duoc Node.js. Cai Node.js 20 LTS tro len tu https://nodejs.org roi chay lai setup.cmd' }
+  node --version
 
-Say 'Kiem tra ffmpeg'
-if (-not (Have 'ffmpeg')) { Need-Winget 'ffmpeg'; Winget-Install 'Gyan.FFmpeg' }
-if (-not (Have 'ffmpeg')) { throw 'Chua cai duoc ffmpeg. Cai thu cong: winget install Gyan.FFmpeg' }
-
-Say 'Kiem tra git'
-if (-not (Have 'git')) { Need-Winget 'git'; Winget-Install 'Git.Git' }
-if (-not (Have 'git')) { throw 'Chua cai duoc git. Cai thu cong: winget install Git.Git' }
-
-Say 'Kiem tra uv (cai Python cho VieNeu-TTS)'
-if (-not (Have 'uv')) { Need-Winget 'uv'; Winget-Install 'astral-sh.uv' }
-if (-not (Have 'uv')) { throw 'Chua cai duoc uv. Cai thu cong: winget install astral-sh.uv' }
-
-Say 'Kiem tra Claude Code'
-if (-not (Have 'claude')) { npm install -g @anthropic-ai/claude-code; Refresh-Path }
-
-Say 'Cai thu vien (npm)'
-npm install --no-fund --no-audit
-if ($LASTEXITCODE -ne 0) { throw 'npm install loi' }
-
-Say 'Giao dien web'
-npm run build:web
-if ($LASTEXITCODE -ne 0) { throw 'Build giao dien loi' }
-
-Say 'Trinh duyet render, VieNeu-TTS + model giong doc, kho logo MISA'
-node tools/doctor.mjs --fix
-$ok = $LASTEXITCODE -eq 0
-
-if (-not $Yes) {
-  Say 'Tu chay khi bat may'
-  $a = Read-Host 'Bat che do chay ngay khi bat may (dieu khien tu Telegram khong can dang nhap Windows)? [c/K]'
-  if ($a -match '^(c|co|y|yes)$') { node tools/autostart.mjs boot-on } else {
-    $b = Read-Host 'Bat tu mo khi dang nhap Windows? [C/k]'
-    if ($b -notmatch '^(k|khong|n|no)$') { node tools/autostart.mjs on }
+  Say 'Thu muc luu du lieu'
+  # da chon tu truoc (cai lai, hoac TW doi o Thiet lap) thi giu nguyen; -DataDir chi dung cho lan cai dau
+  node tools/folders.mjs --is-set
+  $isSet = $LASTEXITCODE -eq 0
+  if ($isSet) { node tools/folders.mjs }
+  elseif ($DataDir) {
+    node tools/folders.mjs $DataDir
+    if ($LASTEXITCODE -ne 0) { throw "Khong dat duoc thu muc du lieu: $DataDir" }
+  } else {
+    if (-not $Yes) {
+      Write-Host 'Phim dang lam, giong clone, model giong doc (khoang 1 GB) va phim thanh pham se luu vao mot thu muc.'
+      Write-Host 'Nen chon o con nhieu cho trong (vi du E:\PhimHDSD). Enter = de ngay trong thu muc ung dung:' $Root
+      $d = Read-Host 'Thu muc luu du lieu'
+      if ($d.Trim()) { node tools/folders.mjs $d.Trim(); if ($LASTEXITCODE -ne 0) { throw 'Thu muc khong hop le' } }
+      else { node tools/folders.mjs "$Root" }
+    } else { node tools/folders.mjs }
   }
+
+  Say 'Kiem tra ffmpeg'
+  if (-not (Have 'ffmpeg')) { Need-Winget 'ffmpeg'; Winget-Install 'Gyan.FFmpeg' }
+  if (-not (Have 'ffmpeg')) { throw 'Chua cai duoc ffmpeg. Cai thu cong: winget install Gyan.FFmpeg' }
+
+  Say 'Kiem tra git'
+  if (-not (Have 'git')) { Need-Winget 'git'; Winget-Install 'Git.Git' }
+  if (-not (Have 'git')) { throw 'Chua cai duoc git. Cai thu cong: winget install Git.Git' }
+
+  Say 'Kiem tra uv (cai Python cho VieNeu-TTS)'
+  if (-not (Have 'uv')) { Need-Winget 'uv'; Winget-Install 'astral-sh.uv' }
+  if (-not (Have 'uv')) { throw 'Chua cai duoc uv. Cai thu cong: winget install astral-sh.uv' }
+
+  Say 'Kiem tra Claude Code'
+  if (-not (Have 'claude')) { npm install -g @anthropic-ai/claude-code; Refresh-Path }
+
+  Say 'Cai thu vien (npm)'
+  npm install --no-fund --no-audit
+  if ($LASTEXITCODE -ne 0) { throw 'npm install loi' }
+
+  Say 'Giao dien web'
+  npm run build:web
+  if ($LASTEXITCODE -ne 0) { throw 'Build giao dien loi' }
+
+  Say 'Trinh duyet render, VieNeu-TTS + model giong doc, kho logo MISA'
+  node tools/doctor.mjs --fix
+  $ok = $LASTEXITCODE -eq 0
+
+  if ($Autostart) { node tools/autostart.mjs on }
+  elseif (-not $Yes) {
+    Say 'Tu chay khi bat may'
+    $a = Read-Host 'Bat che do chay ngay khi bat may (dieu khien tu Telegram khong can dang nhap Windows)? [c/K]'
+    if ($a -match '^(c|co|y|yes)$') { node tools/autostart.mjs boot-on } else {
+      $b = Read-Host 'Bat tu mo khi dang nhap Windows? [C/k]'
+      if ($b -notmatch '^(k|khong|n|no)$') { node tools/autostart.mjs on }
+    }
+  }
+} catch {
+  Write-Host "`nLoi: $($_.Exception.Message)" -ForegroundColor Red
+  $ok = $false
 }
 
-if ($ok) { Write-Host "`nXong. Mo ung dung: start.cmd (hoac http://localhost:4720). Lan dau bam 'Dang nhap Claude Code'." -ForegroundColor Green }
-else { Write-Host "`nCon muc chua xong (xem dau X o tren). Sua roi chay lai setup.cmd." -ForegroundColor Yellow; exit 1 }
+if ($ok) { Write-Host "`nXong. Mo ung dung: bieu tuong Phim HDSD TW, start.cmd (hoac http://localhost:4720). Lan dau bam 'Dang nhap Claude Code'." -ForegroundColor Green }
+else { Write-Host "`nCon muc chua xong (xem dau X hoac dong Loi o tren). Sua roi chay lai setup.cmd trong thu muc ung dung." -ForegroundColor Yellow }
+if ($FromInstaller) {
+  if ($ok) { Write-Host 'Cua so tu dong sau 10 giay...'; Start-Sleep -Seconds 10 } else { Read-Host 'Nhan Enter de dong' | Out-Null }
+}
+if (-not $ok) { exit 1 }
