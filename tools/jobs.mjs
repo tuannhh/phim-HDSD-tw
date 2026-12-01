@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { dataDir } from './config.mjs';
 import { readJSON, writeJSON } from './lib.mjs';
 
@@ -12,6 +13,10 @@ const queue = [];          // việc đang chờ
 let current = null;        // việc đang chạy
 const history = readJSON(path.join(dataDir(), 'jobs.json'), []).slice(0, 50).map((j) => ({ ...j, state: j.state === 'running' ? 'error' : j.state }));
 const listeners = new Set();
+const ctxStore = new AsyncLocalStorage();
+
+/** việc đang chạy trong luồng gọi hiện tại (để ghi token AI theo lần dựng phim). Gọi ngoài việc → null. */
+export const jobContext = () => ctxStore.getStore() ?? null;
 
 export const onFinish = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const pub = (j) => j && { id: j.id, kind: j.kind, slug: j.slug, title: j.title, state: j.state, step: j.step, startedAt: j.startedAt, endedAt: j.endedAt, error: j.error, hint: j.hint, result: j.result, by: j.by, logCount: j.log?.length ?? 0 };
@@ -50,7 +55,7 @@ async function next() {
   const step = (name) => { j.step = name; log(`── ${name}`); };
   log(`▶ ${j.title}`);
   try {
-    j.result = await j.run({ log, signal: j.ctrl.signal, step });
+    j.result = await ctxStore.run({ id: j.id, kind: j.kind }, () => j.run({ log, signal: j.ctrl.signal, step }));
     j.state = 'done';
     log('✓ Xong.');
   } catch (e) {

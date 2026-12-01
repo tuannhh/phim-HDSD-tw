@@ -5,6 +5,8 @@ import path from 'node:path';
 import { voicesDir, VIENEU_PY, settings } from './config.mjs';
 import { readJSON, writeJSON, slugify, exists, run } from './lib.mjs';
 import { ROOT } from './platform.mjs';
+import { normalize } from './tts/normalize.mjs';
+import { lexiconOf } from './steps/script.mjs';
 
 // theo bảng giọng của VieNeu (D:\MISA-project\vieneu-tts\README.md)
 export const PRESETS = [
@@ -51,6 +53,8 @@ export const labelOf = (id) => all().find((x) => x.id === (DEFAULT_BY_GENDER[id]
 
 const AUDIO = /\.(wav|mp3|m4a|flac|ogg|webm|aac)$/i;
 export const SAMPLE_TEXT = 'Chào anh chị, em là giọng đọc mới của phim hướng dẫn sử dụng phần mềm MISA.';
+// câu mẫu phải qua cùng bộ chuẩn hoá cách đọc như lời phim (MISA → "mi xa", không đánh vần từng chữ cái)
+export const sampleSay = () => normalize(SAMPLE_TEXT, { engine: 'vieneu', lexicon: lexiconOf({}) }).say;
 
 /** tạo giọng clone từ một file audio đã lưu tạm. Trả meta. Chạy VieNeu (mất ~30–90 giây trên CPU). */
 export async function createClone({ file, name, gender = 'nu', region = 'bac', note = '' }, { log = console.log, signal } = {}) {
@@ -67,7 +71,7 @@ export async function createClone({ file, name, gender = 'nu', region = 'bac', n
   const orig = path.join(dir, `original${path.extname(file).toLowerCase()}`);
   fs.copyFileSync(file, orig);
   let errLine = '';
-  const code = await run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/clone_voice.py'), orig, dir, SAMPLE_TEXT], { onLine: (l) => { if (/^LỖI/.test(l)) errLine = l.slice(5); if (!/HF_TOKEN|unauthenticated/.test(l)) log(l); }, signal });
+  const code = await run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/clone_voice.py'), orig, dir, sampleSay()], { onLine: (l) => { if (/^LỖI/.test(l)) errLine = l.slice(5); if (!/HF_TOKEN|unauthenticated/.test(l)) log(l); }, signal });
   if (code !== 0 || !exists(path.join(dir, 'ref.wav'))) {
     fs.rmSync(dir, { recursive: true, force: true });
     throw new Error(errLine || 'Clone giọng không thành công — thử file mẫu khác (3–8 giây, một người nói, ít tiếng ồn).');
@@ -124,7 +128,7 @@ export async function makePresetSamples({ log = console.log, signal } = {}) {
   const job = path.join(out, 'job.json');
   const ids = todo.map((v) => slugify(v.name));
   writeJSON(job, { voice: todo[0].name, temperature: s.temperature, gap_scale: s.gapScale, tempo: s.tempo, lufs: s.lufs, out,
-    lines: todo.map((v, i) => ({ id: ids[i], voice: v.name, say: SAMPLE_TEXT })) });
+    lines: todo.map((v, i) => ({ id: ids[i], voice: v.name, say: sampleSay() })) });
   log(`Đọc câu mẫu cho ${todo.length} giọng…`);
   const code = await run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/tts_lines.py'), job], { onLine: (l) => !/HF_TOKEN|Warning/.test(l) && log(l), signal, env: { ...process.env, PYTHONUTF8: '1' } });
   let made = 0;

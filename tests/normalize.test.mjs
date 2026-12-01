@@ -19,3 +19,9 @@ test('anh/chị, ngày giờ', () => {
 test('cách đọc riêng của phim được ưu tiên', () => {
   assert.equal(say('Mở Bitrix', { Bitrix: 'Bít rích' }), 'Mở Bít rích');
 });
+
+test('MISA đọc là mi xa, cả trong câu mẫu Nghe thử', async () => {
+  assert.equal(say('phần mềm MISA'), 'phần mềm mi xa');
+  const { sampleSay } = await import('../tools/voices.mjs');
+  assert.match(sampleSay(), /phần mềm mi xa\.$/);
+});

@@ -162,3 +162,27 @@
 2. Tên không có phần đuôi. Nếu nhiều file trùng tên thì báo để người dùng ghi thêm phần đuôi.
 
 Mọi lần so khớp đều chuẩn hoá NFC (tiếng Việt gõ kiểu tổ hợp) và không phân biệt hoa thường. Báo lỗi kèm danh sách file đang có (`status.hint`), và trang chi tiết hiện danh sách đó.
+
+## 15. Tải phim từ trình phát video ra tên "file"
+
+**Triệu chứng:** Bấm tải (⋮ › Tải xuống) trên trình phát video của trang chi tiết, hộp Lưu thành… đề xuất tên "file".
+
+**Nguyên nhân gốc rễ:** Trình duyệt lấy tên từ đoạn cuối đường dẫn `/api/films/<mã>/file?p=video` (là "file"), không phải từ tên phim.
+
+**Cách xử lý:** Đường dẫn riêng `/api/films/<mã>/video/<tên phim>.mp4`, kèm `content-disposition` (inline, hoặc attachment khi `?dl=1`) mang tên phim. Tên file render (`render.outName`) cũng đổi thành đúng tên phim.
+
+## 16. Nghe thử: nút báo "Đang phát" nhưng người dùng không nghe tiếng
+
+**Triệu chứng:** Sau khi sửa bẫy #12, nút đã đổi sang "Đang phát", nhưng TW vẫn không nghe thấy gì (Chrome thật).
+
+**Kiểm tra:** Trong trình duyệt của ứng dụng, file mẫu phát đủ 4,15 giây rồi phát sự kiện `ended`; máy chủ trả đúng `audio/mpeg` và Range 206; file mp3 to (−15,8 dB trung bình). Vậy trang phát được, âm thanh bị chặn NGOÀI trang: tab hoặc trang bị tắt tiếng, âm lượng Windows/Chrome, sai thiết bị phát. Trang web không đọc được các trạng thái này.
+
+**Cách xử lý:** Hiện đồng hồ đang phát (thấy rõ đang chạy) + lời nhắc kiểm tra + link mở file mẫu ở tab mới. Thời gian không chạy 6 giây thì báo lỗi kẹt.
+
+## 17. Câu mẫu Nghe thử đánh vần "MISA" thành "mờ i ét a"
+
+**Triệu chứng:** Lời phim đọc "mi xa" đúng, nhưng câu mẫu Nghe thử đọc từng chữ cái.
+
+**Nguyên nhân gốc rễ:** `voices.SAMPLE_TEXT` được đưa thẳng cho VieNeu, không qua `tts/normalize.mjs` như lời phim.
+
+**Cách xử lý:** `voices.sampleSay()` chuẩn hoá câu mẫu bằng cùng từ điển TW (`lexiconOf({})`), dùng cho câu mẫu giọng có sẵn và giọng clone. Đã sinh lại 25 file `assets/voice-samples` (`node tools/build-voice-samples.mjs --force`). Mọi câu đưa vào TTS phải qua `normalize`.

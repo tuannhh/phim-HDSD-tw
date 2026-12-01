@@ -18,8 +18,11 @@
 | POST | /api/films/:slug/upload?kind=script\|source\|logo\|music&name= | body là nội dung file (giới hạn 50 MB / 8 GB / 10 MB / 60 MB) |
 | DELETE | /api/films/:slug/upload?name= | gỡ file đã tải lên |
 | GET | /api/films/:slug/file?p=video\|logo\|music\|stills/s_X.jpg\|voice/<id>[&dl=1] | hỗ trợ Range |
+| GET | /api/films/:slug/video/<tên phim>.mp4[?dl=1] | video thành phẩm; tên trong đường dẫn + `content-disposition` = tên phim (nút tải của trình phát video không ra "file") |
 | POST | /api/films/:slug/reveal | mở Explorer tới file phim |
 | POST | /api/films/:slug/suggest | AI gợi ý mô tả Vimeo |
+| GET | /api/usage?days=n | thống kê token AI: `{ total, perMake, byRole, byModel, films, runs }` (days=0: toàn bộ) |
+| GET | /api/usage.csv | mỗi lần gọi AI một dòng (UTF-8 có BOM) |
 | GET | /api/job?from=n | `{ current, last, queue, log:[{n,t,l}], next }` |
 | POST | /api/job/stop | `{ id }` |
 | GET | /api/jobs/recent | 20 việc gần nhất |

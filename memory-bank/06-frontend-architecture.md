@@ -26,6 +26,7 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
 | `#/phim/moi`, `#/phim/<mã>/sua` | `pages/FilmForm.vue` |
 | `#/phim/<mã>[?tab=script]` | `pages/FilmDetail.vue` (tab: Phim · Kịch bản và giọng · Góp ý cho AI · Xuất bản) |
 | `#/giong` | `pages/Voices.vue` |
+| `#/thong-ke` | `pages/Usage.vue` — thống kê token AI: KPI (trung bình mỗi lần dựng phim, tổng token, quy đổi USD, theo bước), bảng theo lần dựng / theo phim, lọc 7/30/90 ngày, Tải CSV |
 | `#/settings[?tab=connect&loi=…]` | `pages/Settings.vue` (AI · Kết nối · Tự khởi động · Máy và hiệu năng · Thư mục và kho logo) |
 
 ## Trạng thái và gọi API
@@ -44,5 +45,8 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
   - Tạo `Audio` và gọi `play()` NGAY trong cú bấm (GET `/api/voices/:id/sample`). Không chờ máy chủ trước, vì trình duyệt chặn phát âm thanh ngoài cú bấm.
   - File mẫu 25 giọng có sẵn đóng gói trong `assets/voice-samples`.
   - Chỉ khi chưa có file (404, ra `NotSupportedError`) mới POST để máy chủ xếp việc đọc câu mẫu lên đầu hàng đợi. Trang chờ xong rồi phát, tối đa 30 phút rồi báo lỗi.
-  - Trạng thái dùng chung `sample = reactive({id, state: ''|'wait'|'playing'})`. Nút hiện loading hoặc "Đang phát… (bấm để dừng)"; bấm lại thì dừng; rời trang thì `stopSample()`.
+  - Trạng thái dùng chung `sample = reactive({id, state: ''|'wait'|'playing', pos, dur})`. Nút hiện loading hoặc "Đang phát 0:02 / 0:04 · bấm để dừng"; bấm lại thì dừng; rời trang thì `stopSample()`.
+  - Thời gian không chạy 6 giây → dừng và báo lỗi (trình duyệt kẹt).
+  - `components/SampleButton.vue` (nút) + `components/SampleHint.vue` (lời nhắc khi đang phát: kiểm tra tab bị tắt tiếng, âm lượng Windows, loa; link mở file mẫu ở tab mới). Dùng ở form phim và tab Kịch bản; trang Giọng đọc hiện đồng hồ + lời nhắc phía trên bảng.
+- Video thành phẩm dùng đường dẫn `/api/films/<mã>/video/<tên phim>.mp4` để nút tải của trình phát đặt đúng tên phim.
 - `components/mds/MUpload.vue`: đã sửa `@click.stop` trên input (bẫy #11). Đây là chỗ duy nhất sửa file MDS gốc.

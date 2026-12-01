@@ -13,6 +13,7 @@ import FilmList from './pages/FilmList.vue';
 import FilmForm from './pages/FilmForm.vue';
 import FilmDetail from './pages/FilmDetail.vue';
 import Voices from './pages/Voices.vue';
+import Usage from './pages/Usage.vue';
 import Settings from './pages/Settings.vue';
 import JobBar from './pages/JobBar.vue';
 import { store, loadMeta, loadAuth, startJobPolling } from './lib/store.js';
@@ -33,16 +34,18 @@ const route = computed(() => {
   if (parts[0] === 'phim' && parts[1] && parts[2] === 'sua') return { page: 'form', slug: parts[1], query };
   if (parts[0] === 'phim' && parts[1]) return { page: 'detail', slug: parts[1], query };
   if (parts[0] === 'giong') return { page: 'voices', query };
+  if (parts[0] === 'thong-ke') return { page: 'usage', query };
   if (parts[0] === 'settings') return { page: 'settings', query };
   return { page: 'list', query };
 });
 const nav = computed({
-  get: () => ({ list: 'films', form: 'films', detail: 'films', voices: 'voices', settings: 'settings' })[route.value.page],
-  set: (k) => { location.hash = { films: '#/', voices: '#/giong', settings: '#/settings' }[k]; },
+  get: () => ({ list: 'films', form: 'films', detail: 'films', voices: 'voices', usage: 'usage', settings: 'settings' })[route.value.page],
+  set: (k) => { location.hash = { films: '#/', voices: '#/giong', usage: '#/thong-ke', settings: '#/settings' }[k]; },
 });
 const sideItems = [
   { key: 'films', label: 'Phim', icon: 'movie' },
   { key: 'voices', label: 'Giọng đọc', icon: 'microphone' },
+  { key: 'usage', label: 'Thống kê token', icon: 'chart-bar' },
   { key: 'settings', label: 'Thiết lập', icon: 'settings' },
 ];
 const collapsed = ref(false);
@@ -51,7 +54,7 @@ const search = ref('');
 
 // Tiêu đề tab trình duyệt: "<màn hình> - Phim HDSD TW" (quy ước MDS)
 watch(route, (r) => {
-  const t = { list: 'Danh sách phim', form: r.slug ? 'Sửa thông tin phim' : 'Thêm phim', detail: 'Chi tiết phim', voices: 'Giọng đọc', settings: 'Thiết lập' }[r.page];
+  const t = { list: 'Danh sách phim', form: r.slug ? 'Sửa thông tin phim' : 'Thêm phim', detail: 'Chi tiết phim', voices: 'Giọng đọc', usage: 'Thống kê token AI', settings: 'Thiết lập' }[r.page];
   document.title = `${t} - Phim HDSD TW`;
 }, { immediate: true });
 
@@ -160,6 +163,7 @@ function openHelp() { window.open('https://github.com/sdctw-bot/misa-video-asset
           <FilmForm v-else-if="route.page === 'form'" :key="`f-${route.slug}`" :slug="route.slug" />
           <FilmDetail v-else-if="route.page === 'detail'" :key="`d-${route.slug}`" :slug="route.slug" :tab="route.query.tab" />
           <Voices v-else-if="route.page === 'voices'" />
+          <Usage v-else-if="route.page === 'usage'" />
           <Settings v-else-if="route.page === 'settings'" :query="route.query" />
         </template>
         <JobBar v-if="!booting && !bootError" />

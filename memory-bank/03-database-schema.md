@@ -30,6 +30,7 @@ data/
   voices/.mau/<giọng>/           câu mẫu của giọng VieNeu có sẵn (sinh một lần cho cả 25 giọng, thư mục tạm `.mau/_lo/`)
   assets/                        kho logo/intro/outro tải từ github sdctw-bot/misa-video-assets, sync.json
   jobs.json                      lịch sử 50 việc gần nhất
+  usage.jsonl                    token AI: mỗi lần gọi `claude -p` một dòng (xem mục usage.jsonl)
   drive-folders.json             cache id thư mục Drive theo sản phẩm
   .thung-rac/                    phim đã xoá (chuyển vào đây, không xoá hẳn)
 ```
@@ -66,3 +67,19 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | drive.json | client {id, secret}, token {refresh_token…}, account | 600 |
 | vimeo.json | token, account, link, scopes, privacy, folder | 600 |
 | chay-nen.json | { root, log, env } cho `tools/boot-tw.mjs` khi chạy lúc bật máy | |
+
+## usage.jsonl — thống kê token AI (`tools/usage.mjs`)
+
+Mỗi dòng một lần gọi Claude (chỉ ghi khi có token):
+
+| Trường | Ý nghĩa |
+|---|---|
+| at | thời điểm kết thúc (ISO) |
+| role | script \| plan \| fix \| quick |
+| film | mã phim (null nếu không gắn phim) |
+| job | `{ id, kind }` của việc trong hàng đợi (lấy qua `jobs.jobContext()`); lần nhập từ transcript dùng `cu-<session>` |
+| session | session id của Claude Code (để không nhập trùng từ transcript) |
+| models | `{ "<model>": { in, out, cacheRead, cacheWrite, cost } }` |
+| in, out, cacheRead, cacheWrite, cost | tổng các model; cost = USD quy đổi giá API (`costUSD` của Claude Code) |
+| turns, ms, ok | số lượt, thời gian, thành công hay không |
+| source | live \| transcript |

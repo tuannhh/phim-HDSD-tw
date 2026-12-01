@@ -77,6 +77,8 @@ Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy m�
 
 ## 7. Xuất bản
 
+- Tên file phim (`render.outName`) = đúng tên phim người dùng đặt (`film.title`, bỏ ký tự cấm của Windows). Thư mục output đã chia theo sản phẩm nên không ghép tên sản phẩm. Tên file đẩy lên Drive cũng dùng tên này.
+
 - **Google Drive** (`tools/web/drive.mjs`):
   - Thư mục gốc "Phim HDSD TW", mỗi sản phẩm một thư mục con.
   - Đẩy lại thì cập nhật đúng file cũ (giữ link).
@@ -86,3 +88,12 @@ Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy m�
   - Đẩy lại dùng `/videos/{id}/versions` để giữ link.
   - Sau upload cập nhật metadata (tiêu đề, mô tả, quyền xem). Tài khoản không cho `unlisted` thì lùi về quyền khác.
   - Có thể đưa vào thư mục Vimeo.
+
+## 8. Thống kê token AI — `tools/usage.mjs`
+
+- `ai.runClaude` và `ai.ask` ghi một dòng vào `usage.jsonl` sau mỗi lần gọi, lấy `modelUsage` của dòng `result` (stream-json/json). Bị dừng giữa chừng (không có `result`) thì cộng `usage` từng tin nhắn assistant (trùng id lấy bản sau) và tính giá theo bảng giá trong `usage.mjs`.
+- Gắn lần gọi với việc đang chạy bằng `AsyncLocalStorage` trong `jobs.mjs` (`jobContext()`), nên gom được theo "lần dựng phim" (job kind `make`).
+- "Trung bình mỗi lần dựng phim" chỉ tính lần dựng có đủ viết lời + lập kế hoạch hình (bỏ lần chỉ lập kế hoạch lại).
+- Khởi động máy chủ: `usage.importTranscripts()` nhập lần gọi cũ từ transcript Claude Code (`~/.claude/projects/<đường dẫn repo>/*.jsonl`), chỉ phiên có lời nhắc của 3 vai trò và chưa có session trong `usage.jsonl`. Kế hoạch hình đi cùng lần viết lời gần nhất trước đó ≤ 2 giờ của cùng phim.
+- Quy đổi USD là giá API tương đương. Gói Claude Pro/Max không trừ tiền theo token (giới hạn theo phiên 5 giờ và theo tuần), số này dùng để so sánh và ước lượng tài khoản cho các TW.
+- Số đo đầu tiên (01/12/2026): mỗi lần dựng phim đầy đủ ≈ 2,46 triệu token (≈ 2 USD); hơn 90% là đọc cache. Lập kế hoạch hình (Opus) chiếm ≈ 90% chi phí.

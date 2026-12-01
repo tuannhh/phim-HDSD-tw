@@ -19,7 +19,9 @@ import { useToast } from '../components/mds/toast.js';
 import { get, post, put, del, fmtDate, fmtTime } from '../lib/api.js';
 import { store, voiceLabel } from '../lib/store.js';
 import { STATE, GENDER } from '../lib/labels.js';
-import { playSample, stopSample, sample } from '../lib/sample.js';
+import SampleButton from '../components/SampleButton.vue';
+import SampleHint from '../components/SampleHint.vue';
+import { stopSample } from '../lib/sample.js';
 
 const props = defineProps({ slug: { type: String, required: true }, tab: { type: String, default: '' } });
 const toast = useToast();
@@ -45,6 +47,9 @@ watch(() => store.jobTick, () => load(true));
 
 const film = computed(() => d.value?.film);
 const st = computed(() => d.value?.status ?? {});
+// đường dẫn video kết thúc bằng "<tên phim>.mp4": nút tải của trình phát video / Lưu thành… đặt đúng tên phim (không ra "file")
+const videoUrl = (dl = false) => `/api/films/${props.slug}/video/${encodeURIComponent(String(film.value?.title ?? 'phim').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'phim')}.mp4?${dl ? 'dl=1' : `v=${bust.value}`}`;
+const fmtNum = (n) => Math.round(n ?? 0).toLocaleString('vi-VN');
 const busy = computed(() => store.job.current?.slug === props.slug || store.job.queue.some((q) => q.slug === props.slug));
 const stateTag = computed(() => (store.job.current?.slug === props.slug ? STATE.running : STATE[st.value.state] ?? STATE.draft));
 
@@ -71,7 +76,7 @@ const confirmDel = ref(false);
 async function onMore(it) {
   if (it.key === 'render' || it.key === 'replan') run(it.key);
   else if (it.key === 'reveal') { try { await post(`/api/films/${props.slug}/reveal`); } catch (e) { toast.error(e.message); } }
-  else if (it.key === 'download') window.open(`/api/films/${props.slug}/file?p=video&dl=1`, '_blank');
+  else if (it.key === 'download') window.open(videoUrl(true), '_blank');
   else if (it.key === 'delete') confirmDel.value = true;
 }
 async function removeFilm() {
@@ -151,8 +156,6 @@ async function changeVoice() {
   finally { changingVoice.value = false; }
 }
 const sampleId = computed(() => store.meta?.defaults?.[voicePick.value] ?? voicePick.value);
-const sampleState = computed(() => (sample.id === sampleId.value ? sample.state : ''));
-const listen = () => playSample(sampleId.value, toast);
 
 // ───── góp ý cho AI
 const note = ref('');
@@ -222,7 +225,7 @@ const conn = computed(() => store.meta?.connections ?? {});
             <div class="grid grid-cols-[minmax(0,1fr)_300px] gap-4">
               <section class="mds-card overflow-hidden">
                 <div v-if="st.hasVideo" class="bg-black">
-                  <video :key="bust" :src="`/api/films/${slug}/file?p=video&v=${bust}`" controls preload="metadata" class="aspect-video w-full" />
+                  <video :key="bust" :src="videoUrl()" controls preload="metadata" class="aspect-video w-full" />
                 </div>
                 <div v-else class="p-10">
                   <MEmptyState type="initial" :title="busy ? 'Đang dựng phim…' : 'Chưa có phim thành phẩm'" :description="busy ? 'Theo dõi tiến độ ở dải dưới cùng màn hình. Có thể tắt trang, việc vẫn chạy.' : 'Bấm Dựng phim: ứng dụng nhận nguồn, xem video, viết/tách lời thoại, sinh giọng, lập kế hoạch hình và render.'" />
@@ -240,6 +243,7 @@ const conn = computed(() => store.meta?.connections ?? {});
                   <template v-if="film.video?.parts"><dt class="text-[var(--mds-text-secondary)]">Video ghép</dt><dd class="break-all">{{ film.video.parts.map((x) => x.name).join(' → ') }}</dd></template>
                   <template v-if="film.scriptPath"><dt class="text-[var(--mds-text-secondary)]">Kịch bản</dt><dd class="break-all">{{ film.scriptPath }}<template v-if="film.scriptFile"> · {{ film.scriptFile }}</template></dd></template>
                   <dt class="text-[var(--mds-text-secondary)]">File phim</dt><dd class="break-all">{{ st.output || '—' }}</dd>
+                  <template v-if="d.usage"><dt class="text-[var(--mds-text-secondary)]">Token AI</dt><dd>{{ fmtNum(d.usage.tokens) }} token · {{ d.usage.calls }} lần gọi · quy đổi ≈ {{ d.usage.cost.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }} USD · <a href="#/thong-ke" class="text-[var(--mds-brand-600)] hover:underline">Xem thống kê</a></dd></template>
                 </dl>
                 <div v-if="pub.drive?.link || pub.vimeo?.link" class="flex flex-col gap-1 border-t border-[var(--mds-border-light)] pt-3">
                   <a v-if="pub.drive?.link" :href="pub.drive.link" target="_blank" rel="noopener" class="flex items-center gap-1 text-[var(--mds-brand-600)] hover:underline"><MIcon name="brand-google-drive" :size="16" />Xem trên Google Drive</a>
@@ -278,15 +282,13 @@ const conn = computed(() => store.meta?.connections ?? {});
                   <label class="field-label">Giọng đọc của phim</label>
                   <MCombobox v-model="voicePick" :options="voiceOptions" />
                 </div>
-                <MButton variant="secondary" :loading="sampleState === 'wait'" @click="listen">
-                  <template #icon><MIcon :name="sampleState === 'playing' ? 'player-stop' : 'volume'" :size="16" /></template>
-                  {{ sampleState === 'playing' ? 'Đang phát… (bấm để dừng)' : 'Nghe thử' }}
-                </MButton>
+                <SampleButton :voice-id="sampleId" />
                 <MButton variant="secondary" :disabled="voicePick === film.voice || busy" :loading="changingVoice" @click="changeVoice">
                   <template #icon><MIcon name="refresh" :size="16" /></template>
                   Đổi giọng {{ d.hasStoryboard ? 'và dựng lại tiếng' : '' }}
                 </MButton>
               </div>
+              <SampleHint :voice-id="sampleId" />
             </section>
 
             <section class="mds-card p-4">

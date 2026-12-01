@@ -17,7 +17,8 @@ import { useToast } from '../components/mds/toast.js';
 import { get, put, del, upload, fmtDate } from '../lib/api.js';
 import { store, loadMeta } from '../lib/store.js';
 import { GENDER } from '../lib/labels.js';
-import { playSample, stopSample, sample } from '../lib/sample.js';
+import { playSample, stopSample, sample, sampleClock } from '../lib/sample.js';
+import SampleHint from '../components/SampleHint.vue';
 
 const toast = useToast();
 const data = ref({ voices: [], regions: {} });
@@ -100,6 +101,10 @@ async function confirmRemove() {
   <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4 pt-3">
     <div class="mb-3 flex shrink-0 items-center justify-between gap-3">
       <h1 class="text-[20px] font-semibold leading-7">Giọng đọc</h1>
+    </div>
+    <div v-if="sample.state === 'playing'" class="mb-3 shrink-0 text-[13px]">
+      <span class="font-medium">Đang phát {{ sampleClock() }}</span>
+      <SampleHint :voice-id="sample.id" class="!mt-1" />
     </div>
     <MDataTable v-model:page="page" v-model:page-size="pageSize" :columns="columns" :rows="paged" :loading="loading" row-key="id" :total="rows.length" :has-next="page * pageSize < rows.length" class="min-h-0 flex-1" @refresh="load">
       <template #toolbar-search>

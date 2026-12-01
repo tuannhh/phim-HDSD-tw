@@ -19,8 +19,9 @@ import * as jobs from '../jobs.mjs';
 import * as pipeline from '../pipeline.mjs';
 import * as assets from '../assets.mjs';
 import * as voices from '../voices.mjs';
+import * as usage from '../usage.mjs';
 import * as script from '../steps/script.mjs';
-import { perf } from '../steps/render.mjs';
+import { perf, outName } from '../steps/render.mjs';
 import * as drive from './drive.mjs';
 import * as vimeo from './vimeo.mjs';
 import * as telegram from './telegram.mjs';
@@ -72,12 +73,12 @@ const fileName = (q) => {
 };
 
 /** gửi file (hỗ trợ Range để tua video/âm thanh trên trang) */
-function serveFile(req, res, f, { download = false } = {}) {
+function serveFile(req, res, f, { download = false, name = path.basename(f) } = {}) {
   let st;
   try { st = fs.statSync(f); } catch { throw new HttpError(404, 'Không thấy file.'); }
   if (!st.isFile()) throw new HttpError(404, 'Không thấy file.');
   const type = TYPES[path.extname(f).toLowerCase()] ?? 'application/octet-stream';
-  const base = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...(download ? { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(f))}` } : {}) };
+  const base = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...(download || name !== path.basename(f) ? { 'content-disposition': `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name)}` } : {}) };
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
   if (m && (m[1] || m[2])) {
     let a = m[1] ? +m[1] : st.size - +m[2], b = m[1] && m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
@@ -121,6 +122,7 @@ function filmDetail(slug) {
     uploads: exists(path.join(p.source, 'upload')) ? fs.readdirSync(path.join(p.source, 'upload')).filter((x) => !x.endsWith('.part')) : [],
     stills,
     publish: pipeline.publishInfo(slug),
+    usage: usage.forFilm(slug),
     log: jobs.lastLogOf(slug).slice(-400),
   };
 }
@@ -221,6 +223,14 @@ on('DELETE', '/api/films/:slug/upload', (req, q, m) => {
   writeJSON(p.film, { ...film, scriptFiles: (film.scriptFiles ?? []).filter((x) => x !== f) });
   return filmDetail(m.slug);
 });
+// video thành phẩm. Đường dẫn kết thúc bằng "<tên phim>.mp4" để nút tải của trình phát video (và Lưu thành…) đặt đúng tên phim,
+// không ra "file". Tên lấy từ tên phim hiện tại, kể cả bản render cũ mang tên khác.
+on('GET', '/api/films/:slug/video/:name', (req, q, m, res) => {
+  const f = films.getStatus(m.slug).file;
+  if (!f || !exists(f)) throw new HttpError(404, 'Chưa có phim.');
+  serveFile(req, res, f, { download: q.get('dl') === '1', name: `${outName(films.get(m.slug))}.mp4` });
+  return undefined;
+});
 // file trong thư mục phim cho trang xem: video thành phẩm, ảnh duyệt, lời đọc từng câu, logo
 on('GET', '/api/films/:slug/file', (req, q, m, res) => {
   const p = P(m.slug);
@@ -248,8 +258,17 @@ on('POST', '/api/films/:slug/suggest', async (req, q, m) => {
   needClaude();
   const f = films.get(m.slug);
   const lines = script.speakable(m.slug).map((l) => l.text).join(' ');
-  const text = await ai.ask(`Viết mô tả ngắn (2–4 câu, tiếng Việt, giọng trang trọng của MISA, không emoji, không hashtag) cho video hướng dẫn sử dụng "${f.title}" của phần mềm ${f.product} để đăng Vimeo. Nội dung video: ${lines.slice(0, 3000)}\nChỉ trả về đoạn mô tả.`);
+  const text = await ai.ask(`Viết mô tả ngắn (2–4 câu, tiếng Việt, giọng trang trọng của MISA, không emoji, không hashtag) cho video hướng dẫn sử dụng "${f.title}" của phần mềm ${f.product} để đăng Vimeo. Nội dung video: ${lines.slice(0, 3000)}\nChỉ trả về đoạn mô tả.`, { film: m.slug });
   return { description: text.slice(0, 5000) };
+});
+
+// ───────── thống kê token AI (để ước lượng tài khoản Claude cho các TW)
+const filmTitle = (slug) => { try { const f = films.get(slug); return { title: f.title, product: f.product }; } catch { return slug ? { title: `${slug} (đã xoá)`, product: '' } : null; } };
+on('GET', '/api/usage', (req, q) => usage.summary({ days: Math.max(0, Math.min(3650, +(q.get('days') ?? 0) || 0)), titleOf: filmTitle }));
+on('GET', '/api/usage.csv', (req, q, m, res) => {
+  const data = Buffer.from(usage.csv(filmTitle), 'utf8');
+  res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-length': data.length, 'cache-control': 'no-store', 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`thong-ke-token-${new Date().toISOString().slice(0, 10)}.csv`)}` });
+  res.end(data);
 });
 
 on('GET', '/api/job', (req, q) => jobs.snapshot(+(q.get('from') ?? 0) || 0));
@@ -402,6 +421,8 @@ export function main() {
     // máy mới cài: sinh sẵn câu mẫu các giọng để "Nghe thử" phát ngay, không phải chờ việc dựng phim
     const py = VIENEU_PY();
     if (py && exists(py) && voices.missingPresetSamples().length) enqueueSamples('auto');
+    // lần dựng phim trước khi có thống kê token: nhập lại từ transcript của Claude Code (chỉ phiên chưa có)
+    try { const n = usage.importTranscripts(); if (n) console.log(`Thống kê token: nhập ${n} lần gọi AI cũ từ transcript Claude Code.`); } catch (e) { console.error('Không nhập được transcript:', e.message); }
   });
   jobs.onFinish((j, log) => telegram.jobFinished(j, log));
   const stop = () => { console.log('Dừng máy chủ…'); jobs.stop(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };

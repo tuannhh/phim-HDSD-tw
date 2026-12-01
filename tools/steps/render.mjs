@@ -154,7 +154,8 @@ function srt(slug, file) {
   fs.writeFileSync(file, tl.lines.map((l, i) => `${i + 1}\n${ts(l.voice)} --> ${ts(l.voice + l.vdur)}\n${text[l.id] ?? ''}\n`).join('\n'));
 }
 
-export const outName = (film) => safeName(`${film.title}${film.product ? ` - ${film.product}` : ''}`);
+// tên file phim = đúng tên phim người dùng đặt (thư mục output đã chia theo sản phẩm)
+export const outName = (film) => safeName(film.title);
 
 /** render cả phim → out/<tên>.mp4 (+ .srt nếu chọn). audioOnly: ghép tiếng mới vào hình của bản trước. */
 export async function video(slug, { log = console.log, signal, audioOnly = false } = {}) {

@@ -6,6 +6,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { which, spawnBin, spawnBinSync, IS_WIN, ROOT } from './platform.mjs';
 import { readConf, writeConf, projectsDir, dataDir } from './config.mjs';
+import * as usage from './usage.mjs';
+import { jobContext } from './jobs.mjs';
 
 export const BIN = () => process.env.PHIM_CLAUDE_BIN || which('claude');
 
@@ -117,7 +119,9 @@ export function runClaude(prompt, role, { log = console.log, signal, web = false
     const child = spawnBin(bin, claudeArgs(prompt, role, { web, addDirs, film }), { cwd, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     const kill = () => child.kill();
     signal?.addEventListener('abort', kill, { once: true });
-    let summary = '', failed = '';
+    let summary = '', failed = '', result = null;
+    const msgs = new Map(); // usage từng tin nhắn — dự phòng khi bị dừng giữa chừng (không có dòng result)
+    const job = jobContext();
     const rel = (s) => String(s).replaceAll(ROOT + path.sep, '').replaceAll(ROOT + '/', '');
     let buf = '';
     child.stdout.setEncoding('utf8');
@@ -126,6 +130,7 @@ export function runClaude(prompt, role, { log = console.log, signal, web = false
       const lines = buf.split(/\r?\n/); buf = lines.pop();
       for (const line of lines) {
         let m; try { m = JSON.parse(line); } catch { if (line.trim()) log(line); continue; }
+        if (m.type === 'assistant' && m.message?.usage) msgs.set(m.message.id, { model: m.message.model, usage: m.message.usage });
         if (m.type === 'assistant')
           for (const c of m.message?.content ?? []) {
             if (c.type === 'text' && c.text.trim()) log(c.text.trim());
@@ -135,7 +140,7 @@ export function runClaude(prompt, role, { log = console.log, signal, web = false
               log(`  ▸ ${c.name}${d ? `: ${rel(String(d)).split('\n')[0].slice(0, 160)}` : ''}`);
             }
           }
-        if (m.type === 'result') { if (m.is_error) failed = m.result || 'Claude báo lỗi'; else summary = m.result ?? ''; }
+        if (m.type === 'result') { result = m; if (m.is_error) failed = m.result || 'Claude báo lỗi'; else summary = m.result ?? ''; }
       }
     });
     child.stderr.setEncoding('utf8');
@@ -143,6 +148,8 @@ export function runClaude(prompt, role, { log = console.log, signal, web = false
     child.on('error', no);
     child.on('close', (code) => {
       signal?.removeEventListener('abort', kill);
+      const u = result ? usage.fromResult(result) : { models: usage.fromMessages(msgs), turns: msgs.size, ms: 0, session: '' };
+      usage.record({ role, film: film ?? null, job, ...u, ok: !failed && code === 0 && !signal?.aborted });
       if (signal?.aborted) return no(Object.assign(new Error('Đã dừng'), { aborted: true }));
       if (failed || code !== 0) {
         const msg = failed || `claude dừng với mã ${code}`;
@@ -156,7 +163,7 @@ export function runClaude(prompt, role, { log = console.log, signal, web = false
 }
 
 /** Hỏi nhanh một câu (không công cụ), trả văn bản. Dùng cho gợi ý mô tả Vimeo… */
-export function ask(prompt, { role = 'quick', signal } = {}) {
+export function ask(prompt, { role = 'quick', signal, film = null } = {}) {
   const bin = BIN();
   if (!bin) return Promise.reject(new Error('Máy chưa cài Claude Code.'));
   const c = aiConfig()[role];
@@ -165,7 +172,7 @@ export function ask(prompt, { role = 'quick', signal } = {}) {
     let out = '';
     ch.stdout.setEncoding('utf8'); ch.stdout.on('data', (d) => { out += d; });
     ch.on('error', no);
-    ch.on('close', () => { try { const j = JSON.parse(out); if (j.is_error) no(new Error(j.result || 'Claude báo lỗi')); else ok(String(j.result ?? '').trim()); } catch { no(new Error('Claude không trả lời đúng dạng.')); } });
+    ch.on('close', () => { try { const j = JSON.parse(out); usage.record({ role, film, job: jobContext(), ...usage.fromResult(j), ok: !j.is_error }); if (j.is_error) no(new Error(j.result || 'Claude báo lỗi')); else ok(String(j.result ?? '').trim()); } catch { no(new Error('Claude không trả lời đúng dạng.')); } });
   });
 }
 

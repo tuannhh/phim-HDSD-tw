@@ -49,8 +49,9 @@ Model nên lưu ở ổ D: đặt biến `HF_HOME=D:\hf-cache`.
    - **Kịch bản và giọng**: sửa lời, nghe từng câu, sửa cách đọc, đổi giọng rồi bấm "Lưu và sinh lại giọng". Ứng dụng chỉ sinh lại câu đã đổi. Nếu hình không đổi thì chỉ render lại phần tiếng.
    - **Góp ý cho AI**: viết góp ý như góp ý cho người dựng; AI sửa và dựng lại.
    - **Xuất bản**: đẩy lên Google Drive hoặc Vimeo (đặt tiêu đề, mô tả, quyền xem). Đẩy lại sẽ giữ nguyên link.
-4. **Nghe thử giọng**: câu mẫu của 25 giọng VieNeu có sẵn trong repo (`assets/voice-samples`), bấm là nghe ngay; bấm lần nữa để dừng.
-5. **Giọng đọc › Clone giọng mới**: tải file ghi âm 3–8 giây của một người nói, đặt tên để dùng cho các phim sau.
+4. **Nghe thử giọng**: câu mẫu của 25 giọng VieNeu có sẵn trong repo (`assets/voice-samples`), bấm là nghe ngay; bấm lần nữa để dừng. Nút hiện giây đang phát; nếu giây chạy mà không nghe tiếng, kiểm tra tab có bị tắt tiếng và âm lượng Windows.
+5. **Thống kê token**: menu trái › Thống kê token cho biết mỗi lần dựng phim tốn bao nhiêu token Claude (và quy đổi theo giá API), theo bước và theo phim; bấm "Tải CSV" để gửi số liệu. Dùng để ước lượng gói tài khoản Claude cho từng TW.
+6. **Giọng đọc › Clone giọng mới**: tải file ghi âm 3–8 giây của một người nói, đặt tên để dùng cho các phim sau.
 
 ### Telegram
 

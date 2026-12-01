@@ -19,7 +19,8 @@ import { useToast } from '../components/mds/toast.js';
 import { get, post, put, del, upload, fmtBytes } from '../lib/api.js';
 import { store, loadMeta } from '../lib/store.js';
 import { GENDER } from '../lib/labels.js';
-import { playSample, stopSample, sample } from '../lib/sample.js';
+import SampleButton from '../components/SampleButton.vue';
+import SampleHint from '../components/SampleHint.vue';
 
 const props = defineProps({ slug: { type: String, default: null } });
 const toast = useToast();
@@ -74,9 +75,6 @@ const voiceModes = computed(() => [
   { value: 'other', label: 'Chọn giọng khác' },
 ]);
 const sampleId = computed(() => meta.value?.defaults?.[form.voice] ?? form.voice);
-const sampleState = computed(() => (sample.id === sampleId.value ? sample.state : ''));
-const listen = () => playSample(sampleId.value, toast);
-onBeforeUnmount(stopSample);
 
 // kịch bản
 const scriptTab = ref('paste');
@@ -346,11 +344,9 @@ const connections = computed(() => meta.value?.connections ?? {});
             <div v-if="voiceMode === 'other'" class="w-[440px]">
               <MCombobox v-model="voicePick" :options="voiceOptions" placeholder="Chọn giọng VieNeu hoặc giọng đã clone" />
             </div>
-            <MButton variant="secondary" :loading="sampleState === 'wait'" @click="listen">
-              <template #icon><MIcon :name="sampleState === 'playing' ? 'player-stop' : 'volume'" :size="16" /></template>
-              {{ sampleState === 'playing' ? 'Đang phát… (bấm để dừng)' : 'Nghe thử' }}
-            </MButton>
+            <SampleButton :voice-id="sampleId" />
           </div>
+          <SampleHint :voice-id="sampleId" />
           <p class="field-hint">Đọc tiếng Việt theo quy tắc của TW (anh/chị, tên tiếng Anh, viết tắt…). Cách đọc riêng từng từ sửa ở tab Kịch bản của phim.</p>
         </section>
 

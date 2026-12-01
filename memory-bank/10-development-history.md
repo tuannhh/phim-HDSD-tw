@@ -81,3 +81,11 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - Lỗi EPERM khi ghi `film.json` do Google Drive giữ file (bẫy #13).
 
 **Test:** 16/16 test qua.
+
+**Phản hồi TW lần 3 (01/12), đã làm:**
+- Thống kê token AI mỗi lần dựng phim để ước lượng cấp tài khoản Claude cho các TW: trang "Thống kê token", dòng "Token AI" ở trang chi tiết phim, tải CSV. Nhập lại 2 lần dựng phim cũ từ transcript Claude Code: trung bình ≈ 2,46 triệu token / ≈ 2 USD mỗi phim.
+- Tên file tải về = tên phim (bẫy #15).
+- Nghe thử vẫn không nghe tiếng: hiện đồng hồ phát + lời nhắc kiểm tra âm thanh (bẫy #16). TW xác nhận đã nghe được.
+- Câu mẫu đọc "MISA" thành "mờ i ét a": chuẩn hoá câu mẫu như lời phim và sinh lại 25 file mẫu (bẫy #17).
+
+**Test:** thêm `tests/usage.test.mjs`. Tổng 22/22 test qua.
