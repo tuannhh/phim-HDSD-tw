@@ -20,6 +20,7 @@
 ## Bộ cài .exe (`installer/phim-hdsd-tw.iss`)
 
 - Đóng gói: `npm run build:installer` (`tools/windows/build-installer.mjs`, cần Inno Setup 6). Chép file git theo dõi và file mới chưa bị .gitignore vào `dist-installer/stage/app`, chép `<dữ liệu>/assets` (kho logo/intro/outro, kể cả `.git`) vào `stage/data`, gọi ISCC. Ra `dist-installer/PhimHDSD-TW-Setup-<version>.exe` (~56 MB, gitignore). Phiên bản lấy từ `package.json`.
+- Phát hành: GitHub Releases của repo (riêng tư), tag `v<version>` trỏ đúng commit đã đóng gói. `gh release create --target` cần mã commit đầy đủ (mã rút gọn báo lỗi 422). Bản đầu: v1.0.0 (commit fff1559).
 - Không cần quyền quản trị (`PrivilegesRequired=lowest`); winget tự hỏi UAC khi cài Node.js/ffmpeg.
 - Thư mục mặc định: `PhimHDSD` ở ổ không phải ổ hệ thống còn trống nhiều nhất (tối thiểu 10 GB), không có thì ổ hệ thống. TW đổi được ở trang chọn thư mục.
 - Sau khi chép file: chạy `setup.ps1 -Yes -FromInstaller -DataDir {app}` (thêm `-Autostart` nếu chọn). Kho `data\assets` chỉ chép khi chưa có (`onlyifdoesntexist`), không gỡ khi gỡ ứng dụng.

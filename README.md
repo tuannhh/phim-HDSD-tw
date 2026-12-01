@@ -14,12 +14,12 @@ Máy mới chỉ cần mạng và quyền cài phần mềm (winget có sẵn tr
 
 ### Cách 1: bộ cài .exe (dễ nhất)
 
-1. Chép file **`PhimHDSD-TW-Setup-<phiên bản>.exe`** sang máy mới rồi bấm đúp.
+1. Tải file **`PhimHDSD-TW-Setup-<phiên bản>.exe`** ở [Releases](https://github.com/tuannhh/phim-HDSD-tw/releases/latest) (repo riêng tư: cần tài khoản GitHub có quyền), hoặc chép file từ máy khác, rồi bấm đúp.
 2. Chọn **thư mục cài**. Mặc định là `PhimHDSD` ở ổ (không phải ổ C) còn nhiều chỗ trống nhất, ví dụ `E:\PhimHDSD`; đổi được sang chỗ khác. Ứng dụng, phim đang làm, phim thành phẩm, VieNeu-TTS và model giọng đọc đều nằm trong thư mục này (cần khoảng 8 GB).
 3. Bấm **Cài đặt**. Sau khi chép file, một cửa sổ lệnh mở ra để cài phần mềm và thư viện (bảng dưới). Đừng đóng cửa sổ đó.
 4. Mở ứng dụng bằng biểu tượng **Phim HDSD TW** (menu Start hoặc màn hình nền). Lần đầu bấm **Đăng nhập Claude Code**.
 
-Bộ cài có sẵn mã nguồn, logo sản phẩm, font, mẫu 25 giọng và kho intro/outro/tag "Dữ liệu mẫu" của MISA, nên không cần tài khoản GitHub. Cài bản mới: chạy bộ cài mới vào đúng thư mục cũ, dữ liệu được giữ nguyên. Gỡ cài đặt (Settings › Apps) giữ lại `data\`, `output\`, `hf-cache\`.
+Bộ cài có sẵn mã nguồn, logo sản phẩm, font, mẫu 25 giọng và kho intro/outro/tag "Dữ liệu mẫu" của MISA, nên khi cài không cần GitHub. Cài bản mới: chạy bộ cài mới vào đúng thư mục cũ, dữ liệu được giữ nguyên. Gỡ cài đặt (Settings › Apps) giữ lại `data\`, `output\`, `hf-cache\`.
 
 Đóng gói bộ cài (trên máy có mã nguồn và Inno Setup 6, `winget install JRSoftware.InnoSetup`):
 
@@ -27,7 +27,11 @@ Bộ cài có sẵn mã nguồn, logo sản phẩm, font, mẫu 25 giọng và k
 npm run build:installer
 ```
 
-File ra ở `dist-installer\` (không đưa lên GitHub).
+File ra ở `dist-installer\` (không commit). Phát hành bản mới: tăng `version` trong `package.json`, commit, push, đóng gói, rồi đưa lên Releases:
+
+```powershell
+gh release create v1.0.1 dist-installer\PhimHDSD-TW-Setup-1.0.1.exe --title "Phim HDSD TW 1.0.1" --notes "Thay đổi chính…"
+```
 
 ### Cách 2: clone từ GitHub
 
