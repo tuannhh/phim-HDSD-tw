@@ -98,7 +98,7 @@ const downloadCsv = () => window.open('/api/usage.csv', '_blank');
       <h1 class="text-[20px] font-semibold leading-7">Thống kê token AI</h1>
     </div>
 
-    <MDataTable v-model:page="page" v-model:page-size="pageSize" :columns="columns" :rows="paged" :loading="loading" row-key="key" :total="rows.length" :has-next="page * pageSize < rows.length" class="min-h-0 flex-1" @refresh="load">
+    <MDataTable v-model:page="page" v-model:page-size="pageSize" :columns="columns" :rows="paged" :loading="loading" row-key="key" :total="rows.length" :has-next="page * pageSize < rows.length" :toolbar-icons="false" class="min-h-0 flex-1">
       <template #kpi>
         <div class="grid grid-cols-2 gap-3 pb-1 xl:grid-cols-4">
           <div class="rounded-lg border border-[var(--mds-border-light)] p-3">

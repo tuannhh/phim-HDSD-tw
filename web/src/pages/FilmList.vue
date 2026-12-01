@@ -99,9 +99,9 @@ async function confirmDelete() {
       :has-next="page * pageSize < filtered.length"
       :loading="loading"
       row-key="slug"
+      :toolbar-icons="false"
       class="min-h-0 flex-1"
       @row-click="open"
-      @refresh="load"
     >
       <template #toolbar-search>
         <div class="w-[320px]"><MInput v-model="q" placeholder="Tìm theo tên phim, sản phẩm" clearable /></div>

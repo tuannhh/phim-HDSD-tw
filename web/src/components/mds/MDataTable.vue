@@ -29,6 +29,8 @@ const props = defineProps({
   selected: { type: Array, default: () => [] },
   // v-model:kpiCollapsed — thu/mở hàng KPI (slot #kpi) bằng CollapseExpandPanel
   kpiCollapsed: { type: Boolean, default: false },
+  // false = ẩn cụm icon Làm mới/Xuất file/Thiết lập cột/Bộ lọc trên toolbar (bảng nhỏ không dùng các chức năng này)
+  toolbarIcons: { type: Boolean, default: true },
 })
 
 const emit = defineEmits([
@@ -233,6 +235,7 @@ function changePageSize(e) {
       </div>
 
       <div v-else class="flex items-center gap-1">
+        <template v-if="toolbarIcons">
         <button
           type="button"
           title="Làm mới"
@@ -266,6 +269,7 @@ function changePageSize(e) {
           <MIcon name="filter" :size="16" />
         </button>
         <span v-if="slots['toolbar-actions']" class="mx-1 h-5 w-px shrink-0 bg-[var(--mds-border)]" />
+        </template>
         <slot name="toolbar-actions" />
       </div>
     </div>

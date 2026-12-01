@@ -106,7 +106,7 @@ async function confirmRemove() {
       <span class="font-medium">Đang phát {{ sampleClock() }}</span>
       <SampleHint :voice-id="sample.id" class="!mt-1" />
     </div>
-    <MDataTable v-model:page="page" v-model:page-size="pageSize" :columns="columns" :rows="paged" :loading="loading" row-key="id" :total="rows.length" :has-next="page * pageSize < rows.length" class="min-h-0 flex-1" @refresh="load">
+    <MDataTable v-model:page="page" v-model:page-size="pageSize" :columns="columns" :rows="paged" :loading="loading" row-key="id" :total="rows.length" :has-next="page * pageSize < rows.length" :toolbar-icons="false" class="min-h-0 flex-1">
       <template #toolbar-search>
         <div class="w-[240px]"><MInput v-model="q" placeholder="Tìm giọng" clearable /></div>
         <MTabs v-model="filter" :tabs="filters" variant="pill" />

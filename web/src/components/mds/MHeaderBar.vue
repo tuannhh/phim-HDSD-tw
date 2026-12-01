@@ -10,6 +10,8 @@ const props = defineProps({
   appName: { type: String, default: '' },
   companyName: { type: String, default: '' },
   searchPlaceholder: { type: String, default: 'Tìm kiếm' },
+  // false = ẩn ô tìm kiếm giữa header (app nhỏ đã có ô tìm ngay trên bảng); vẫn giữ khoảng trống để cụm tiện ích nằm bên phải
+  showSearch: { type: Boolean, default: true },
   notificationCount: { type: Number, default: 0 },
   chatCount: { type: Number, default: 0 },
   assistant: { type: Object, default: null },
@@ -63,7 +65,7 @@ function initials(name) {
   return (words.length >= 2 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).toUpperCase()
 }
 function onGlobalKeydown(event) {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+  if (props.showSearch && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
     searchInput.value?.focus()
   }
@@ -109,7 +111,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
     </div>
 
     <div class="flex min-w-0 flex-1 justify-center px-2">
-      <div class="relative w-full max-w-[500px]">
+      <div v-if="showSearch" class="relative w-full max-w-[500px]">
         <input ref="searchInput" v-model="searchText" type="search" :placeholder="searchPlaceholder" class="peer h-8 w-full rounded-lg pl-9 pr-3 outline-none transition-colors" :class="searchClass" @focus="onSearchFocus" @keydown.enter="onSearchEnter" />
         <MIcon name="search" :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" :class="searchIconClass" />
       </div>

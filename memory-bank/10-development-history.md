@@ -109,3 +109,4 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 
 **Test:** 35/35 test qua.
 - Clone về là cài được: `setup.cmd` tự cài Node.js, ffmpeg, git, uv, Claude Code, thư viện, trình duyệt render, VieNeu-TTS (đúng commit đã kiểm) + model v3 Turbo, kho intro/outro (`tools/vieneu-setup.mjs`, bẫy #23). Đã thử cài từ bản clone sạch: doctor đạt hết, sinh được giọng đọc.
+- Giao diện gọn hơn: bỏ ô tìm kiếm giữa thanh tiêu đề (`MHeaderBar :show-search="false"`) và cụm icon Làm mới/Xuất file/Thiết lập cột/Bộ lọc trên bảng Phim, Giọng đọc, Thống kê token (`MDataTable :toolbar-icons="false"`). Tìm phim dùng ô tìm ngay trên bảng.
