@@ -246,3 +246,24 @@ Mọi lần so khớp đều chuẩn hoá NFC (tiếng Việt gõ kiểu tổ h�
 - `authStatus` đọc JSON trước; chỉ báo lỗi khi không đọc được JSON và mã thoát khác 0.
 
 Kiểm tra: chạy `authStatus` với `CLAUDE_CONFIG_DIR` trỏ thư mục rỗng phải ra `loggedIn: false` và không có `error`.
+
+## 25. Cửa sổ cài đặt hiện ô vuông thay cho chữ tiếng Việt ("Ch▯a có ffmpeg", "Th▯ vi▯n npm")
+
+**Triệu chứng:** Cửa sổ lệnh do bộ cài mở (powershell.exe, conhost) mất các chữ ư, ệ, ể, ậ và dấu ✓, nhưng đ, ã, ă vẫn hiện.
+
+**Nguyên nhân gốc rễ:** Không phải lỗi mã hoá: Node ghi Unicode thẳng ra console. Font mặc định của conhost (Lucida Console) không có glyph cho các chữ đó và ký hiệu ✓ ✗ →.
+
+**Cách xử lý:** `setup.ps1` đặt `PHIM_ASCII=1`. `platform.mjs` khi thấy biến này thì bọc `process.stdout/stderr.write` bằng `ascii()`: bỏ dấu, ✓→OK, ✗→X, ⚠→!, →→->, ký tự lạ thành "?". Các lệnh node chạy trong lúc cài (doctor, vieneu-setup, tải kho) in không dấu. Giao diện web và Telegram không bị ảnh hưởng.
+
+## 26. Cài xong ffmpeg bằng winget nhưng doctor vẫn báo "Chưa có ffmpeg"
+
+**Triệu chứng:** Bộ cài chạy trên máy mới: bước "Kiem tra ffmpeg" của setup.ps1 qua, nhưng `doctor.mjs` ngay sau đó báo chưa có ffmpeg và ffprobe.
+
+**Nguyên nhân gốc rễ:** Tiến trình mở từ Explorer/bộ cài mang PATH cũ. winget ghi thư mục bin của Gyan.FFmpeg vào PATH người dùng trong registry, hoặc chỉ tạo link trong `WinGet\Links`. Tiến trình đang chạy không tự nhận thay đổi đó. Máy chủ mở bằng `start.cmd` cũng có thể gặp, làm bước render không tìm thấy ffmpeg.
+
+**Cách xử lý:**
+- `platform.mjs` (`fixWinPath`, chạy khi import): thêm vào `process.env.PATH` các thư mục PATH đang lưu trong registry (HKLM và HKCU, mở rộng `%BIẾN%`), `WinGet\Links`, `Program Files\nodejs` và `WinGet\Packages\Gyan.FFmpeg*\*\bin`. Chỉ thêm, không bỏ. Tắt bằng `PHIM_NO_PATH_FIX=1`.
+- `which` coi symlink không đọc được đích vẫn là có lệnh.
+- `setup.ps1`: `Refresh-Path` ngay từ đầu và thêm hai thư mục winget nói trên.
+
+Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` vẫn phải ra đường dẫn.

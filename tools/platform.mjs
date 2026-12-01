@@ -22,7 +22,8 @@ const norm = (p) => (IS_WIN ? p.toLowerCase() : p);
 /** true khi file này là script đang được chạy trực tiếp (node file.mjs), không phải được import. */
 export const isMain = (metaUrl) => !!process.argv[1] && norm(real(fileURLToPath(metaUrl))) === norm(real(process.argv[1]));
 
-const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+// symlink của winget (thư mục Links) mà không đọc được đích vẫn tính là có: Windows chạy được qua link
+const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } } };
 const SCRIPT = /\.(c|m)?js$/i;
 const SHELL = /\.(cmd|bat)$/i;
 
@@ -95,3 +96,53 @@ export function probe(name, args = []) {
  *  ("Cannot connect to D: resolve failed") khi Git\usr\bin đứng trước trong PATH */
 const SYS_TAR = path.join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe');
 export const TAR = IS_WIN && fs.existsSync(SYS_TAR) ? SYS_TAR : 'tar';
+
+/** Chữ không dấu (cửa sổ lệnh của bộ cài dùng font thiếu ư, ệ, ✓…): bỏ dấu, đổi ký hiệu sang ASCII, ký tự khác thành "?" */
+export const ascii = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+  .replace(/[✓✔]/g, 'OK').replace(/[✗✘]/g, 'X').replace(/⚠/g, '!').replace(/→/g, '->').replace(/…/g, '...')
+  .replace(/[—–]/g, '-').replace(/[·•]/g, '-').replace(/›/g, '>').replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
+  .replace(/[^\x00-\x7f]/g, '?');
+// setup.ps1 đặt PHIM_ASCII=1: mọi dòng in ra (cả tiến trình con qua onLine → console.log) thành không dấu
+if (process.env.PHIM_ASCII === '1') {
+  for (const st of [process.stdout, process.stderr]) {
+    const write = st.write.bind(st);
+    st.write = (chunk, ...rest) => write(typeof chunk === 'string' ? ascii(chunk) : chunk, ...rest);
+  }
+}
+
+// Windows: tiến trình mở từ cửa sổ/biểu tượng cũ mang PATH cũ, nên phần mềm vừa cài bằng winget (ffmpeg, uv, Node)
+// chưa thấy. Bổ sung PATH đang lưu trong registry (máy + người dùng), thư mục Links của winget và thư mục bin của
+// gói ffmpeg winget (phòng khi winget chưa kịp ghi PATH). Chỉ thêm, không bỏ gì.
+function regPath(key) {
+  const reg = path.join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'reg.exe');
+  const r = spawnSync(reg, ['query', key, '/v', 'Path'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+  const m = /^\s*Path\s+REG_(?:EXPAND_)?SZ\s+(.*)$/im.exec(r.stdout || '');
+  return m ? m[1].trim().replace(/%([^%]+)%/g, (all, v) => process.env[v] ?? all) : '';
+}
+function wingetBins() {
+  const pk = path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData/Local'), 'Microsoft/WinGet/Packages');
+  const out = [];
+  let dirs = [];
+  try { dirs = fs.readdirSync(pk).filter((d) => /^Gyan\.FFmpeg/i.test(d)); } catch { return out; }
+  for (const d of dirs) {
+    let subs = [];
+    try { subs = fs.readdirSync(path.join(pk, d)); } catch { continue; }
+    for (const s of subs) { const b = path.join(pk, d, s, 'bin'); if (isFile(path.join(b, 'ffmpeg.exe'))) out.push(b); }
+  }
+  return out;
+}
+export function fixWinPath() {
+  if (!IS_WIN) return;
+  const cur = (process.env.PATH ?? '').split(';').filter(Boolean);
+  const key = (p) => p.toLowerCase().replace(/[\/]+$/, '');
+  const seen = new Set(cur.map(key));
+  const links = path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData/Local'), 'Microsoft/WinGet/Links');
+  const extra = [
+    ...regPath('HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').split(';'),
+    ...regPath('HKCU\Environment').split(';'),
+    links, path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'nodejs'), ...wingetBins(),
+  ].map((p) => p.trim()).filter((p) => p && !p.includes('%') && !seen.has(key(p)) && fs.existsSync(p));
+  for (const p of extra) seen.add(key(p));
+  if (extra.length) process.env.PATH = [...cur, ...new Set(extra)].join(';');
+}
+if (IS_WIN && process.env.PHIM_NO_PATH_FIX !== '1') fixWinPath();

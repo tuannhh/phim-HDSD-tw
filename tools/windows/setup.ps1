@@ -17,9 +17,17 @@ $ErrorActionPreference = 'Stop'
 $Root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 Set-Location $Root
 $Host.UI.RawUI.WindowTitle = 'Cai dat Phim HDSD TW'
+# font mac dinh cua cua so lenh thieu u, e, dau tick...: cac lenh node trong luc cai in chu khong dau (tools/platform.mjs)
+$env:PHIM_ASCII = '1'
 function Say($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 function Have($c) { [bool](Get-Command $c -ErrorAction SilentlyContinue) }
-function Refresh-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
+function Refresh-Path {
+  $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+  # winget co khi chi tao link trong WinGet\Links, hoac chua kip ghi PATH cho goi ffmpeg
+  $extra = @(Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links')
+  $extra += Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages\Gyan.FFmpeg*\*\bin') -Directory -ErrorAction SilentlyContinue | ForEach-Object FullName
+  foreach ($d in $extra) { if ($d -and (Test-Path $d) -and ($env:Path -notlike "*$d*")) { $env:Path += ";$d" } }
+}
 function Need-Winget($what) { if (-not (Have 'winget')) { throw "Chua co $what va may khong co winget. Cai $what thu cong roi chay lai setup.cmd" } }
 function Winget-Install($id) {
   winget install --id $id -e --silent --accept-source-agreements --accept-package-agreements
@@ -27,6 +35,7 @@ function Winget-Install($id) {
 }
 
 $ok = $false
+Refresh-Path  # bo cai mo tu Explorer co the mang PATH cu
 try {
   Say 'Kiem tra Node.js'
   if (-not (Have 'node')) { Need-Winget 'Node.js'; Winget-Install 'OpenJS.NodeJS.LTS' }
