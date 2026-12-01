@@ -49,7 +49,7 @@ Model nên lưu ở ổ D: đặt biến `HF_HOME=D:\hf-cache`.
    - **Kịch bản và giọng**: sửa lời, nghe từng câu, sửa cách đọc, đổi giọng rồi bấm "Lưu và sinh lại giọng". Ứng dụng chỉ sinh lại câu đã đổi. Nếu hình không đổi thì chỉ render lại phần tiếng.
    - **Góp ý cho AI**: viết góp ý như góp ý cho người dựng; AI sửa và dựng lại.
    - **Xuất bản**: đẩy lên Google Drive hoặc Vimeo (đặt tiêu đề, mô tả, quyền xem). Đẩy lại sẽ giữ nguyên link.
-4. **Nghe thử giọng**: lần đầu chạy, ứng dụng tự đọc câu mẫu cho cả 25 giọng VieNeu (khoảng 2 phút), sau đó bấm là nghe ngay.
+4. **Nghe thử giọng**: câu mẫu của 25 giọng VieNeu có sẵn trong repo (`assets/voice-samples`), bấm là nghe ngay; bấm lần nữa để dừng.
 5. **Giọng đọc › Clone giọng mới**: tải file ghi âm 3–8 giây của một người nói, đặt tên để dùng cho các phim sau.
 
 ### Telegram
@@ -103,6 +103,7 @@ node tools/phim.mjs new --product "AMIS Lịch" --title "Kết nối Zimbra" --s
 node tools/phim.mjs <mã> make | script [tw|help] | voicefix | fix "góp ý" | render | publish drive|vimeo
 node tools/phim.mjs <mã> check | stills s3 12.5 | frame 63.2 [x,y,w,h]   (công cụ AI dùng khi lập kế hoạch hình)
 node tools/doctor.mjs [--fix]
+node tools/build-voice-samples.mjs [--force]   (sinh lại file Nghe thử của giọng có sẵn, khi đổi câu mẫu hoặc thêm giọng)
 node tools/autostart.mjs status | on | off | boot-on | boot-off
 ```
 

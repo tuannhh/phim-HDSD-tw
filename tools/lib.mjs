@@ -7,12 +7,24 @@ import { projectsDir } from './config.mjs';
 export const readJSON = (f, fallback) => {
   try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (fallback !== undefined) return fallback; throw e; }
 };
+const LOCKED = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/** ghi JSON an toàn: ghi file tạm rồi đổi tên. Trên Windows, Google Drive/antivirus hay giữ khoá file vừa ghi
+ *  vài trăm ms → rename báo EPERM. Thử lại tới ~3 giây; vẫn khoá thì ghi đè trực tiếp (bẫy #13). */
 export function writeJSON(f, v, pretty = true) {
   fs.mkdirSync(path.dirname(f), { recursive: true });
+  const data = JSON.stringify(v, null, pretty ? 1 : 0);
   const tmp = `${f}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(v, null, pretty ? 1 : 0));
-  fs.renameSync(tmp, f);
-  return v;
+  fs.writeFileSync(tmp, data);
+  for (let i = 0; ; i++) {
+    try { fs.renameSync(tmp, f); return v; } catch (e) {
+      if (!LOCKED.has(e.code)) { fs.rmSync(tmp, { force: true }); throw e; }
+      if (i < 12) { pause(50 * (i + 1)); continue; }
+      fs.writeFileSync(f, data);
+      fs.rmSync(tmp, { force: true });
+      return v;
+    }
+  }
 }
 
 // "Hướng dẫn kết nối Zimbra" → "huong-dan-ket-noi-zimbra"

@@ -74,3 +74,10 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - **Lỗi Nghe thử** (bẫy #12): giờ sinh sẵn câu mẫu cho 25 giọng, mất 110 giây.
 
 **Test:** thêm `tests/ingest.test.mjs` (ghép video, lọc tên file, đường dẫn kịch bản). Tổng 15/15 test qua.
+
+**Phản hồi TW lần 2 (01/12), đã làm:**
+- Ghi tên file kịch bản không có phần đuôi thì báo "không thấy" (bẫy #14). Giờ khớp cả tên không có phần đuôi, và báo lỗi kèm danh sách file đang có.
+- Nghe thử vẫn không phản hồi (bổ sung bẫy #12). 25 giọng có sẵn giờ có file mẫu mp3 trong repo, bấm là phát ngay, và nút hiện "Đang phát".
+- Lỗi EPERM khi ghi `film.json` do Google Drive giữ file (bẫy #13).
+
+**Test:** 16/16 test qua.

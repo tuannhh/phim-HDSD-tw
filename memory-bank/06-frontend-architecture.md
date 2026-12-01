@@ -40,5 +40,9 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
   - mỗi khi một việc kết thúc, `jobTick` tăng và trang đang mở tự tải lại.
 - **Cổng đăng nhập**: Claude Code chưa cài hoặc chưa đăng nhập thì mọi màn hình (trừ Thiết lập) hiện thẻ "Đăng nhập Claude Code".
 - `pages/JobBar.vue`: dải trạng thái dưới cùng với việc đang chạy, dòng log mới nhất, nút Dừng và drawer nhật ký.
-- `lib/sample.js`: nghe thử giọng. Giọng có sẵn chưa có mẫu → máy chủ xếp việc "Đọc câu mẫu cho các giọng có sẵn" lên đầu hàng đợi (một lần cho mọi giọng). Nếu đang có việc khác chạy, trang báo tên việc đó; chờ tối đa 30 phút rồi báo lỗi, không im lặng.
+- `lib/sample.js`: nghe thử giọng.
+  - Tạo `Audio` và gọi `play()` NGAY trong cú bấm (GET `/api/voices/:id/sample`). Không chờ máy chủ trước, vì trình duyệt chặn phát âm thanh ngoài cú bấm.
+  - File mẫu 25 giọng có sẵn đóng gói trong `assets/voice-samples`.
+  - Chỉ khi chưa có file (404, ra `NotSupportedError`) mới POST để máy chủ xếp việc đọc câu mẫu lên đầu hàng đợi. Trang chờ xong rồi phát, tối đa 30 phút rồi báo lỗi.
+  - Trạng thái dùng chung `sample = reactive({id, state: ''|'wait'|'playing'})`. Nút hiện loading hoặc "Đang phát… (bấm để dừng)"; bấm lại thì dừng; rời trang thì `stopSample()`.
 - `components/mds/MUpload.vue`: đã sửa `@click.stop` trên input (bẫy #11). Đây là chỗ duy nhất sửa file MDS gốc.

@@ -8,7 +8,7 @@ Ghi file JSON qua `writeJSON` trong `tools/lib.mjs`: ghi ra file tạm rồi đ�
 data/
   projects/<mã phim>/            P(slug) trong tools/lib.mjs
     film.json                    form của TW (nguồn sự thật)
-    status.json                  { state: draft|queued|running|done|error|stopped, step, error, output, file, renderedAt, duration, renderSeconds }
+    status.json                  { state: draft|queued|running|done|error|stopped, step, error, hint (gợi ý sửa lỗi, vd danh sách file đang có), output, file, renderedAt, duration, renderSeconds }
     script.json                  { lines: [{ id, text, say? }], source }
     script-notes.json            { notes: [] }       ghi chú AI cho TW khi viết kịch bản
     script.ai.json               bản AI trả về (trước khi kiểm tra)
@@ -25,6 +25,7 @@ data/
     public/                      thư mục public của Remotion cho phim (timeline.json, tư liệu render)
     stills/                      s_<giây>.jpg — ảnh khung hình thật để duyệt
     out/                         render tạm, rendered.json { visual } (khoá để biết chỉ cần render lại tiếng)
+  voices/.mau/<giọng>/final/sample.wav   mẫu giọng có sẵn sinh trên máy (chỉ dùng khi repo thiếu file mp3)
   voices/<id>/                   giọng clone: meta.json, original.*, ref.wav (≤ 8 giây), sample.wav, clone.json
   voices/.mau/<giọng>/           câu mẫu của giọng VieNeu có sẵn (sinh một lần cho cả 25 giọng, thư mục tạm `.mau/_lo/`)
   assets/                        kho logo/intro/outro tải từ github sdctw-bot/misa-video-assets, sync.json

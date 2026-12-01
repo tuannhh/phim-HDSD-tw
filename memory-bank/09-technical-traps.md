@@ -138,3 +138,27 @@
 - Máy chủ tự xếp việc này khi khởi động.
 - Bấm Nghe thử thì việc được xếp lên đầu hàng đợi (`front`), và không xếp trùng (`jobs.findActive`).
 - Trang báo rõ đang chờ việc gì, và chờ tối đa 30 phút rồi báo lỗi.
+- **Bổ sung 01/12 (TW báo vẫn "bấm không có động tĩnh"):** trước đây trang chờ POST xong mới gọi `audio.play()`. Trình duyệt chỉ cho phát âm thanh trong lúc xử lý cú bấm, nên chờ máy chủ xong mới phát thì bị chặn im lặng (`NotAllowedError`), và nút cũng không đổi trạng thái gì. Cách xử lý:
+  - 25 giọng có sẵn có file mẫu đóng gói trong repo (`assets/voice-samples/<giọng>.mp3`, tổng khoảng 1,7 MB), sinh bằng `node tools/build-voice-samples.mjs [--force]`.
+  - `lib/sample.js` tạo `Audio` và gọi `play()` ngay trong cú bấm. Chỉ khi không có file (404, ra `NotSupportedError`) mới nhờ máy chủ đọc câu mẫu.
+  - Nút đổi thành "Đang phát… (bấm để dừng)". Lỗi nào cũng báo bằng toast.
+
+## 13. Ghi `film.json` lỗi EPERM khi thư mục nằm trong Google Drive
+
+**Triệu chứng:** Việc dừng với lỗi `EPERM: operation not permitted, rename '…film.json.tmp' -> '…film.json'`.
+
+**Nguyên nhân gốc rễ:** `D:\MISA-project` được Google Drive đồng bộ. Drive (hoặc trình quét virus) giữ file `film.json` một lúc, nên Windows không cho đổi tên đè lên.
+
+**Cách xử lý:** `lib.writeJSON` thử đổi tên lại tối đa 12 lần (chờ tăng dần) khi gặp EPERM, EBUSY hoặc EACCES. Vẫn không được thì ghi thẳng vào file rồi xoá file `.tmp`.
+
+## 14. Người dùng gõ tên file không có phần đuôi
+
+**Triệu chứng:** Có file kịch bản trong thư mục nhưng ứng dụng báo "Không thấy file kịch bản …".
+
+**Nguyên nhân gốc rễ:** Explorer mặc định ẩn phần đuôi (`.xlsx`, `.mp4`). Người dùng chép tên từ Explorer nên thiếu phần đuôi.
+
+**Cách xử lý:** `ingest.pick` khớp tên theo thứ tự:
+1. Đúng tên file đầy đủ.
+2. Tên không có phần đuôi. Nếu nhiều file trùng tên thì báo để người dùng ghi thêm phần đuôi.
+
+Mọi lần so khớp đều chuẩn hoá NFC (tiếng Việt gõ kiểu tổ hợp) và không phân biệt hoa thường. Báo lỗi kèm danh sách file đang có (`status.hint`), và trang chi tiết hiện danh sách đó.

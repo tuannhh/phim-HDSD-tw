@@ -56,7 +56,7 @@ async function finish(slug, { log, signal, step, audioOnly = false }) {
   const final = await render.video(slug, { log, signal, audioOnly });
   const out = deliver(slug, final, log);
   const tl = readJSON(P(slug).timeline);
-  films.setStatus(slug, { state: 'done', step: null, error: null, output: out, file: final, renderedAt: new Date().toISOString(), duration: +tl.total.toFixed(1), renderSeconds: Math.round((Date.now() - t0) / 1000) });
+  films.setStatus(slug, { state: 'done', step: null, error: null, hint: null, output: out, file: final, renderedAt: new Date().toISOString(), duration: +tl.total.toFixed(1), renderSeconds: Math.round((Date.now() - t0) / 1000) });
   const f = films.get(slug);
   if (f.publish?.drive && drive.status().connected) await publishDrive(slug, { log, signal, step }).catch((e) => log(`  ! Drive: ${e.message}`));
   if (f.publish?.vimeo && vimeo.status().connected) await publishVimeo(slug, { log, signal, step }).catch((e) => log(`  ! Vimeo: ${e.message}`));
@@ -64,10 +64,10 @@ async function finish(slug, { log, signal, step, audioOnly = false }) {
 }
 
 const wrap = (slug, fn) => async (ctx) => {
-  films.setStatus(slug, { state: 'running', error: null });
+  films.setStatus(slug, { state: 'running', error: null, hint: null });
   const step = (name) => { ctx.step(name); films.setStatus(slug, { step: name }); };
   try { return await fn({ ...ctx, step }); } catch (e) {
-    films.setStatus(slug, { state: ctx.signal.aborted ? 'stopped' : 'error', error: String(e.message).slice(0, 1000), step: null });
+    films.setStatus(slug, { state: ctx.signal.aborted ? 'stopped' : 'error', error: String(e.message).slice(0, 1000), hint: String(e.hint ?? '').slice(0, 1000), step: null });
     throw e;
   }
 };

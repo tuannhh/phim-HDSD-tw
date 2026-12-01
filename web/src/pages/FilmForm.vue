@@ -19,7 +19,7 @@ import { useToast } from '../components/mds/toast.js';
 import { get, post, put, del, upload, fmtBytes } from '../lib/api.js';
 import { store, loadMeta } from '../lib/store.js';
 import { GENDER } from '../lib/labels.js';
-import { playSample } from '../lib/sample.js';
+import { playSample, stopSample, sample } from '../lib/sample.js';
 
 const props = defineProps({ slug: { type: String, default: null } });
 const toast = useToast();
@@ -73,11 +73,10 @@ const voiceModes = computed(() => [
   { value: 'nam', label: `Giọng nam (${defaultName('nam')})` },
   { value: 'other', label: 'Chọn giọng khác' },
 ]);
-const sampling = ref(false);
-async function listen() {
-  sampling.value = true;
-  try { await playSample(meta.value?.defaults?.[form.voice] ?? form.voice, toast); } finally { sampling.value = false; }
-}
+const sampleId = computed(() => meta.value?.defaults?.[form.voice] ?? form.voice);
+const sampleState = computed(() => (sample.id === sampleId.value ? sample.state : ''));
+const listen = () => playSample(sampleId.value, toast);
+onBeforeUnmount(stopSample);
 
 // kịch bản
 const scriptTab = ref('paste');
@@ -269,7 +268,7 @@ const connections = computed(() => meta.value?.connections ?? {});
               </div>
             </div>
             <p class="field-hint -mt-2">
-              <template v-if="form.sourceFile.trim()">Chỉ lấy các file đã nhập, ghép theo đúng thứ tự nhập. Nhiều file cách nhau bằng dấu ; (ví dụ <b>buoc1.mp4; buoc2.mp4</b>).</template>
+              <template v-if="form.sourceFile.trim()">Chỉ lấy các file đã nhập, ghép theo đúng thứ tự nhập. Nhiều file cách nhau bằng dấu ; (ví dụ <b>buoc1; buoc2</b>). Không cần gõ phần đuôi .mp4.</template>
               <template v-else>Để trống tên file: lấy tất cả video trong thư mục, ghép lần lượt theo tên file (buoc1, buoc2, … buoc10).</template>
               <template v-if="/^https?:/i.test(form.sourcePath) && !connections.drive"> Link Drive cần kết nối Google Drive (Thiết lập › Kết nối) để ứng dụng tải về.</template>
             </p>
@@ -312,7 +311,7 @@ const connections = computed(() => meta.value?.connections ?? {});
                 </div>
               </div>
               <p class="field-hint">
-                Excel, Word, txt hoặc pdf. Để trống tên file: lấy mọi file kịch bản trong thư mục. Nhiều file cách nhau bằng dấu ;.
+                Excel, Word, txt hoặc pdf. Tên file có hoặc không có phần đuôi (.xlsx) đều được. Để trống tên file: lấy mọi file kịch bản trong thư mục. Nhiều file cách nhau bằng dấu ;.
                 Không nhập đường dẫn kịch bản: ứng dụng tự lấy file kịch bản nằm cùng thư mục với bản quay màn hình.
               </p>
             </div>
@@ -347,9 +346,9 @@ const connections = computed(() => meta.value?.connections ?? {});
             <div v-if="voiceMode === 'other'" class="w-[440px]">
               <MCombobox v-model="voicePick" :options="voiceOptions" placeholder="Chọn giọng VieNeu hoặc giọng đã clone" />
             </div>
-            <MButton variant="secondary" :loading="sampling" @click="listen">
-              <template #icon><MIcon name="volume" :size="16" /></template>
-              Nghe thử
+            <MButton variant="secondary" :loading="sampleState === 'wait'" @click="listen">
+              <template #icon><MIcon :name="sampleState === 'playing' ? 'player-stop' : 'volume'" :size="16" /></template>
+              {{ sampleState === 'playing' ? 'Đang phát… (bấm để dừng)' : 'Nghe thử' }}
             </MButton>
           </div>
           <p class="field-hint">Đọc tiếng Việt theo quy tắc của TW (anh/chị, tên tiếng Anh, viết tắt…). Cách đọc riêng từng từ sửa ở tab Kịch bản của phim.</p>

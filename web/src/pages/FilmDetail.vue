@@ -19,7 +19,7 @@ import { useToast } from '../components/mds/toast.js';
 import { get, post, put, del, fmtDate, fmtTime } from '../lib/api.js';
 import { store, voiceLabel } from '../lib/store.js';
 import { STATE, GENDER } from '../lib/labels.js';
-import { playSample, stopSample } from '../lib/sample.js';
+import { playSample, stopSample, sample } from '../lib/sample.js';
 
 const props = defineProps({ slug: { type: String, required: true }, tab: { type: String, default: '' } });
 const toast = useToast();
@@ -150,8 +150,9 @@ async function changeVoice() {
   } catch (e) { toast.error(e.message); }
   finally { changingVoice.value = false; }
 }
-const sampling = ref(false);
-async function listen() { sampling.value = true; try { await playSample(store.meta?.defaults?.[voicePick.value] ?? voicePick.value, toast); } finally { sampling.value = false; } }
+const sampleId = computed(() => store.meta?.defaults?.[voicePick.value] ?? voicePick.value);
+const sampleState = computed(() => (sample.id === sampleId.value ? sample.state : ''));
+const listen = () => playSample(sampleId.value, toast);
 
 // ───── góp ý cho AI
 const note = ref('');
@@ -214,6 +215,7 @@ const conn = computed(() => store.meta?.connections ?? {});
               <div class="min-w-0">
                 <div class="font-semibold">{{ st.state === 'error' ? 'Lần dựng gần nhất bị lỗi' : 'Đã dừng giữa chừng' }}</div>
                 <div class="mt-1 whitespace-pre-wrap text-[var(--mds-text-secondary)]">{{ st.error }}</div>
+                <div v-if="st.hint" class="mt-1 whitespace-pre-wrap text-[var(--mds-text-secondary)]">{{ st.hint }}</div>
               </div>
             </div>
 
@@ -276,9 +278,9 @@ const conn = computed(() => store.meta?.connections ?? {});
                   <label class="field-label">Giọng đọc của phim</label>
                   <MCombobox v-model="voicePick" :options="voiceOptions" />
                 </div>
-                <MButton variant="secondary" :loading="sampling" @click="listen">
-                  <template #icon><MIcon name="volume" :size="16" /></template>
-                  Nghe thử
+                <MButton variant="secondary" :loading="sampleState === 'wait'" @click="listen">
+                  <template #icon><MIcon :name="sampleState === 'playing' ? 'player-stop' : 'volume'" :size="16" /></template>
+                  {{ sampleState === 'playing' ? 'Đang phát… (bấm để dừng)' : 'Nghe thử' }}
                 </MButton>
                 <MButton variant="secondary" :disabled="voicePick === film.voice || busy" :loading="changingVoice" @click="changeVoice">
                   <template #icon><MIcon name="refresh" :size="16" /></template>

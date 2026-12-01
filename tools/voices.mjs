@@ -95,11 +95,20 @@ export function deleteClone(id) {
 export const samplePath = (id) => path.join(voicesDir(), String(id).replace(/^clone:/, '').replace(/[^\w-]/g, ''), 'sample.wav');
 
 // ───────── câu mẫu "Nghe thử" của giọng có sẵn
-/** file mẫu của một giọng VieNeu có sẵn (sinh một lần, dùng mãi). */
-export function presetSamplePath(id) {
+// File mẫu đóng gói sẵn trong repo (assets/voice-samples/<giọng>.mp3, sinh bằng tools/build-voice-samples.mjs):
+// máy mới cài xong bấm Nghe thử là phát ngay, không cần VieNeu. Thiếu file trong repo thì mới sinh vào thư mục dữ liệu.
+export const REPO_SAMPLES = path.join(ROOT, 'assets', 'voice-samples');
+const presetOf = (id) => {
   const v = PRESETS.find((x) => x.id === id);
   if (!v) throw Object.assign(new Error('Không có giọng này.'), { status: 404 });
-  return path.join(voicesDir(), '.mau', slugify(v.name), 'final', 'sample.wav');
+  return v;
+};
+export const repoSamplePath = (id) => path.join(REPO_SAMPLES, `${slugify(presetOf(id).name)}.mp3`);
+const dataSamplePath = (id) => path.join(voicesDir(), '.mau', slugify(presetOf(id).name), 'final', 'sample.wav');
+/** file mẫu của một giọng VieNeu có sẵn: bản trong repo nếu có, không thì bản sinh trên máy. */
+export function presetSamplePath(id) {
+  const r = repoSamplePath(id);
+  return exists(r) ? r : dataSamplePath(id);
 }
 export const missingPresetSamples = () => PRESETS.filter((v) => !exists(presetSamplePath(v.id)));
 
@@ -122,7 +131,7 @@ export async function makePresetSamples({ log = console.log, signal } = {}) {
   todo.forEach((v, i) => {
     const src = path.join(out, 'final', `${ids[i]}.wav`);
     if (!exists(src)) return;
-    const dst = presetSamplePath(v.id);
+    const dst = dataSamplePath(v.id);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst);
     made++;

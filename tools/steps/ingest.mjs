@@ -40,16 +40,26 @@ async function collect(src, cacheDir, { log, signal, what }) {
   return fs.statSync(src).isDirectory() ? walk(src) : [src];
 }
 
-/** lọc theo tên file người dùng nhập (đúng thứ tự nhập); không nhập → tất cả, xếp theo tên */
+/** so tên: không phân biệt hoa/thường, chuẩn Unicode NFC (tiếng Việt gõ dựng sẵn/tổ hợp), gạch "/" */
+const norm = (s) => String(s).normalize('NFC').replaceAll('\\', '/').toLowerCase();
+const stem = (f) => { const b = path.basename(f); return b.slice(0, b.length - path.extname(b).length); };
+
+/** lọc theo tên file người dùng nhập (đúng thứ tự nhập); không nhập → tất cả, xếp theo tên.
+ *  Chấp nhận tên THIẾU ĐUÔI: Explorer mặc định ẩn đuôi file nên TW chép tên thường không có ".xlsx"/".mp4". */
 export function pick(files, names, { what, where }) {
   const want = splitNames(names);
   if (!want.length) return [...files].sort(natural);
   return want.map((n) => {
-    const key = n.replaceAll('\\', '/').toLowerCase();
-    const hit = files.find((f) => path.basename(f).toLowerCase() === key)
-      ?? files.find((f) => f.replaceAll('\\', '/').toLowerCase().endsWith(`/${key}`));
-    if (!hit) throw bad(`Không thấy ${what} "${n}" trong ${where}.`, 'Kiểm tra tên file (có cả phần đuôi, ví dụ .mp4), nhiều file cách nhau bằng dấu ;');
-    return hit;
+    const key = norm(n);
+    const hit = files.find((f) => norm(path.basename(f)) === key)
+      ?? files.find((f) => norm(f).endsWith(`/${key}`));
+    if (hit) return hit;
+    const byStem = files.filter((f) => norm(stem(f)) === key || norm(f).slice(0, -path.extname(f).length).endsWith(`/${key}`));
+    if (byStem.length === 1) return byStem[0];
+    if (byStem.length > 1) throw bad(`Có ${byStem.length} file tên "${n}": ${byStem.map((f) => path.basename(f)).join(', ')}.`, 'Ghi thêm phần đuôi để chọn đúng một file.');
+    const seen = files.map((f) => path.basename(f)).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+    throw bad(`Không thấy ${what} "${n}" trong ${where}.`,
+      seen.length ? `Các file đang có: ${seen.slice(0, 8).join('; ')}${seen.length > 8 ? '; …' : ''}` : `Trong ${where} không có ${what} nào.`);
   });
 }
 

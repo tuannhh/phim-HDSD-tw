@@ -1,6 +1,6 @@
 <script setup>
 // Giọng đọc: danh sách giọng VieNeu có sẵn + giọng clone đã lưu; clone giọng mới từ file audio.
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import MDataTable from '../components/mds/MDataTable.vue';
 import MButton from '../components/mds/MButton.vue';
 import MIcon from '../components/mds/MIcon.vue';
@@ -17,7 +17,7 @@ import { useToast } from '../components/mds/toast.js';
 import { get, put, del, upload, fmtDate } from '../lib/api.js';
 import { store, loadMeta } from '../lib/store.js';
 import { GENDER } from '../lib/labels.js';
-import { playSample } from '../lib/sample.js';
+import { playSample, stopSample, sample } from '../lib/sample.js';
 
 const toast = useToast();
 const data = ref({ voices: [], regions: {} });
@@ -48,8 +48,9 @@ const columns = [
   { key: 'play', label: 'Nghe thử', width: 100, align: 'center' },
 ];
 const defaults = computed(() => store.meta?.defaults ?? {});
-const playingId = ref('');
-async function listen(v) { playingId.value = v.id; try { await playSample(v.id, toast); } finally { playingId.value = ''; } }
+const stateOf = (id) => (sample.id === id ? sample.state : '');
+const listen = (v) => playSample(v.id, toast);
+onBeforeUnmount(stopSample);
 
 // ───── clone
 const open = ref(false);
@@ -126,8 +127,8 @@ async function confirmRemove() {
         <span v-else class="text-[var(--mds-text-secondary)]">VieNeu có sẵn</span>
       </template>
       <template #cell-play="{ row }">
-        <MTooltip :content="row.sample ? 'Nghe câu mẫu' : 'Lần đầu VieNeu cần đọc câu mẫu (vài giây)'">
-          <MButton variant="icon" :loading="playingId === row.id" :aria-label="`Nghe thử ${row.name}`" @click.stop="listen(row)"><MIcon name="volume" :size="16" /></MButton>
+        <MTooltip :content="stateOf(row.id) === 'playing' ? 'Đang phát, bấm để dừng' : row.sample ? 'Nghe câu mẫu' : 'Lần đầu VieNeu cần đọc câu mẫu (1–2 phút)'">
+          <MButton variant="icon" :loading="stateOf(row.id) === 'wait'" :aria-label="`Nghe thử ${row.name}`" @click.stop="listen(row)"><MIcon :name="stateOf(row.id) === 'playing' ? 'player-stop' : 'volume'" :size="16" :class="stateOf(row.id) === 'playing' ? 'text-[var(--mds-brand-600)]' : ''" /></MButton>
         </MTooltip>
       </template>
       <template #row-actions="{ row }">

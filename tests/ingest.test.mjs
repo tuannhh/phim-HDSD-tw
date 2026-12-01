@@ -68,6 +68,16 @@ test('đường dẫn kịch bản riêng: có tên file thì lấy đúng file,
   assert.deepEqual(got.map((x) => path.basename(x)), ['a.txt', 'b.docx']);
 });
 
+test('tên file thiếu đuôi (Explorer ẩn đuôi), khác hoa/thường, Unicode tổ hợp vẫn khớp', () => {
+  const files = ['D:/kb/AMISCV_Kich_ban_video (1).xlsx', 'D:/kb/Bảng điều hành.mp4', 'D:/kb/a.txt', 'D:/kb/a.docx'].map((f) => path.normalize(f));
+  const opt = { what: 'file', where: 'thư mục' };
+  assert.equal(path.basename(ingest.pick(files, 'AMISCV_Kich_ban_video (1)', opt)[0]), 'AMISCV_Kich_ban_video (1).xlsx');
+  assert.equal(path.basename(ingest.pick(files, 'amiscv_kich_ban_video (1).XLSX', opt)[0]), 'AMISCV_Kich_ban_video (1).xlsx');
+  assert.equal(path.basename(ingest.pick(files, 'Bảng điều hành'.normalize('NFD'), opt)[0]), 'Bảng điều hành.mp4');
+  assert.throws(() => ingest.pick(files, 'a', opt), (e) => /Có 2 file tên "a"/.test(e.message) && /phần đuôi/.test(e.hint));
+  assert.throws(() => ingest.pick(files, 'khong-co', opt), (e) => /Không thấy/.test(e.message) && /a\.txt/.test(e.hint));
+});
+
 test('tên file không được chứa đường dẫn', () => {
   assert.throws(() => films.create({ product: 'AMIS Lịch', title: 'X', sourcePath: src, sourceFile: '..\\bi-mat.mp4' }), /Tên file chỉ ghi tên/);
   assert.throws(() => films.create({ product: 'AMIS Lịch', title: 'X', scriptPath: 'kich-ban' }), /đường dẫn đầy đủ/);
