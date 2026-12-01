@@ -186,3 +186,19 @@ Mọi lần so khớp đều chuẩn hoá NFC (tiếng Việt gõ kiểu tổ h�
 **Nguyên nhân gốc rễ:** `voices.SAMPLE_TEXT` được đưa thẳng cho VieNeu, không qua `tts/normalize.mjs` như lời phim.
 
 **Cách xử lý:** `voices.sampleSay()` chuẩn hoá câu mẫu bằng cùng từ điển TW (`lexiconOf({})`), dùng cho câu mẫu giọng có sẵn và giọng clone. Đã sinh lại 25 file `assets/voice-samples` (`node tools/build-voice-samples.mjs --force`). Mọi câu đưa vào TTS phải qua `normalize`.
+
+## 18. Claude Code chỉ báo % hạn mức gói một lần mỗi lần gọi
+
+**Triệu chứng:** Muốn biết một bước AI dùng bao nhiêu % hạn mức gói, nhưng trong luồng stream-json chỉ có MỘT sự kiện `rate_limit_event` (ở phản hồi đầu tiên), kể cả khi chạy nhiều lượt công cụ.
+
+**Cách xử lý:** Đo bằng câu Haiku rất ngắn ngay trước và ngay sau bước AI (`ai.planLimits`). Thêm `--no-session-persistence` để câu đo không tạo transcript.
+
+**Lưu ý:** % tính chung cho cả tài khoản (chat claude.ai, phiên Claude Code khác chạy cùng lúc) và chỉ có 2 chữ số thập phân (1%).
+
+## 19. `authStatus` mất tên gói sau khi chạy AI
+
+**Triệu chứng:** Bản ghi hạn mức lưu gói rỗng (`type: ''`).
+
+**Nguyên nhân gốc rễ:** Sau mỗi lần chạy thành công, `runClaude` ghi đè cache đăng nhập bằng `{ installed, loggedIn }` khi cache còn trống, nên `authStatus()` trả bản thiếu `plan`.
+
+**Cách xử lý:** Chỉ cập nhật cache khi đã có bản đọc đầy đủ; chưa có thì để `authStatus()` tự đọc `claude auth status`.

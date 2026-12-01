@@ -50,7 +50,7 @@ Model nên lưu ở ổ D: đặt biến `HF_HOME=D:\hf-cache`.
    - **Góp ý cho AI**: viết góp ý như góp ý cho người dựng; AI sửa và dựng lại.
    - **Xuất bản**: đẩy lên Google Drive hoặc Vimeo (đặt tiêu đề, mô tả, quyền xem). Đẩy lại sẽ giữ nguyên link.
 4. **Nghe thử giọng**: câu mẫu của 25 giọng VieNeu có sẵn trong repo (`assets/voice-samples`), bấm là nghe ngay; bấm lần nữa để dừng. Nút hiện giây đang phát; nếu giây chạy mà không nghe tiếng, kiểm tra tab có bị tắt tiếng và âm lượng Windows.
-5. **Thống kê token**: menu trái › Thống kê token cho biết mỗi lần dựng phim tốn bao nhiêu token Claude (và quy đổi theo giá API), theo bước và theo phim; bấm "Tải CSV" để gửi số liệu. Dùng để ước lượng gói tài khoản Claude cho từng TW.
+5. **Thống kê token**: menu trái › Thống kê token cho biết mỗi lần dựng phim tốn bao nhiêu token Claude (và quy đổi theo giá API), theo bước và theo phim; bấm "Tải CSV" để gửi số liệu. Dùng để ước lượng gói tài khoản Claude cho từng TW. Khối "Hạn mức gói Claude" cho biết mỗi phim dùng mấy % khung 5 giờ và khung tuần, và dựng được khoảng bao nhiêu phim với gói Pro (20 USD), Max 5x (100 USD), Max 20x (200 USD). Số quy đổi chỉ có sau khi đã dựng phim trên máy đăng nhập gói Pro hoặc Max; khi đo, để máy chỉ dựng phim.
 6. **Giọng đọc › Clone giọng mới**: tải file ghi âm 3–8 giây của một người nói, đặt tên để dùng cho các phim sau.
 
 ### Telegram

@@ -50,10 +50,10 @@ export function fromMessages(byId) {
 }
 
 /** ghi một lần gọi AI. Lỗi ghi (ổ đầy…) không được làm hỏng việc dựng phim. */
-export function record({ role, film = null, job = null, session = '', models = {}, turns = 0, ms = 0, ok = true, source = 'live', at = new Date().toISOString() }) {
+export function record({ role, film = null, job = null, session = '', models = {}, turns = 0, ms = 0, ok = true, source = 'live', at = new Date().toISOString(), limits = null }) {
   const sum = Object.values(models).reduce((a, b) => add(a, b), ZERO());
   if (!totalTokens(sum)) return null;
-  const e = { at, role, film, job, session, models, ...sum, turns, ms, ok, source };
+  const e = { at, role, film, job, session, models, ...sum, turns, ms, ok, source, ...(limits ? { limits } : {}) };
   try { fs.mkdirSync(dataDir(), { recursive: true }); fs.appendFileSync(FILE(), JSON.stringify(e) + '\n'); } catch { /* bỏ qua */ }
   return e;
 }
@@ -108,6 +108,35 @@ export function importTranscripts({ known = null } = {}) {
   return n;
 }
 
+// ───────── hạn mức gói Claude
+// limits = { plan: { type, tier }, before: { five:{u,resetsAt}, week:{u,resetsAt}, at }, after: {…} } — u là phần (0–1) đã dùng.
+// Quy đổi giữa gói: Anthropic công bố Max 5x dùng gấp 5 lần Pro, Max 20x gấp 20 lần Pro (khung 5 giờ). Khung tuần không công bố
+// tỉ lệ → dùng cùng tỉ lệ, ghi rõ là ước lượng. Team/Enterprise không có tỉ lệ công bố → chỉ hiện số đo, không quy đổi.
+export const PLANS = [
+  { key: 'pro', label: 'Pro (20 USD/tháng)', mult: 1 },
+  { key: 'max5', label: 'Max 5x (100 USD/tháng)', mult: 5 },
+  { key: 'max20', label: 'Max 20x (200 USD/tháng)', mult: 20 },
+];
+const OTHER_LABEL = { team: 'Team', enterprise: 'Enterprise', max: 'Max', free: 'Free' };
+export function planKey(p) {
+  const type = String(p?.type ?? '').toLowerCase(), tier = String(p?.tier ?? '').toLowerCase();
+  if (type === 'pro') return 'pro';
+  if (type === 'max') return /20/.test(tier) ? 'max20' : /5/.test(tier) ? 'max5' : 'max';
+  return type || 'khac';
+}
+export const planLabel = (key) => PLANS.find((x) => x.key === key)?.label ?? OTHER_LABEL[key] ?? 'không rõ gói';
+
+/** phần hạn mức (0–1) một lần gọi đã dùng. Khung đổi mốc giữa chừng → lấy số sau (cận dưới), reset=true. */
+export function limitDelta(l) {
+  if (!l?.before || !l?.after) return null;
+  const one = (b, a) => {
+    if (!b || !a) return null;
+    if (b.resetsAt && a.resetsAt && b.resetsAt !== a.resetsAt) return { d: a.u, reset: true };
+    return { d: Math.max(0, a.u - b.u), reset: false };
+  };
+  return { five: one(l.before.five, l.after.five), week: one(l.before.week, l.after.week) };
+}
+
 // ───────── tổng hợp cho trang Thống kê
 const pick = (e) => ({ in: e.in, out: e.out, cacheRead: e.cacheRead, cacheWrite: e.cacheWrite, cost: e.cost });
 const bucket = () => ({ calls: 0, ms: 0, ...ZERO() });
@@ -118,10 +147,17 @@ const withTotal = (b) => ({ ...b, tokens: totalTokens(b) });
 export function summary({ days = 0, titleOf = () => null } = {}) {
   const since = days > 0 ? Date.now() - days * 86400e3 : 0;
   const rows = all().filter((e) => !since || Date.parse(e.at) >= since);
-  const total = bucket(), byRole = {}, byFilm = {}, runs = {}, byModel = {};
+  const total = bucket(), byRole = {}, byFilm = {}, runs = {}, byModel = {}, roleLim = {};
+  let now = null;
   for (const e of rows) {
     put(total, e);
     put((byRole[e.role] ??= bucket()), e);
+    const ld = limitDelta(e.limits);
+    if (ld) {
+      const k = planKey(e.limits.plan), rl = ((roleLim[e.role] ??= {})[k] ??= { n: 0, five: 0, week: 0 });
+      rl.n++; rl.five += ld.five?.d ?? 0; rl.week += ld.week?.d ?? 0;
+      if (!now || e.limits.after.at > now.at) now = { plan: k, label: planLabel(k), five: e.limits.after.five?.u ?? null, week: e.limits.after.week?.u ?? null, at: e.limits.after.at };
+    }
     for (const [m, t] of Object.entries(e.models ?? {})) { const k = family(m) ?? m; put((byModel[k] ??= bucket()), { ...t, ms: 0 }); }
     if (e.film) {
       const f = (byFilm[e.film] ??= { slug: e.film, ...bucket(), roles: {}, runs: new Set(), last: '' });
@@ -130,14 +166,31 @@ export function summary({ days = 0, titleOf = () => null } = {}) {
       if (e.job?.kind === 'make') f.runs.add(e.job.id);
     }
     if (e.job?.kind === 'make') {
-      const r = (runs[e.job.id] ??= { id: e.job.id, film: e.film, ...bucket(), at: e.at, roles: {} });
+      const r = (runs[e.job.id] ??= { id: e.job.id, film: e.film, ...bucket(), at: e.at, roles: {}, lim: { n: 0, five: 0, week: 0, reset: false, plans: new Set() } });
       put(r, e); put((r.roles[e.role] ??= bucket()), e);
       if (e.at < r.at) r.at = e.at;
+      if (ld) { r.lim.n++; r.lim.five += ld.five?.d ?? 0; r.lim.week += ld.week?.d ?? 0; r.lim.reset ||= !!(ld.five?.reset || ld.week?.reset); r.lim.plans.add(planKey(e.limits.plan)); }
     }
   }
   // một lần dựng phim đầy đủ = có cả viết lời và lập kế hoạch hình (bỏ lần dựng lại chỉ một bước)
   const full = Object.values(runs).filter((r) => r.roles.script && r.roles.plan);
   const avg = full.length ? withTotal(Object.fromEntries(Object.entries(full.reduce((a, r) => put2(a, r), bucket())).map(([k, v]) => [k, v / full.length]))) : null;
+  // % hạn mức mỗi lần dựng phim: chỉ lần dựng mà mọi lần gọi AI đều đo được, cùng một gói
+  const limitRuns = full.filter((r) => r.lim.n === r.calls && r.lim.plans.size === 1);
+  const byPlan = {};
+  for (const r of limitRuns) { const k = [...r.lim.plans][0], b = (byPlan[k] ??= { n: 0, five: 0, week: 0, reset: false }); b.n++; b.five += r.lim.five; b.week += r.lim.week; b.reset ||= r.lim.reset; }
+  const per = (x) => (x > 0 ? Math.floor(1 / x + 1e-9) : null); // số phim dựng được trước khi hết khung (bỏ sai số dấu phẩy động)
+  const measured = Object.entries(byPlan).map(([key, b]) => ({ key, label: planLabel(key), runs: b.n, five: b.five / b.n, week: b.week / b.n, per5h: per(b.five / b.n), perWeek: per(b.week / b.n), reset: b.reset }))
+    .sort((a, b) => b.runs - a.runs);
+  const base = measured.find((m) => PLANS.some((x) => x.key === m.key));
+  const estimate = base ? PLANS.map((x) => {
+    const m = PLANS.find((y) => y.key === base.key).mult / x.mult;
+    return { key: x.key, label: x.label, five: base.five * m, week: base.week * m, per5h: per(base.five * m), perWeek: per(base.week * m), measured: x.key === base.key };
+  }) : null;
+  const limits = {
+    now, measured, estimate, from: base?.key ?? null,
+    byRole: Object.entries(roleLim).flatMap(([role, ps]) => Object.entries(ps).map(([plan, v]) => ({ role, label: ROLE_LABEL[role] ?? role, plan, five: v.five / v.n, week: v.week / v.n, n: v.n }))),
+  };
   const films = Object.values(byFilm).map((f) => ({ ...withTotal(f), ...titleOf(f.slug), runs: f.runs.size, roles: Object.fromEntries(Object.entries(f.roles).map(([k, v]) => [k, withTotal(v)])) }))
     .sort((a, b) => b.last.localeCompare(a.last));
   return {
@@ -147,7 +200,8 @@ export function summary({ days = 0, titleOf = () => null } = {}) {
     byRole: Object.entries(byRole).map(([role, b]) => ({ role, label: ROLE_LABEL[role] ?? role, ...withTotal(b) })),
     byModel: Object.entries(byModel).map(([model, b]) => ({ model, ...withTotal(b) })).sort((a, b) => b.cost - a.cost),
     films,
-    runs: full.map((r) => ({ ...withTotal(r), ...titleOf(r.film), film: r.film, roles: Object.fromEntries(Object.entries(r.roles).map(([k, v]) => [k, withTotal(v)])) })).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100),
+    runs: full.map(({ lim, ...r }) => ({ ...withTotal(r), ...titleOf(r.film), film: r.film, limit: lim.n === r.calls ? { five: lim.five, week: lim.week, plan: [...lim.plans][0], reset: lim.reset } : null, roles: Object.fromEntries(Object.entries(r.roles).map(([k, v]) => [k, withTotal(v)])) })).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100),
+    limits,
     from: rows[0]?.at ?? null,
   };
   function put2(a, r) { a.calls += r.calls; a.ms += r.ms; return add(a, pick(r)); }
@@ -160,13 +214,15 @@ export function forFilm(slug) {
   return b.calls ? withTotal(b) : null;
 }
 
+const pct = (x) => (x == null ? '' : (x * 100).toFixed(0));
+const csvLimit = (e) => { const d = limitDelta(e.limits); return d ? [planLabel(planKey(e.limits.plan)), pct(d.five?.d), pct(d.week?.d)] : ['', '', '']; };
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
 export function csv(titleOf = () => null) {
-  const head = ['Thời điểm', 'Mã phim', 'Tên phim', 'Sản phẩm', 'Bước', 'Model', 'Token vào', 'Token ra', 'Đọc cache', 'Ghi cache', 'Tổng token', 'Quy đổi USD', 'Thời gian (giây)', 'Lượt', 'Mã lần chạy', 'Nguồn'];
+  const head = ['Thời điểm', 'Mã phim', 'Tên phim', 'Sản phẩm', 'Bước', 'Model', 'Token vào', 'Token ra', 'Đọc cache', 'Ghi cache', 'Tổng token', 'Quy đổi USD', 'Thời gian (giây)', 'Lượt', 'Mã lần chạy', 'Nguồn', 'Gói', '% hạn mức 5 giờ', '% hạn mức tuần'];
   const out = [head];
   for (const e of all()) {
     const t = titleOf(e.film) ?? {};
-    out.push([e.at, e.film, t.title, t.product, ROLE_LABEL[e.role] ?? e.role, Object.keys(e.models ?? {}).join(' + '), e.in, e.out, e.cacheRead, e.cacheWrite, totalTokens(e), e.cost.toFixed(4), Math.round((e.ms || 0) / 1000), e.turns, e.job?.id, e.source]);
+    out.push([e.at, e.film, t.title, t.product, ROLE_LABEL[e.role] ?? e.role, Object.keys(e.models ?? {}).join(' + '), e.in, e.out, e.cacheRead, e.cacheWrite, totalTokens(e), e.cost.toFixed(4), Math.round((e.ms || 0) / 1000), e.turns, e.job?.id, e.source, ...csvLimit(e)]);
   }
   return '﻿' + out.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

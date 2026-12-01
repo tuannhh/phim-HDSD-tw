@@ -54,7 +54,7 @@ export function authStatus({ fresh = false } = {}) {
     const r = spawnBinSync(bin, ['auth', 'status', '--json'], { encoding: 'utf8', timeout: 20000, env: childEnv(), windowsHide: true });
     let j = {};
     try { j = JSON.parse(r.stdout || '{}'); } catch { /* bản claude cũ không có lệnh auth */ }
-    v = { installed: true, loggedIn: !!j.loggedIn, email: j.email ?? '', org: j.orgName ?? '', plan: j.subscriptionType ?? '', method: j.authMethod ?? '', expires: j.loginExpiresAt ?? '' };
+    v = { installed: true, loggedIn: !!j.loggedIn, email: j.email ?? '', org: j.orgName ?? '', plan: j.subscriptionType ?? '', tier: j.planTier ?? '', method: j.authMethod ?? '', expires: j.loginExpiresAt ?? '' };
     if (r.status !== 0 && !j.loggedIn) v.error = (r.stderr || r.stdout || '').trim().split('\n')[0].slice(0, 200);
   }
   cache = { at: Date.now(), v };
@@ -111,8 +111,56 @@ export function claudeArgs(prompt, role, { web = false, addDirs = [], film } = {
     '--model', c.model, '--effort', c.effort];
 }
 
-/** Chạy Claude, chuyển luồng stream-json thành dòng nhật ký dễ đọc. Trả { summary }. Lỗi đăng nhập → Error có hint. */
-export function runClaude(prompt, role, { log = console.log, signal, web = false, addDirs = [], cwd = ROOT, film } = {}) {
+// ───────── hạn mức gói Claude (Pro/Max/Team): % đã dùng của khung 5 giờ và khung tuần
+// Claude Code chỉ báo % một lần ở đầu mỗi lần gọi (sự kiện rate_limit_event), nên đo bằng một câu rất ngắn (Haiku)
+// ngay trước và ngay sau mỗi bước AI lớn; chênh lệch = phần hạn mức bước đó dùng. Đăng nhập bằng API key: không có hạn mức → null.
+const LIMIT_ROLES = new Set(['script', 'plan', 'fix']);
+let limitCache = { at: 0, v: null };
+const toWin = (w) => (w && Number.isFinite(w.utilization) ? { u: w.utilization, resetsAt: w.resetsAt ?? null } : null);
+export function planLimits({ signal, maxAgeMs = 0 } = {}) {
+  if (maxAgeMs && limitCache.v && Date.now() - limitCache.at < maxAgeMs) return Promise.resolve(limitCache.v);
+  const bin = BIN();
+  if (!bin) return Promise.resolve(null);
+  return new Promise((ok) => {
+    let info = null, buf = '', done = false;
+    const finish = () => { if (done) return; done = true; clearTimeout(timer); const v = info ? { five: toWin(info.unifiedWindows?.five_hour), week: toWin(info.unifiedWindows?.seven_day), at: new Date().toISOString() } : null; if (v) limitCache = { at: Date.now(), v }; ok(v); };
+    const ch = spawnBin(bin, ['-p', 'Trả lời đúng một chữ: OK', '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--model', 'haiku', '--effort', 'low', '--max-turns', '1', '--disallowedTools', 'Bash', 'Edit', 'Write', 'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch'], { env: childEnv(), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, signal });
+    const timer = setTimeout(() => { ch.kill(); finish(); }, 60000);
+    ch.stdout.setEncoding('utf8');
+    ch.stdout.on('data', (d) => {
+      buf += d;
+      const lines = buf.split(/\r?\n/); buf = lines.pop();
+      for (const l of lines) if (l.includes('rate_limit_event')) { try { info = JSON.parse(l).rate_limit_info ?? info; } catch { /* dòng hỏng */ } }
+    });
+    ch.on('error', finish);
+    ch.on('close', finish);
+  });
+}
+/** gói của tài khoản đang đăng nhập (pro/max/team…) để biết số đo thuộc gói nào */
+export const planOf = () => { const a = authStatus(); return { type: a.plan || '', tier: a.tier || '' }; };
+
+/** Chạy Claude, chuyển luồng stream-json thành dòng nhật ký dễ đọc. Trả { summary }. Lỗi đăng nhập → Error có hint.
+ *  Ghi token vào usage.jsonl; bước viết lời / kế hoạch hình / sửa còn đo % hạn mức gói trước và sau. */
+export async function runClaude(prompt, role, opts = {}) {
+  const job = jobContext();
+  const before = LIMIT_ROLES.has(role) && BIN() ? await planLimits({ signal: opts.signal }).catch(() => null) : null;
+  let rec = null;
+  try {
+    const r = await runOnce(prompt, role, opts);
+    rec = r.rec;
+    return { summary: r.summary };
+  } catch (e) {
+    rec = e.rec ?? null;
+    throw e;
+  } finally {
+    if (rec) {
+      const after = before && !opts.signal?.aborted ? await planLimits().catch(() => null) : null;
+      usage.record({ ...rec, job, limits: before && after ? { plan: planOf(), before, after } : null });
+    }
+  }
+}
+
+function runOnce(prompt, role, { log = console.log, signal, web = false, addDirs = [], cwd = ROOT, film } = {}) {
   const bin = BIN();
   if (!bin) return Promise.reject(Object.assign(new Error('Máy chưa cài Claude Code.'), { hint: 'Chạy setup.cmd để cài Claude Code rồi đăng nhập.' }));
   return new Promise((ok, no) => {
@@ -121,7 +169,6 @@ export function runClaude(prompt, role, { log = console.log, signal, web = false
     signal?.addEventListener('abort', kill, { once: true });
     let summary = '', failed = '', result = null;
     const msgs = new Map(); // usage từng tin nhắn — dự phòng khi bị dừng giữa chừng (không có dòng result)
-    const job = jobContext();
     const rel = (s) => String(s).replaceAll(ROOT + path.sep, '').replaceAll(ROOT + '/', '');
     let buf = '';
     child.stdout.setEncoding('utf8');
@@ -149,15 +196,16 @@ export function runClaude(prompt, role, { log = console.log, signal, web = false
     child.on('close', (code) => {
       signal?.removeEventListener('abort', kill);
       const u = result ? usage.fromResult(result) : { models: usage.fromMessages(msgs), turns: msgs.size, ms: 0, session: '' };
-      usage.record({ role, film: film ?? null, job, ...u, ok: !failed && code === 0 && !signal?.aborted });
-      if (signal?.aborted) return no(Object.assign(new Error('Đã dừng'), { aborted: true }));
+      const rec = { role, film: film ?? null, ...u, ok: !failed && code === 0 && !signal?.aborted };
+      if (signal?.aborted) return no(Object.assign(new Error('Đã dừng'), { aborted: true, rec }));
       if (failed || code !== 0) {
         const msg = failed || `claude dừng với mã ${code}`;
         const hint = /authenticat|oauth|log ?in|api key|credit|expired/i.test(msg) ? 'Claude Code trên máy này chưa đăng nhập hoặc phiên đã hết hạn. Mở trang ứng dụng, bấm "Đăng nhập Claude Code", rồi chạy lại.' : '';
-        return no(Object.assign(new Error(msg), { hint }));
+        return no(Object.assign(new Error(msg), { hint, rec }));
       }
-      cache = { at: Date.now(), v: { ...(cache.v ?? {}), installed: true, loggedIn: true } };
-      ok({ summary });
+      // chạy được = đang đăng nhập. Chưa có bản đọc đầy đủ thì để trống, lần sau authStatus() tự đọc (giữ gói, tài khoản)
+      if (cache.v) cache = { at: Date.now(), v: { ...cache.v, installed: true, loggedIn: true } };
+      ok({ summary, rec });
     });
   });
 }

@@ -26,7 +26,7 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
 | `#/phim/moi`, `#/phim/<mã>/sua` | `pages/FilmForm.vue` |
 | `#/phim/<mã>[?tab=script]` | `pages/FilmDetail.vue` (tab: Phim · Kịch bản và giọng · Góp ý cho AI · Xuất bản) |
 | `#/giong` | `pages/Voices.vue` |
-| `#/thong-ke` | `pages/Usage.vue` — thống kê token AI: KPI (trung bình mỗi lần dựng phim, tổng token, quy đổi USD, theo bước), bảng theo lần dựng / theo phim, lọc 7/30/90 ngày, Tải CSV |
+| `#/thong-ke` | `pages/Usage.vue` — thống kê token AI: KPI (trung bình mỗi lần dựng phim, tổng token, quy đổi USD, theo bước), khối "Hạn mức gói Claude" (gói + % hiện tại, nút Đo lại, % mỗi phim, số phim mỗi 5 giờ / tuần cho Pro, Max 5x, Max 20x), bảng theo lần dựng (có cột % khung 5 giờ, % khung tuần) / theo phim, lọc 7/30/90 ngày, Tải CSV |
 | `#/settings[?tab=connect&loi=…]` | `pages/Settings.vue` (AI · Kết nối · Tự khởi động · Máy và hiệu năng · Thư mục và kho logo) |
 
 ## Trạng thái và gọi API

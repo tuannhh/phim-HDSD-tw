@@ -95,5 +95,8 @@ Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy m�
 - Gắn lần gọi với việc đang chạy bằng `AsyncLocalStorage` trong `jobs.mjs` (`jobContext()`), nên gom được theo "lần dựng phim" (job kind `make`).
 - "Trung bình mỗi lần dựng phim" chỉ tính lần dựng có đủ viết lời + lập kế hoạch hình (bỏ lần chỉ lập kế hoạch lại).
 - Khởi động máy chủ: `usage.importTranscripts()` nhập lần gọi cũ từ transcript Claude Code (`~/.claude/projects/<đường dẫn repo>/*.jsonl`), chỉ phiên có lời nhắc của 3 vai trò và chưa có session trong `usage.jsonl`. Kế hoạch hình đi cùng lần viết lời gần nhất trước đó ≤ 2 giờ của cùng phim.
+- **% hạn mức gói** (`ai.planLimits`, `usage.limitDelta`): Claude Code chỉ báo % hạn mức (sự kiện `rate_limit_event`, `unifiedWindows.five_hour/seven_day.utilization`) MỘT lần ở đầu mỗi lần gọi. Vì vậy `runClaude` của bước script/plan/fix chạy một câu Haiku rất ngắn (`--no-session-persistence`) ngay trước và ngay sau, lấy chênh lệch. Khung đổi mốc giữa chừng (`resetsAt` khác) → lấy số sau (cận dưới).
+- Số phim mỗi 5 giờ / mỗi tuần = 1 / (% trung bình mỗi lần dựng), chỉ tính lần dựng mà mọi lần gọi AI đều đo được và cùng một gói.
+- Quy đổi giữa gói: Max 5x = 5 lần Pro, Max 20x = 20 lần Pro (Anthropic công bố cho khung 5 giờ; khung tuần dùng cùng tỉ lệ, ghi là ước lượng). Team/Enterprise không có tỉ lệ công bố → chỉ hiện số đo; cần đo trên máy đăng nhập Pro hoặc Max để quy đổi.
 - Quy đổi USD là giá API tương đương. Gói Claude Pro/Max không trừ tiền theo token (giới hạn theo phiên 5 giờ và theo tuần), số này dùng để so sánh và ước lượng tài khoản cho các TW.
 - Số đo đầu tiên (01/12/2026): mỗi lần dựng phim đầy đủ ≈ 2,46 triệu token (≈ 2 USD); hơn 90% là đọc cache. Lập kế hoạch hình (Opus) chiếm ≈ 90% chi phí.

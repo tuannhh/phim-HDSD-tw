@@ -34,7 +34,16 @@ async function load() {
   catch (e) { toast.error(e.message); }
   finally { loading.value = false; }
 }
-onMounted(load);
+// % hạn mức gói Claude hiện tại (máy chủ đo bằng một câu Haiku rất ngắn, giữ 2 phút)
+const acct = ref(null);
+const measuring = ref(false);
+async function loadAcct(fresh = false) {
+  measuring.value = true;
+  try { acct.value = await get(`/api/usage/limits${fresh ? '?fresh=1' : ''}`); }
+  catch (e) { if (fresh) toast.error(e.message); }
+  finally { measuring.value = false; }
+}
+onMounted(() => { load(); loadAcct(); });
 watch(days, () => { page.value = 1; load(); });
 watch(view, () => { page.value = 1; });
 
@@ -49,6 +58,10 @@ const total = computed(() => data.value?.total ?? null);
 const per = computed(() => data.value?.perMake ?? null);
 const roles = computed(() => [...(data.value?.byRole ?? [])].sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)));
 const models = computed(() => data.value?.byModel ?? []);
+const lim = computed(() => data.value?.limits ?? { measured: [], estimate: null, byRole: [] });
+// 0,034 → "3%"; dưới 1% → "<1%"
+const pct = (x) => { if (x == null) return '—'; const r = Math.round(x * 100); return x > 0 && r === 0 ? '<1%' : `${r}%`; };
+const films = (n) => (n == null ? 'không giới hạn bởi số đo' : `${num(n)} phim`);
 
 const columns = computed(() => (view.value === 'runs'
   ? [
@@ -60,6 +73,8 @@ const columns = computed(() => (view.value === 'runs'
       { key: 'out', label: 'Token ra', width: 110, align: 'right' },
       { key: 'cost', label: 'Quy đổi', width: 110, align: 'right' },
       { key: 'ms', label: 'Thời gian AI', width: 130, align: 'right' },
+      { key: 'five', label: '% khung 5 giờ', width: 120, align: 'right' },
+      { key: 'week', label: '% khung tuần', width: 120, align: 'right' },
     ]
   : [
       { key: 'title', label: 'Phim', width: 'auto' },
@@ -117,6 +132,41 @@ const downloadCsv = () => window.open('/api/usage.csv', '_blank');
             </ul>
           </div>
         </div>
+        <div class="mt-3 rounded-lg border border-[var(--mds-border-light)] p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-[14px] font-semibold">Hạn mức gói Claude</h2>
+            <div class="flex items-center gap-2 text-[12px] text-[var(--mds-text-secondary)]">
+              <template v-if="acct?.now">Tài khoản trên máy này: gói {{ acct.label }} · đã dùng {{ pct(acct.now.five?.u) }} khung 5 giờ, {{ pct(acct.now.week?.u) }} khung tuần (lúc {{ fmtDate(acct.now.at).slice(-5) }})</template>
+              <template v-else-if="acct && !acct.plan">Chưa đăng nhập Claude Code</template>
+              <template v-else-if="acct">Gói {{ acct.label }}: không đọc được % hạn mức</template>
+              <MButton variant="link" size="sm" :loading="measuring" @click="loadAcct(true)">Đo lại</MButton>
+            </div>
+          </div>
+
+          <p v-if="!lim.measured.length" class="mt-2 text-[13px] text-[var(--mds-text-secondary)]">
+            Chưa có số đo. Từ nay, mỗi lần dựng phim ứng dụng đo % hạn mức ngay trước và ngay sau từng bước AI, rồi tính mỗi phim dùng bao nhiêu phần của khung 5 giờ và khung tuần.
+          </p>
+          <template v-else>
+            <ul class="mt-2 flex flex-col gap-1 text-[13px]">
+              <li v-for="m in lim.measured" :key="m.key">
+                <span class="font-medium">Đo trên gói {{ m.label }}</span> ({{ m.runs }} lần dựng): mỗi phim ≈ <span class="font-medium">{{ pct(m.five) }}</span> khung 5 giờ, <span class="font-medium">{{ pct(m.week) }}</span> khung tuần → khoảng {{ films(m.per5h) }} mỗi 5 giờ, {{ films(m.perWeek) }} mỗi tuần.
+              </li>
+            </ul>
+            <div v-if="lim.estimate" class="mt-3 grid grid-cols-1 gap-2 md:grid-cols-3">
+              <div v-for="e in lim.estimate" :key="e.key" class="rounded-lg bg-[var(--mds-bg-page)] p-3">
+                <div class="text-[13px] font-medium">{{ e.label }}<span v-if="e.measured" class="font-normal text-[var(--mds-text-secondary)]"> · số đo</span><span v-else class="font-normal text-[var(--mds-text-secondary)]"> · quy đổi</span></div>
+                <div class="mt-1 text-[18px] font-semibold leading-6">≈ {{ films(e.per5h) }} / 5 giờ</div>
+                <div class="text-[12px] text-[var(--mds-text-secondary)]">mỗi phim {{ pct(e.five) }} khung 5 giờ · ≈ {{ films(e.perWeek) }} / tuần (ước lượng)</div>
+              </div>
+            </div>
+            <p v-else class="mt-2 text-[12px] leading-[16px] text-[var(--mds-text-secondary)]">
+              Gói {{ lim.measured[0].label }} không có tỉ lệ công bố so với Pro/Max nên chưa quy đổi được. Dựng 1–2 phim trên máy đăng nhập gói Pro hoặc Max, trang sẽ tự quy đổi cho cả 3 gói (Anthropic: Max 5x dùng gấp 5 lần Pro, Max 20x gấp 20 lần Pro).
+            </p>
+          </template>
+          <p class="mt-2 text-[12px] leading-[16px] text-[var(--mds-text-secondary)]">
+            % hạn mức tính chung cho mọi việc tài khoản làm cùng lúc (chat trên claude.ai, phiên Claude Code khác) và chỉ chính xác tới 1%: khi đo, để máy chỉ dựng phim. Khung tuần quy đổi theo cùng tỉ lệ nên chỉ là ước lượng.
+          </p>
+        </div>
         <p class="pb-2 pt-2 text-[12px] leading-[16px] text-[var(--mds-text-secondary)]">
           Tổng token gồm token vào (phần lớn là đọc lại bộ nhớ đệm — cache, rẻ hơn nhiều) và token ra. Số liệu ghi từ mỗi lần ứng dụng gọi Claude Code; lần dựng phim trước ngày có thống kê được nhập lại từ lịch sử của Claude Code.
         </p>
@@ -145,6 +195,8 @@ const downloadCsv = () => window.open('/api/usage.csv', '_blank');
       <template #cell-out="{ row }">{{ num(row.out) }}</template>
       <template #cell-cost="{ row }">{{ usd(row.cost) }}</template>
       <template #cell-ms="{ row }">{{ dur(row.ms) }}</template>
+      <template #cell-five="{ row }">{{ row.limit ? pct(row.limit.five) : '—' }}</template>
+      <template #cell-week="{ row }">{{ row.limit ? pct(row.limit.week) : '—' }}</template>
       <template #cell-runs="{ row }">{{ row.runs }}</template>
       <template #cell-calls="{ row }">{{ row.calls }}</template>
 

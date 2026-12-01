@@ -265,6 +265,14 @@ on('POST', '/api/films/:slug/suggest', async (req, q, m) => {
 // ───────── thống kê token AI (để ước lượng tài khoản Claude cho các TW)
 const filmTitle = (slug) => { try { const f = films.get(slug); return { title: f.title, product: f.product }; } catch { return slug ? { title: `${slug} (đã xoá)`, product: '' } : null; } };
 on('GET', '/api/usage', (req, q) => usage.summary({ days: Math.max(0, Math.min(3650, +(q.get('days') ?? 0) || 0)), titleOf: filmTitle }));
+// % hạn mức gói Claude hiện tại của tài khoản đang đăng nhập (đo bằng một câu Haiku rất ngắn; giữ 2 phút để mở trang liên tục không tốn)
+on('GET', '/api/usage/limits', async (req, q) => {
+  const a = ai.authStatus();
+  if (!a.installed || !a.loggedIn) return { plan: null, now: null };
+  const key = usage.planKey({ type: a.plan, tier: a.tier });
+  const now = await ai.planLimits({ maxAgeMs: q.get('fresh') === '1' ? 0 : 120000 });
+  return { plan: key, label: usage.planLabel(key), convertible: usage.PLANS.some((x) => x.key === key), now };
+});
 on('GET', '/api/usage.csv', (req, q, m, res) => {
   const data = Buffer.from(usage.csv(filmTitle), 'utf8');
   res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-length': data.length, 'cache-control': 'no-store', 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`thong-ke-token-${new Date().toISOString().slice(0, 10)}.csv`)}` });

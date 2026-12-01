@@ -22,7 +22,8 @@
 | POST | /api/films/:slug/reveal | mở Explorer tới file phim |
 | POST | /api/films/:slug/suggest | AI gợi ý mô tả Vimeo |
 | GET | /api/usage?days=n | thống kê token AI: `{ total, perMake, byRole, byModel, films, runs }` (days=0: toàn bộ) |
-| GET | /api/usage.csv | mỗi lần gọi AI một dòng (UTF-8 có BOM) |
+| GET | /api/usage.csv | mỗi lần gọi AI một dòng (UTF-8 có BOM), có cột gói và % hạn mức |
+| GET | /api/usage/limits[?fresh=1] | gói + % hạn mức 5 giờ / tuần hiện tại của tài khoản trên máy `{ plan, label, convertible, now }` (đo bằng một câu Haiku, giữ 2 phút) |
 | GET | /api/job?from=n | `{ current, last, queue, log:[{n,t,l}], next }` |
 | POST | /api/job/stop | `{ id }` |
 | GET | /api/jobs/recent | 20 việc gần nhất |

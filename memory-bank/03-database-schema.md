@@ -83,3 +83,4 @@ Mỗi dòng một lần gọi Claude (chỉ ghi khi có token):
 | in, out, cacheRead, cacheWrite, cost | tổng các model; cost = USD quy đổi giá API (`costUSD` của Claude Code) |
 | turns, ms, ok | số lượt, thời gian, thành công hay không |
 | source | live \| transcript |
+| limits | (bước script/plan/fix) `{ plan: { type, tier }, before, after }`, mỗi bên `{ five: { u, resetsAt }, week: { u, resetsAt }, at }` — u là phần (0–1) đã dùng của khung 5 giờ / khung tuần |

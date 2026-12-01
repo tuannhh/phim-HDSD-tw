@@ -88,4 +88,6 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - Nghe thử vẫn không nghe tiếng: hiện đồng hồ phát + lời nhắc kiểm tra âm thanh (bẫy #16). TW xác nhận đã nghe được.
 - Câu mẫu đọc "MISA" thành "mờ i ét a": chuẩn hoá câu mẫu như lời phim và sinh lại 25 file mẫu (bẫy #17).
 
-**Test:** thêm `tests/usage.test.mjs`. Tổng 22/22 test qua.
+- Đo % hạn mức gói Claude mỗi lần dựng phim và quy đổi số phim mỗi 5 giờ / mỗi tuần cho Pro (20 USD), Max 5x (100 USD), Max 20x (200 USD) (bẫy #18, #19). Máy phát triển dùng gói Team nên chưa quy đổi được; cần dựng 1–2 phim trên máy Pro hoặc Max.
+
+**Test:** thêm `tests/usage.test.mjs`. Tổng 24/24 test qua.

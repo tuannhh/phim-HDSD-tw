@@ -61,3 +61,36 @@ test('lọc theo số ngày gần đây', () => {
   assert.equal(u.summary().total.calls, 6);
   assert.equal(u.summary({ days: 30 }).total.calls, 5);
 });
+
+test('nhận gói và tính phần hạn mức một lần gọi', () => {
+  assert.equal(u.planKey({ type: 'pro' }), 'pro');
+  assert.equal(u.planKey({ type: 'max', tier: 'default_claude_max_20x' }), 'max20');
+  assert.equal(u.planKey({ type: 'max', tier: 'default_claude_max_5x' }), 'max5');
+  assert.equal(u.planKey({ type: 'team', tier: 'other' }), 'team');
+  const w = (u5, uw, r5 = 100) => ({ five: { u: u5, resetsAt: r5 }, week: { u: uw, resetsAt: 900 } });
+  const d1 = u.limitDelta({ before: w(0.2, 0.1), after: w(0.26, 0.11) }).five;
+  assert.ok(Math.abs(d1.d - 0.06) < 1e-9 && d1.reset === false);
+  assert.deepEqual(u.limitDelta({ before: w(0.9, 0.1), after: w(0.05, 0.12, 200) }).five, { d: 0.05, reset: true }); // khung 5 giờ đổi mốc
+  assert.equal(u.limitDelta(null), null);
+});
+
+test('quy đổi số phim theo gói Pro / Max 5x / Max 20x từ lần dựng đo trên Max 5x', () => {
+  const ago = (min) => new Date(Date.now() - min * 60e3).toISOString();
+  const w = (u5, uw) => ({ five: { u: u5, resetsAt: 1 }, week: { u: uw, resetsAt: 2 }, at: ago(0) });
+  const plan = { type: 'max', tier: 'default_claude_max_5x' };
+  const m = { 'claude-opus-5-5': { in: 0, out: 10, cacheRead: 0, cacheWrite: 0, cost: 0.1 } };
+  u.record({ role: 'script', film: 'phim-c', job: { id: 'k1', kind: 'make' }, models: m, at: ago(10), limits: { plan, before: w(0.10, 0.02), after: w(0.11, 0.02) } });
+  u.record({ role: 'plan', film: 'phim-c', job: { id: 'k1', kind: 'make' }, models: m, at: ago(5), limits: { plan, before: w(0.11, 0.02), after: w(0.15, 0.03) } });
+  const L = u.summary().limits;
+  const mx = L.measured.find((x) => x.key === 'max5');
+  assert.equal(mx.runs, 1);
+  assert.ok(Math.abs(mx.five - 0.05) < 1e-9);
+  assert.equal(mx.per5h, 20);
+  const pro = L.estimate.find((x) => x.key === 'pro');
+  assert.ok(Math.abs(pro.five - 0.25) < 1e-9); // Pro = 5 lần phần của Max 5x
+  assert.equal(pro.per5h, 4);
+  assert.equal(L.estimate.find((x) => x.key === 'max20').per5h, 80);
+  assert.equal(L.now.plan, 'max5');
+  // lần dựng cũ không đo hạn mức thì không có cột %
+  assert.equal(u.summary().runs.find((r) => r.id === 'j1').limit, null);
+});
