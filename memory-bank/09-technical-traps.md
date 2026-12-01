@@ -232,3 +232,17 @@ Mọi lần so khớp đều chuẩn hoá NFC (tiếng Việt gõ kiểu tổ h�
 **Nguyên nhân gốc rễ:** `tar` trong PATH là tar của Git (GNU), hiểu `D:\...` là `máy:đường-dẫn` ở xa. Chỉ tar.exe của Windows (bsdtar) mới giải nén đúng file .zip với đường dẫn ổ đĩa.
 
 **Cách xử lý:** `platform.mjs` có `TAR` trỏ thẳng `%SystemRoot%\System32\tar.exe`; `doctor.mjs` và `assets.mjs` dùng `TAR`.
+
+## 24. Bấm "Đăng nhập Claude Code" hiện "Windows cannot find 'nhap'" và chữ "{" màu đỏ
+
+**Triệu chứng:** Máy chưa đăng nhập Claude Code. Bấm nút đăng nhập thì Windows báo không tìm thấy 'nhap'; dưới thẻ đăng nhập hiện "{" màu đỏ.
+
+**Nguyên nhân gốc rễ:**
+- Node tự bọc dấu ngoặc kép quanh đối số khi gọi `cmd.exe`, nên tiêu đề cửa sổ `"Dang nhap Claude Code"` của lệnh `start` bị tách: `start` coi "nhap" là chương trình cần chạy.
+- `claude auth status` khi chưa đăng nhập vẫn in JSON (`{"loggedIn": false, ...}`) nhưng trả mã thoát khác 0. Code cũ lấy dòng đầu stdout làm thông báo lỗi, nên hiện "{".
+
+**Cách xử lý:** `ai.mjs`:
+- `openLogin` tự dựng dòng lệnh bằng `loginLine()` và gọi với `windowsVerbatimArguments: true`.
+- `authStatus` đọc JSON trước; chỉ báo lỗi khi không đọc được JSON và mã thoát khác 0.
+
+Kiểm tra: chạy `authStatus` với `CLAUDE_CONFIG_DIR` trỏ thư mục rỗng phải ra `loggedIn: false` và không có `error`.

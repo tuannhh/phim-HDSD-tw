@@ -52,14 +52,19 @@ export function authStatus({ fresh = false } = {}) {
   if (!bin) v = { installed: false, loggedIn: false };
   else {
     const r = spawnBinSync(bin, ['auth', 'status', '--json'], { encoding: 'utf8', timeout: 20000, env: childEnv(), windowsHide: true });
-    let j = {};
-    try { j = JSON.parse(r.stdout || '{}'); } catch { /* bản claude cũ không có lệnh auth */ }
-    v = { installed: true, loggedIn: !!j.loggedIn, email: j.email ?? '', org: j.orgName ?? '', plan: j.subscriptionType ?? '', tier: j.planTier ?? '', method: j.authMethod ?? '', expires: j.loginExpiresAt ?? '' };
-    if (r.status !== 0 && !j.loggedIn) v.error = (r.stderr || r.stdout || '').trim().split('\n')[0].slice(0, 200);
+    let j = null;
+    try { j = JSON.parse(r.stdout || ''); } catch { /* bản claude cũ không có lệnh auth, hoặc lệnh lỗi */ }
+    v = { installed: true, loggedIn: !!j?.loggedIn, email: j?.email ?? '', org: j?.orgName ?? '', plan: j?.subscriptionType ?? '', tier: j?.planTier ?? '', method: j?.authMethod ?? '', expires: j?.loginExpiresAt ?? '' };
+    // chưa đăng nhập: claude trả mã lỗi kèm JSON {"loggedIn": false} — không phải lỗi, không hiện gì (trước đây hiện "{").
+    // Chỉ báo lỗi khi không đọc được JSON (lệnh hỏng, bản quá cũ…)
+    if (!j && r.status !== 0) v.error = (r.stderr || r.stdout || r.error?.message || '').trim().split('\n')[0].slice(0, 200);
   }
   cache = { at: Date.now(), v };
   return v;
 }
+
+/** dòng lệnh cmd.exe mở cửa sổ console riêng chạy `cmd`, giữ cửa sổ lại để người dùng đọc kết quả */
+export const loginLine = (cmd) => `/d /c start "Dang nhap Claude Code" cmd /k "${cmd} & echo. & echo Xong thi dong cua so nay, quay lai trang Phim HDSD TW va bam Kiem tra lai."`;
 
 // Mở cửa sổ đăng nhập Claude Code cho người ngồi tại máy (trình duyệt mở trang đăng nhập Anthropic).
 // Chạy trong cửa sổ console riêng vì quy trình đăng nhập có thể cần dán mã.
@@ -68,7 +73,9 @@ export function openLogin() {
   if (!bin) throw Object.assign(new Error('Máy chưa cài Claude Code. Chạy setup.cmd hoặc: npm install -g @anthropic-ai/claude-code'), { status: 409 });
   cache = { at: 0, v: null };
   if (IS_WIN) {
-    const ch = spawn('cmd.exe', ['/c', 'start', '"Dang nhap Claude Code"', 'cmd', '/k', `claude auth login & echo. & echo Xong thi dong cua so nay va quay lai trang Phim HDSD TW.`], { detached: true, stdio: 'ignore', env: childEnv(), windowsHide: false });
+    // Tự ghép dòng lệnh (windowsVerbatimArguments): để Node tự thêm ngoặc kép thì tiêu đề "Dang nhap Claude Code" bị bọc
+    // thành \"...\" — lệnh start tách sai và chạy chữ "nhap" ("Windows cannot find 'nhap'", bẫy #24)
+    const ch = spawn('cmd.exe', [loginLine('claude auth login')], { detached: true, stdio: 'ignore', env: childEnv(), windowsHide: false, windowsVerbatimArguments: true });
     ch.unref();
   } else {
     const ch = spawnBin(bin, ['auth', 'login'], { detached: true, stdio: 'ignore', env: childEnv() });
