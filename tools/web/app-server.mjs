@@ -181,7 +181,7 @@ on('GET', '/api/auth', (req, q) => ai.authStatus({ fresh: q.get('fresh') === '1'
 on('POST', '/api/auth/login', () => ai.openLogin());
 
 on('GET', '/api/meta', () => ({
-  version: VERSION, products: assets.products(), assets: assets.status(), voices: voices.all(), defaults: voices.DEFAULT_BY_GENDER,
+  version: VERSION, products: assets.products().map(({ name, file }) => ({ name, file })), assets: assets.status(), voices: voices.all(), defaults: voices.DEFAULT_BY_GENDER,
   regions: voices.REGION_LABEL, sizes: films.SIZES, privacy: vimeo.PRIVACY_LABEL,
   connections: { drive: drive.status().connected, vimeo: vimeo.status().connected, telegram: telegram.status().linked },
 }));
@@ -268,7 +268,7 @@ on('POST', '/api/films/:slug/suggest', async (req, q, m) => {
   needClaude();
   const f = films.get(m.slug);
   const lines = script.speakable(m.slug).map((l) => l.text).join(' ');
-  const text = await ai.ask(`Viết mô tả ngắn (2–4 câu, tiếng Việt, giọng trang trọng của MISA, không emoji, không hashtag) cho video hướng dẫn sử dụng "${f.title}" của phần mềm ${f.product} để đăng Vimeo. Nội dung video: ${lines.slice(0, 3000)}\nChỉ trả về đoạn mô tả.`, { film: m.slug });
+  const text = await ai.ask(`Viết mô tả ngắn (2–4 câu, tiếng Việt, giọng trang trọng của MISA, không emoji, không hashtag) cho video hướng dẫn sử dụng "${f.title}"${f.product ? ` của phần mềm ${f.product}` : ' của phần mềm MISA'} để đăng Vimeo. Nội dung video: ${lines.slice(0, 3000)}\nChỉ trả về đoạn mô tả.`, { film: m.slug });
   return { description: text.slice(0, 5000) };
 });
 

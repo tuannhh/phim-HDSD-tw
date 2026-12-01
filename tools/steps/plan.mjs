@@ -49,7 +49,7 @@ function context(slug) {
   const p = P(slug);
   const film = readJSON(p.film);
   return [
-    `Phim: "${film.title}" — sản phẩm ${film.product}. Mã phim: ${slug}.`,
+    `Phim: "${film.title}"${film.product ? ` — sản phẩm ${film.product}` : ''}. Mã phim: ${slug}.`,
     `Video nguồn: ${film.video.width}×${film.video.height}, ${film.video.duration}s (đường dẫn: ${film.video.path}).`,
     `Phân tích video: ${rel(path.join(p.frames, 'index.md'))} (bảng sự kiện thay đổi + ảnh trích t_<giây>.jpg trong cùng thư mục).`,
     `Kịch bản: ${rel(p.script)} (lines[].id/text — KHÔNG đổi id).`,

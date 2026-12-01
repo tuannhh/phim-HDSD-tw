@@ -175,7 +175,7 @@ export async function publishVimeo(slug, { log, signal, step = noop }) {
   const { mp4 } = outFiles(slug);
   const f = films.get(slug);
   const rec = readJSON(pubFile(slug), {});
-  rec.vimeo = await vimeo.upload({ file: mp4, title: f.publish?.vimeoTitle || `${f.title} | ${f.product}`, description: f.publish?.vimeoDescription ?? '', privacy: f.publish?.vimeoPrivacy, prev: rec.vimeo ?? {}, log, signal });
+  rec.vimeo = await vimeo.upload({ file: mp4, title: f.publish?.vimeoTitle || (f.product ? `${f.title} | ${f.product}` : f.title), description: f.publish?.vimeoDescription ?? '', privacy: f.publish?.vimeoPrivacy, prev: rec.vimeo ?? {}, log, signal });
   writeJSON(pubFile(slug), rec);
   return rec.vimeo;
 }

@@ -36,7 +36,7 @@ export const BACKDROPS = ['light', 'none', 'strong'];
 function clean(input, partial = false) {
   const o = {};
   const has = (k) => input[k] !== undefined || !partial;
-  if (has('product')) { o.product = str(input.product, 80); if (!o.product) throw bad('Chọn hoặc nhập tên sản phẩm.'); }
+  if (has('product')) o.product = str(input.product, 80); // không bắt buộc: trống thì intro chỉ hiện tên phim, phim xuất vào thư mục "Khac"
   if (has('title')) { o.title = str(input.title, 150); if (!o.title) throw bad('Nhập tên phim.'); }
   if (has('sourcePath')) {
     o.sourcePath = str(input.sourcePath, 1000).replace(/^"(.*)"$/, '$1');

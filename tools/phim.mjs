@@ -58,7 +58,7 @@ export async function main(argv = process.argv.slice(2)) {
   const a = args(argv);
   const [first, cmd, ...rest] = a._;
   if (!first || first === 'help' || first === '-h') { log((await import('node:fs')).readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 21).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); return; }
-  if (first === 'list') { for (const f of films.list()) log(`${f.slug.padEnd(40)} ${f.state.padEnd(8)} ${f.product} — ${f.title}`); return; }
+  if (first === 'list') { for (const f of films.list()) log(`${f.slug.padEnd(40)} ${f.state.padEnd(8)} ${f.product ? `${f.product} — ` : ''}${f.title}`); return; }
   if (first === 'new') {
     const f = films.create({ product: a.product, title: a.title, sourcePath: a.source, sourceFile: a['source-file'], scriptPath: a.script, scriptFile: a['script-file'], scriptSheet: a['script-sheet'], helpUrl: a.help, voice: a.voice });
     log(`Đã tạo phim: ${f.slug}`);

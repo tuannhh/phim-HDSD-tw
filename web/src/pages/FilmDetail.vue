@@ -190,7 +190,7 @@ const conn = computed(() => store.meta?.connections ?? {});
       <div class="min-w-0">
         <h1 class="truncate text-[20px] font-semibold leading-7">{{ film?.title ?? '…' }}</h1>
       </div>
-      <MTag v-if="film" size="sm">{{ film.product }}</MTag>
+      <MTag v-if="film?.product" size="sm">{{ film.product }}</MTag>
       <MTag v-if="film" size="sm" :color="stateTag.color">{{ stateTag.label }}</MTag>
       <div class="ml-auto flex shrink-0 items-center gap-2">
         <MButton variant="secondary" @click="goEdit">
@@ -388,7 +388,7 @@ const conn = computed(() => store.meta?.connections ?? {});
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <h2 class="flex items-center gap-2 text-[16px] font-semibold"><MIcon name="brand-google-drive" :size="20" />Google Drive</h2>
-                  <p class="mt-1 text-[var(--mds-text-secondary)]">Đẩy file phim (và phụ đề nếu có) vào thư mục Phim HDSD TW / {{ film.product }}. Đẩy lại sẽ thay file cũ, giữ nguyên link.</p>
+                  <p class="mt-1 text-[var(--mds-text-secondary)]">Đẩy file phim (và phụ đề nếu có) vào thư mục Phim HDSD TW / {{ film.product || 'Khác' }}. Đẩy lại sẽ thay file cũ, giữ nguyên link.</p>
                   <p v-if="pub.drive" class="mt-2">
                     Đã đẩy {{ fmtDate(pub.drive.uploadedAt) }} ·
                     <a :href="pub.drive.link" target="_blank" rel="noopener" class="text-[var(--mds-brand-600)] hover:underline">Mở trên Drive</a>
@@ -410,7 +410,7 @@ const conn = computed(() => store.meta?.connections ?? {});
               <div class="mt-4 grid grid-cols-2 gap-x-6 gap-y-4">
                 <div>
                   <label class="field-label">Tiêu đề</label>
-                  <MInput v-model="vimeoForm.title" :placeholder="`${film.product} - ${film.title}`" />
+                  <MInput v-model="vimeoForm.title" :placeholder="film.product ? `${film.product} - ${film.title}` : film.title" />
                 </div>
                 <div>
                   <label class="field-label">Quyền xem</label>

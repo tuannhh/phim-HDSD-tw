@@ -113,7 +113,7 @@ node tools/autostart.mjs status | on | off | boot-on | boot-off
 
 - **Phim đang làm**: `data/projects/<mã phim>/`.
 - **Giọng clone**: `data/voices/`.
-- **Kho logo**: `data/assets/`.
+- **Kho logo**: `data/assets/` (tải từ kho misa-video-assets). Bản sao logo sản phẩm kèm repo ở `assets/logos/`, dùng khi chưa tải kho hoặc kho thiếu file.
 - **Phim thành phẩm**: `output/<sản phẩm>/`.
 - Đổi các thư mục này ở **Thiết lập**.
 - **Mã bí mật** (token Telegram, Vimeo, Google) nằm ở `%USERPROFILE%\.config\phim-hdsd-tw\`, ngoài repo. Không bao giờ trả các mã này về trình duyệt.

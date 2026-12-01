@@ -104,3 +104,7 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - Sửa khoá hình của "chỉ sửa giọng" (bẫy #21).
 
 **Test:** thêm `tests/mask.test.mjs`. Tổng 34/34 test qua.
+- Ô Sản phẩm không còn bắt buộc (form, máy chủ, Telegram gõ "-" để bỏ qua). Intro bỏ dòng sản phẩm khi trống.
+- Logo sản phẩm (127 file PNG) kèm trong repo ở `assets/logos/`; `assets.products()` gộp kho đã tải (ưu tiên) với bản kèm repo. Dữ liệu phim (`data/`) vẫn không đưa lên GitHub.
+
+**Test:** 35/35 test qua.

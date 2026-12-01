@@ -62,3 +62,13 @@ test('đổi nền phía sau thẻ hoặc nhãn dữ liệu mẫu thì không đ
   assert.notEqual(k({ backdrop: 'light' }), k({ backdrop: 'none' }));
   assert.notEqual(k({ dataTag: true }), k({ dataTag: false }));
 });
+
+test('sản phẩm không bắt buộc; logo kèm repo dùng được khi chưa tải kho tài sản', async () => {
+  const assets = await import('../tools/assets.mjs');
+  const f = films.create({ title: 'Phim không sản phẩm' });
+  assert.equal(f.product, '');
+  assert.ok(assets.products().length > 100); // kho chưa tải (thư mục dữ liệu tạm) → logo trong assets/logos
+  assert.match(assets.logoFor('AMIS Lịch') ?? '', /assets[\\/]logos[\\/]amis-lich\.png$/);
+  assert.equal(assets.logoPath('CRM.png'), assets.logoFor('MISA AMIS CRM'));
+  assert.equal(assets.logoPath('../film.json'), null);
+});

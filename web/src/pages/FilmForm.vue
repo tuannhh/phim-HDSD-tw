@@ -41,7 +41,6 @@ const pathRule = (v) => (!v || /^https?:\/\/(drive|docs)\.google\.com\//i.test(v
 // tên file: chỉ tên (có thể nhiều, cách nhau bằng ;), không ghi ổ đĩa hay ".."
 const namesRule = (v) => (String(v ?? '').split(/[;\n]+/).some((n) => /^[a-zA-Z]:|^[\\/]|(^|[\\/])\.\.([\\/]|$)/.test(n.trim())) ? 'Chỉ ghi tên file (ví dụ buoc1.mp4); đường dẫn thư mục nhập ở ô bên cạnh' : '');
 const { errors, validate, validateField } = useFormValidation({
-  product: [rules.required('Chọn hoặc nhập tên sản phẩm')],
   title: [rules.required('Nhập tên phim'), rules.maxLength(150)],
   sourcePath: [pathRule],
   sourceFile: [namesRule],
@@ -195,7 +194,7 @@ const logoNote = computed(() => {
   if (form.logoUrl) return 'Logo lấy từ link khi dựng phim.';
   if (detail.value?.film?.logoAuto === false && detail.value?.film?.hasLogo) return 'Logo riêng đã tải lên.';
   if (productFile.value) return `Tự lấy logo "${form.product}" từ kho logo MISA.`;
-  return form.product ? 'Kho logo chưa có sản phẩm này: nhập link logo hoặc tải ảnh lên.' : 'Chọn sản phẩm để tự lấy logo.';
+  return form.product ? 'Kho logo chưa có sản phẩm này: nhập link logo hoặc tải ảnh lên.' : 'Chọn sản phẩm để tự lấy logo. Không có sản phẩm và logo thì intro chỉ hiện tên phim.';
 });
 
 // ───── lưu
@@ -279,8 +278,8 @@ const connections = computed(() => meta.value?.connections ?? {});
           <div class="grid grid-cols-[1fr_200px] gap-6">
             <div class="flex flex-col gap-4">
               <div data-field="product">
-                <label class="field-label">Sản phẩm <span class="req">*</span></label>
-                <MCombobox v-model="form.product" :options="productOptions" allow-create placeholder="Chọn sản phẩm MISA (gõ để tìm)" :error="errors.product" @change="validateField('product', form.product)" @create="(v) => (form.product = v)" />
+                <label class="field-label">Sản phẩm</label>
+                <MCombobox v-model="form.product" :options="productOptions" allow-create placeholder="Chọn sản phẩm MISA (gõ để tìm), có thể bỏ trống" @create="(v) => (form.product = v)" />
               </div>
               <div data-field="title">
                 <label class="field-label">Tên phim <span class="req">*</span></label>

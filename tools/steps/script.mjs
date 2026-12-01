@@ -138,7 +138,7 @@ export async function write(slug, { mode = 'auto', log = console.log, signal } =
   fs.rmSync(tmp, { force: true });
   const prompt = [
     `Bạn là biên tập viên phim hướng dẫn sử dụng (HDSD) phần mềm MISA của đội Technical Writer. Đọc ${rel(skillPath())} (mục "Lời thoại") trước.`,
-    `Phim: "${film.title}" — sản phẩm ${film.product}.`,
+    `Phim: "${film.title}"${film.product ? ` — sản phẩm ${film.product}` : ''}.`,
     mode === 'tw'
       ? `Kịch bản do TW viết (đọc hết): ${mats.map(rel).join(', ')}.
 Nhiệm vụ: chuyển kịch bản này thành các câu lời đọc. GIỮ NGUYÊN ý và câu chữ của TW; chỉ được sửa lỗi chính tả rõ ràng, bỏ phần ghi chú không phải lời đọc (cột "hình ảnh", "ghi chú", số thứ tự), tách câu quá dài thành câu ngắn hơn.`

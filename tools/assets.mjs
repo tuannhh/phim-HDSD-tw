@@ -1,5 +1,6 @@
 // Kho tài sản dùng chung của đội TW: https://github.com/sdctw-bot/misa-video-assets
 //   - logo sản phẩm (<Tên sản phẩm>.png) → chọn tên sản phẩm trên form là tự có logo
+//     (bản sao kèm repo ứng dụng ở assets/logos, dùng khi kho chưa tải hoặc thiếu file)
 //   - intro/outro mẫu "MISA_PhimTinhNang_*" và tag "Dữ liệu mẫu" (stamp-dlm-opacity25.png)
 // Tải về <dữ liệu>/assets/repo (git clone --depth 1; không có git thì tải zip), chuẩn bị bản brand đã chuẩn âm lượng
 // ở <dữ liệu>/assets/brand. Bấm "Cập nhật kho logo" trên trang Thiết lập để kéo bản mới.
@@ -7,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { assetsDir } from './config.mjs';
 import { run, mustRun, exists, readJSON, writeJSON } from './lib.mjs';
-import { which } from './platform.mjs';
+import { which, ROOT } from './platform.mjs';
 
 export const REPO = 'https://github.com/sdctw-bot/misa-video-assets';
 const repoDir = () => path.join(assetsDir(), 'repo');
@@ -16,12 +17,20 @@ const NOT_PRODUCT = /^(stamp-|rectangle |download\.png$)/i;
 // tên file → tên hiển thị khi file không đặt theo tên sản phẩm
 const RENAME = { 'amis-lich': 'AMIS Lịch' };
 
+// logo kèm sẵn trong repo ứng dụng (assets/logos): máy mới chưa tải kho vẫn có logo; kho đã tải (bản mới hơn) được ưu tiên
+const BUNDLED = path.join(ROOT, 'assets', 'logos');
+
 export function products() {
-  const d = repoDir();
-  if (!exists(d)) return [];
-  return fs.readdirSync(d).filter((f) => /\.png$/i.test(f) && !NOT_PRODUCT.test(f))
-    .map((f) => { const base = f.replace(/\.png$/i, ''); return { name: RENAME[base] ?? base, file: f }; })
-    .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  const seen = new Map();
+  for (const d of [repoDir(), BUNDLED]) {
+    if (!exists(d)) continue;
+    for (const f of fs.readdirSync(d)) {
+      if (!/\.png$/i.test(f) || NOT_PRODUCT.test(f) || seen.has(f.toLowerCase())) continue;
+      const base = f.replace(/\.png$/i, '');
+      seen.set(f.toLowerCase(), { name: RENAME[base] ?? base, file: f, path: path.join(d, f) });
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
 }
 /** đường dẫn logo theo tên sản phẩm (khớp không phân biệt hoa thường), null nếu kho không có */
 export function logoFor(name) {
@@ -29,12 +38,11 @@ export function logoFor(name) {
   if (!n) return null;
   const p = products().find((x) => x.name.toLowerCase() === n || x.file.toLowerCase() === `${n}.png`)
     ?? products().find((x) => n.endsWith(` ${x.name.toLowerCase()}`)); // "MISA AMIS CRM" → CRM.png
-  return p ? path.join(repoDir(), p.file) : null;
+  return p ? p.path : null;
 }
 export const logoPath = (file) => {
-  const f = path.basename(String(file));
-  const p = path.join(repoDir(), f);
-  return /\.png$/i.test(f) && exists(p) ? p : null;
+  const f = path.basename(String(file)).toLowerCase();
+  return /\.png$/i.test(f) ? products().find((x) => x.file.toLowerCase() === f)?.path ?? null : null;
 };
 
 export function status() {

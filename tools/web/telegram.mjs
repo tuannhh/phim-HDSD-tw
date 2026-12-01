@@ -157,7 +157,7 @@ async function filmView(chatId, slug) {
   const f = films.get(slug);
   const pub = pipeline.publishInfo(slug);
   const lines = [
-    `🎞 ${s.title}`, `Sản phẩm: ${s.product}`, `Trạng thái: ${STATE[s.state] ?? s.state}${s.step ? ` — ${s.step}` : ''}`,
+    `🎞 ${s.title}`, `Sản phẩm: ${s.product || '(không)'}`, `Trạng thái: ${STATE[s.state] ?? s.state}${s.step ? ` — ${s.step}` : ''}`,
     s.duration ? `Thời lượng: ${Math.floor(s.duration / 60)} phút ${Math.round(s.duration % 60)} giây` : '',
     `Giọng: ${voices.labelOf(f.voice || 'nu')}`,
     s.error ? `Lỗi gần nhất: ${s.error.slice(0, 300)}` : '',
@@ -168,7 +168,7 @@ async function filmView(chatId, slug) {
 async function listView(chatId) {
   const list = films.list().slice(0, 12);
   if (!list.length) return say(chatId, 'Chưa có phim nào. Gõ /moi để tạo phim mới.');
-  await say(chatId, 'Phim gần đây (bấm để mở):', list.map((f) => [btn(`${f.state === 'done' ? '✓' : f.state === 'error' ? '✗' : '•'} ${f.title} — ${f.product}`.slice(0, 60), `f:${sk(f.slug)}:view`)]));
+  await say(chatId, 'Phim gần đây (bấm để mở):', list.map((f) => [btn(`${f.state === 'done' ? '✓' : f.state === 'error' ? '✗' : '•'} ${f.title}${f.product ? ` — ${f.product}` : ''}`.slice(0, 60), `f:${sk(f.slug)}:view`)]));
 }
 function statusText() {
   const s = jobs.snapshot(Number.MAX_SAFE_INTEGER);
@@ -191,7 +191,8 @@ const waitingFor = (chatId) => { const w = waiting.get(chatId); if (w && Date.no
 async function newStep(chatId, w, input) {
   const v = String(input ?? '').trim();
   if (w.step === 'product') {
-    if (!v) return say(chatId, 'Nhập tên sản phẩm (ví dụ: AMIS Lịch).');
+    if (!v) return say(chatId, 'Nhập tên sản phẩm (ví dụ: AMIS Lịch), hoặc gõ - để bỏ qua.');
+    if (v === '-') { ask(chatId, { ...w, product: '', step: 'title' }); return say(chatId, 'Không ghi sản phẩm. Tên phim?'); }
     const lg = assets.logoFor(v);
     ask(chatId, { ...w, product: v, step: 'title' });
     return say(chatId, `${lg ? '✓ Có logo sản phẩm trong kho.' : '! Kho logo chưa có logo cho tên này — intro chỉ hiện chữ.'}\nTên phim?`);
@@ -212,7 +213,7 @@ async function newStep(chatId, w, input) {
   if (w.step === 'voice') {
     const voice = newVoices()[+v]?.id ?? 'nu';
     ask(chatId, { ...w, voice, step: 'confirm' });
-    return say(chatId, ['Tạo phim:', `• Sản phẩm: ${w.product}`, `• Tên phim: ${w.title}`, `• Nguồn: ${w.sourcePath || '(chưa có)'}`, `• Trang help: ${w.helpUrl || '(không)'}`, `• Giọng: ${voices.labelOf(voice)}`, 'Mặc định: 16:9 Full HD, tag Dữ liệu mẫu, không phụ đề, không nhạc nền.'].join('\n'),
+    return say(chatId, ['Tạo phim:', `• Sản phẩm: ${w.product || '(không)'}`, `• Tên phim: ${w.title}`, `• Nguồn: ${w.sourcePath || '(chưa có)'}`, `• Trang help: ${w.helpUrl || '(không)'}`, `• Giọng: ${voices.labelOf(voice)}`, 'Mặc định: 16:9 Full HD, tag Dữ liệu mẫu, không phụ đề, không nhạc nền.'].join('\n'),
       [[btn('✓ Tạo và dựng phim', 'n:go:make'), btn('Chỉ tạo', 'n:go:save')], [btn('Huỷ', 'n:go:cancel')]]);
   }
   return undefined;
@@ -251,7 +252,7 @@ async function command(chatId, text) {
       return start(chatId, f.slug, 'make');
     }
     ask(chatId, { kind: 'new', step: 'product' });
-    return say(chatId, 'Tạo phim mới. Tên sản phẩm? (ví dụ: AMIS Lịch, CRM, AMIS Kế toán)');
+    return say(chatId, 'Tạo phim mới. Tên sản phẩm? (ví dụ: AMIS Lịch, CRM, AMIS Kế toán; gõ - để bỏ qua)');
   }
   return say(chatId, `Không hiểu lệnh ${cmd}.\n\n${HELP}`);
 }
@@ -295,7 +296,7 @@ async function callback(q) {
     if (!st.file || !exists(st.file)) return say(chatId, 'Phim chưa có bản thành phẩm.');
     await say(chatId, 'Đang chuẩn bị phim để gửi…');
     const file = await phoneFile(f.slug, st.file);
-    await sendFile('sendVideo', 'video', chatId, file, { caption: `${f.title} — ${f.product}`, supports_streaming: 'true' }, 'video/mp4');
+    await sendFile('sendVideo', 'video', chatId, file, { caption: `${f.title}${f.product ? ` — ${f.product}` : ''}`, supports_streaming: 'true' }, 'video/mp4');
   }
   return undefined;
 }

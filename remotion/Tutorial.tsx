@@ -366,10 +366,12 @@ const IntroTitle: React.FC<{ t: number; f: number }> = ({ t, f }) => {
   const size = title.length <= 30 ? 68 : title.length <= 42 ? 58 : 50;
   return (
     <AbsoluteFill style={{ alignItems: 'center', opacity: out }}>
-      <div style={{ position: 'absolute', top: 440, display: 'flex', alignItems: 'center', gap: 20, opacity: a, transform: `translateY(${(1 - a) * 24}px)` }}>
-        {film.icon && <Img src={url(film.icon)} style={{ width: 76, height: 76, borderRadius: 18 }} />}
-        <div style={{ fontFamily: FONT_TITLE, fontWeight: 700, fontSize: 56, color: '#1f2937' }}>{film.product}</div>
-      </div>
+      {(film.icon || film.product) && (
+        <div style={{ position: 'absolute', top: 440, display: 'flex', alignItems: 'center', gap: 20, opacity: a, transform: `translateY(${(1 - a) * 24}px)` }}>
+          {film.icon && <Img src={url(film.icon)} style={{ width: 76, height: 76, borderRadius: 18 }} />}
+          {film.product && <div style={{ fontFamily: FONT_TITLE, fontWeight: 700, fontSize: 56, color: '#1f2937' }}>{film.product}</div>}
+        </div>
+      )}
       <div style={{ position: 'absolute', top: 590, width: 1600, textAlign: 'center', fontFamily: FONT_TITLE, fontWeight: 800, fontSize: size, lineHeight: 1.18, color: C.blue, letterSpacing: 0.5, opacity: b, transform: `translateY(${(1 - b) * 24}px)` }}>{title}</div>
     </AbsoluteFill>
   );

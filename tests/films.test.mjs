@@ -12,8 +12,8 @@ let films;
 before(async () => { films = await import('../tools/films.mjs'); });
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-test('bắt buộc sản phẩm và tên phim', () => {
-  assert.throws(() => films.create({ product: '', title: 'A' }), /sản phẩm/);
+test('bắt buộc tên phim; sản phẩm có thể bỏ trống', () => {
+  assert.equal(films.create({ product: '', title: 'A' }).product, '');
   assert.throws(() => films.create({ product: 'AMIS Lịch', title: '  ' }), /tên phim/);
 });
 test('nguồn phải là đường dẫn đầy đủ hoặc link Google Drive', () => {
