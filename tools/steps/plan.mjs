@@ -12,6 +12,7 @@ import * as assets from '../assets.mjs';
 import { build, validate } from './timeline.mjs';
 import { estimate } from './voice.mjs';
 import { speakable } from './script.mjs';
+import { maskOf, maskKey, maskRules } from '../mask.mjs';
 
 const rel = (f) => path.relative(ROOT, f).replaceAll('\\', '/');
 const addDirs = () => (path.resolve(dataDir()).startsWith(path.resolve(ROOT)) ? [] : [dataDir()]);
@@ -53,6 +54,7 @@ function context(slug) {
     `Phân tích video: ${rel(path.join(p.frames, 'index.md'))} (bảng sự kiện thay đổi + ảnh trích t_<giây>.jpg trong cùng thư mục).`,
     `Kịch bản: ${rel(p.script)} (lines[].id/text — KHÔNG đổi id).`,
     `Storyboard cần ghi: ${rel(p.storyboard)}.`,
+    maskRules(maskOf(film)),
     `Chỉ dùng dữ liệu của phim này (thư mục ${rel(p.dir)}). Thư mục của phim khác bị chặn: không tìm, không chép storyboard/toạ độ/vùng che từ phim khác — mọi toạ độ phải đọc từ chính video này bằng lệnh frame.`,
     `Công cụ (chạy bằng Bash, trong thư mục gốc ứng dụng):
 - node tools/phim.mjs ${slug} frame <giây> [x,y,w,h]  → ảnh khung nguồn đúng độ phân giải (lưới 100px) để đọc toạ độ chính xác
@@ -78,8 +80,22 @@ Xong thì trả lời ngắn: tổng thời lượng phim + những điểm TW c
   const c = await check(slug, { log: () => {} });
   if (!c.ok) throw new Error(`Kế hoạch hình còn lỗi:\n- ${c.errors.join('\n- ')}`);
   if (r.summary) writeJSON(path.join(p.dir, 'plan-notes.json'), { text: r.summary.slice(0, 4000), at: new Date().toISOString() });
+  markMask(slug);
   return c;
 }
+
+// vùng che trong storyboard được AI đặt theo lựa chọn che nào (TW đổi lựa chọn sau đó → nhắc cho AI che lại)
+const maskFile = (slug) => path.join(P(slug).dir, 'mask.json');
+function markMask(slug) { writeJSON(maskFile(slug), { key: maskKey(maskOf(readJSON(P(slug).film))), at: new Date().toISOString() }); }
+/** true khi lựa chọn che trên form khác lựa chọn lúc AI đặt vùng che (phim cũ chưa ghi = lập theo mặc định "che mọi loại") */
+export function maskStale(slug) {
+  const p = P(slug);
+  if (!exists(p.storyboard)) return false;
+  const used = readJSON(maskFile(slug), null)?.key ?? maskKey(maskOf({}));
+  return used !== maskKey(maskOf(readJSON(p.film)));
+}
+/** góp ý tự sinh khi TW đổi lựa chọn che */
+export const REMASK_NOTE = 'TW đã đổi lựa chọn che thông tin. Rà lại TOÀN BỘ "blur" trong storyboard theo mục "Che thông tin" ở trên: bỏ vùng che của loại không còn chọn, thu vùng che email/số điện thoại/số tài khoản về đúng phần cần che, thêm vùng che còn thiếu cho loại mới chọn. Không sửa phần khác (lời, camera, highlight, thẻ chữ).';
 
 /** sửa phim theo góp ý của TW (ghi thêm vào gop-y.md để giữ lịch sử) */
 export async function fix(slug, note, { log = console.log, signal } = {}) {
@@ -103,6 +119,7 @@ Chạy check tới khi hết lỗi; chạy stills các câu đã sửa và xem l
   const r = await runClaude(prompt, 'fix', { log, signal, addDirs: addDirs(), film: slug });
   const c = await check(slug, { log: () => {} });
   if (!c.ok) throw new Error(`Sau khi sửa, kế hoạch hình còn lỗi:\n- ${c.errors.join('\n- ')}`);
+  markMask(slug); // lần sửa nào AI cũng được dặn lựa chọn che hiện tại
   fs.appendFileSync(p.notes, `\n> AI: ${String(r.summary ?? '').trim().replace(/\n/g, '\n> ')}\n`);
   return { scriptChanged: before !== (fs.existsSync(p.script) ? fs.readFileSync(p.script, 'utf8') : ''), summary: r.summary };
 }

@@ -210,3 +210,17 @@ Mọi lần so khớp đều chuẩn hoá NFC (tiếng Việt gõ kiểu tổ h�
 **Nguyên nhân gốc rễ:** Số trong tên file sheet là thứ tự tạo, không phải thứ tự hiện. Liên kết đúng là `<sheet r:id>` trong `workbook.xml` → `Relationship Id/Target` trong `xl/_rels/workbook.xml.rels`.
 
 **Cách xử lý:** `tools/xlsx.mjs` ghép tên sheet với file qua `workbook.xml.rels`. Có test với file đảo thứ tự sheet.
+
+## 21. "Chỉ sửa giọng" dùng lại hình cũ dù TW đã đổi tuỳ chọn hiển thị
+
+**Triệu chứng:** Đổi nhãn "Dữ liệu mẫu" (hoặc nền phía sau thẻ) trên form rồi sửa lời, phim mới vẫn mang hình cũ.
+
+**Nguyên nhân gốc rễ:** `visualKey` chỉ băm timeline. Tuỳ chọn hiển thị nằm ở `film.options`, không nằm trong timeline, nên khoá hình không đổi và bước "chỉ sửa giọng" ghép tiếng mới vào hình cũ.
+
+**Cách xử lý:** `visualKey(tl, film)` thêm nhãn dữ liệu mẫu, nền phía sau thẻ, kích thước, logo. Có test.
+
+## 22. Lớp phủ trắng mỏng gần như không thấy trên giao diện nền trắng
+
+**Triệu chứng:** Phủ trắng 32% (không nhoè) cho ra hình gần như y hệt không phủ, vì phần lớn giao diện MISA/Gmail vốn nền trắng.
+
+**Cách xử lý:** Mức "nhẹ" dùng 50%, bỏ nhoè: chữ giao diện nhạt đi nhưng vẫn đọc được, thẻ vẫn nổi. Khi so ảnh khung hình, ghép các bản cạnh nhau bằng ffmpeg `hstack` (công cụ xem ảnh có thể giữ bản cũ cùng tên).

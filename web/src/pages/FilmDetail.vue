@@ -213,6 +213,17 @@ const conn = computed(() => store.meta?.connections ?? {});
         <div class="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
           <!-- ═════ PHIM -->
           <template v-if="tab === 'film'">
+            <div v-if="d.maskStale && !busy" class="mds-card flex items-start gap-3 p-4">
+              <MIcon name="eye-off" :size="20" class="text-[var(--mds-warning)]" />
+              <div class="min-w-0 flex-1">
+                <div class="font-semibold">Lựa chọn che thông tin đã đổi</div>
+                <div class="mt-1 text-[var(--mds-text-secondary)]">Vùng che trong phim vẫn theo lựa chọn cũ. AI sẽ che lại theo lựa chọn mới (chỉ sửa vùng che) rồi dựng lại phim.</div>
+              </div>
+              <MButton variant="secondary" :loading="running === 'remask'" :disabled="!!running" @click="run('remask')">
+                <template #icon><MIcon name="sparkles" :size="16" /></template>
+                AI che lại thông tin
+              </MButton>
+            </div>
             <div v-if="st.state === 'error' || st.state === 'stopped'" class="mds-card flex items-start gap-3 p-4" :class="st.state === 'error' ? 'bg-[var(--mds-danger-soft)]' : ''">
               <MIcon :name="st.state === 'error' ? 'alert-circle' : 'player-stop'" :size="20" :class="st.state === 'error' ? 'text-[var(--mds-danger)]' : 'text-[var(--mds-warning)]'" />
               <div class="min-w-0">

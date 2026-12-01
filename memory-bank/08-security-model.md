@@ -38,10 +38,13 @@
 
 ## Dữ liệu cá nhân trong phim
 
-- Quy chuẩn bắt buộc AI che (`blur`) các dữ liệu sau (`skill/SKILL.md`):
-  - email, số điện thoại, mật khẩu;
-  - OTP, mã QR;
-  - ảnh đại diện, tên người, tên sự kiện thật.
+- Dữ liệu quay là dữ liệu demo. TW chọn loại cần che trên form phim (`options.mask`, mặc định chọn hết):
+  - ảnh mặt người (che cả ảnh);
+  - email (chỉ che phần tên trước @);
+  - số điện thoại (chỉ che 4 số cuối);
+  - mật khẩu hiện rõ chữ, mã OTP (che cả chuỗi);
+  - số tài khoản, số thẻ, CCCD (4 số cuối), mã QR (cả mã).
+- AI chỉ che đúng loại đã chọn (`skill/SKILL.md` + mục "Che thông tin" trong lời dặn).
 - AI phải xem `stills` để kiểm tra trước khi kết thúc.
 - TW duyệt phim; nếu còn sót thì gửi góp ý để AI che thêm.
 

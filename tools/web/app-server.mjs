@@ -22,6 +22,7 @@ import * as voices from '../voices.mjs';
 import * as usage from '../usage.mjs';
 import * as script from '../steps/script.mjs';
 import * as ingest from '../steps/ingest.mjs';
+import * as planStep from '../steps/plan.mjs';
 import { perf, outName } from '../steps/render.mjs';
 import * as drive from './drive.mjs';
 import * as vimeo from './vimeo.mjs';
@@ -117,6 +118,7 @@ function filmDetail(slug) {
     status: { ...st, file: undefined, output: st.output ?? null, hasVideo: !!(st.file && exists(st.file)) },
     lines: lines.map((l) => ({ ...l, duration: vd[l.id] ?? null, at: at[l.id] ?? null })),
     hasStoryboard: exists(p.storyboard),
+    maskStale: planStep.maskStale(slug),
     scriptNotes: readJSON(path.join(p.dir, 'script-notes.json'), { notes: [] }).notes,
     planNotes: readJSON(path.join(p.dir, 'plan-notes.json'), { text: '' }).text,
     feedback: exists(p.notes) ? fs.readFileSync(p.notes, 'utf8').slice(-6000) : '',
@@ -152,9 +154,10 @@ function needClaude() {
 /** thêm việc của một phim vào hàng đợi */
 export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web' } = {}) {
   const f = films.get(slug);
-  const T = { make: 'Dựng phim', script: 'Sinh kịch bản', voice: 'Sửa lời/giọng', fix: 'Sửa theo góp ý', render: 'Render lại', drive: 'Đẩy lên Google Drive', vimeo: 'Đẩy lên Vimeo', replan: 'AI lập lại kế hoạch hình + dựng' };
+  const T = { make: 'Dựng phim', script: 'Sinh kịch bản', voice: 'Sửa lời/giọng', fix: 'Sửa theo góp ý', render: 'Render lại', remask: 'AI che lại thông tin theo lựa chọn mới', drive: 'Đẩy lên Google Drive', vimeo: 'Đẩy lên Vimeo', replan: 'AI lập lại kế hoạch hình + dựng' };
   if (!T[action]) throw new HttpError(400, 'Thao tác không hợp lệ.');
-  if (['make', 'script', 'fix', 'replan'].includes(action)) needClaude();
+  if (['make', 'script', 'fix', 'replan', 'remask'].includes(action)) needClaude();
+  if (action === 'remask' && !exists(P(slug).storyboard)) throw new HttpError(409, 'Phim chưa có kế hoạch hình — bấm "Dựng phim" trước.');
   if (action === 'drive' && !drive.status().connected) throw new HttpError(409, 'Chưa kết nối Google Drive (Thiết lập › Google Drive).');
   if (action === 'vimeo' && !vimeo.status().connected) throw new HttpError(409, 'Chưa kết nối Vimeo (Thiết lập › Vimeo).');
   if (action === 'fix' && !String(note).trim()) throw new HttpError(400, 'Nhập góp ý cần sửa.');
@@ -162,7 +165,7 @@ export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web' } =
     if (!f.sourcePath && !exists(path.join(P(slug).source, 'upload'))) throw new HttpError(400, 'Chưa có nguồn phim: nhập thư mục/link Drive chứa bản quay màn hình, hoặc tải video lên.');
   }
   const run = action === 'make' ? pipeline.make(slug) : action === 'replan' ? pipeline.make(slug, { replan: true }) : action === 'script' ? pipeline.genScript(slug, mode)
-    : action === 'voice' ? pipeline.voiceFix(slug) : action === 'fix' ? pipeline.aiFix(slug, note) : action === 'render' ? pipeline.rerender(slug)
+    : action === 'voice' ? pipeline.voiceFix(slug) : action === 'fix' ? pipeline.aiFix(slug, note) : action === 'remask' ? pipeline.aiFix(slug, planStep.REMASK_NOTE) : action === 'render' ? pipeline.rerender(slug)
       : action === 'drive' ? (ctx) => pipeline.publishDrive(slug, ctx) : (ctx) => pipeline.publishVimeo(slug, ctx);
   const job = jobs.enqueue({ kind: action, slug, title: `${T[action]}: ${f.title}`, by, run });
   if (!['drive', 'vimeo'].includes(action)) films.setStatus(slug, { state: 'queued', error: null });

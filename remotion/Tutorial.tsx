@@ -118,22 +118,27 @@ const Highlights: React.FC<{ t: number; f: number }> = ({ t, f }) => {
   );
 };
 
+// nền phía sau thẻ tổng quan/các bước/lưu ý/tóm tắt (tuỳ chọn của TW): phim HDSD cần vẫn thấy giao diện phần mềm phía dưới
+//   light: phủ trắng nhẹ, không nhoè · none: giữ nguyên · strong: phủ đậm + làm nhoè (bản cũ)
+const BACKDROP = { light: { px: 0, veil: 0.5 }, none: { px: 0, veil: 0 }, strong: { px: 10, veil: 0.6 } } as const;
+
 const Screen: React.FC<{ t: number; f: number }> = ({ t, f }) => {
-  const { tl, groups } = useData();
+  const { tl, film, groups } = useData();
+  const bd = BACKDROP[film.backdrop ?? 'light'] ?? BACKDROP.light;
   const { S, tx, ty } = camAt(tl, f);
   let blur = 0;
   for (const g of groups.blur) blur = Math.max(blur, win(t, g.start, g.end >= tl.bodyEnd - 0.01 ? g.end + 1 : g.end, 0.45, 0.45));
   const o = interpolate(t, [tl.intro - XFADE, tl.intro], [0, 1], clamp);
   return (
     <AbsoluteFill style={{ opacity: o, overflow: 'hidden', background: '#fff' }}>
-      <div style={{ position: 'absolute', inset: 0, filter: blur > 0.01 ? `blur(${blur * 10}px)` : undefined }}>
+      <div style={{ position: 'absolute', inset: 0, filter: blur > 0.01 && bd.px ? `blur(${blur * bd.px}px)` : undefined }}>
         <div style={{ position: 'absolute', left: 0, top: 0, width: tl.src.w, height: tl.src.h, transformOrigin: '0 0', transform: `translate(${tx}px, ${ty}px) scale(${S})` }}>
           <ScreenVideo />
           <PrivacyBlur f={f} />
         </div>
         <Highlights t={t} f={f} />
       </div>
-      <AbsoluteFill style={{ background: `rgba(241,245,253,${blur * 0.6})` }} />
+      {bd.veil > 0 && <AbsoluteFill style={{ background: `rgba(241,245,253,${blur * bd.veil})` }} />}
     </AbsoluteFill>
   );
 };

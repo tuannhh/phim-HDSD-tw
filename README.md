@@ -43,7 +43,8 @@ Model nên lưu ở ổ D: đặt biến `HF_HOME=D:\hf-cache`.
    - link trang help;
    - kịch bản: dán, tải file Excel/Word, nhập **đường dẫn thư mục + tên file** kịch bản trên máy (file Excel nhiều sheet: chọn **sheet kịch bản** từ danh sách hoặc gõ tên; để trống thì đọc mọi sheet), hoặc bấm **Sinh kịch bản hướng dẫn** từ trang help. Không nhập gì thì ứng dụng tự lấy file kịch bản nằm cùng thư mục bản quay;
    - giọng đọc;
-   - tuỳ chọn và nơi đẩy lên.
+   - tuỳ chọn hiển thị: nhãn "Dữ liệu mẫu", phụ đề, **nền phía sau thẻ tóm tắt/các bước** (phủ trắng nhẹ, không phủ, hoặc đậm), **che thông tin** (ảnh mặt người, email chỉ che phần tên, số điện thoại chỉ che 4 số cuối, mật khẩu/OTP, số tài khoản/mã QR; bỏ chọn hết thì không che), nhạc nền;
+   - nơi đẩy lên.
 2. Bấm **Lưu và dựng phim**. Có thể đóng trang, việc vẫn chạy. Dải dưới cùng hiện tiến độ.
 3. Xem phim ở trang chi tiết:
    - **Kịch bản và giọng**: sửa lời, nghe từng câu, sửa cách đọc, đổi giọng rồi bấm "Lưu và sinh lại giọng". Ứng dụng chỉ sinh lại câu đã đổi. Nếu hình không đổi thì chỉ render lại phần tiếng.

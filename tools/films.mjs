@@ -6,6 +6,7 @@ import { P, readJSON, writeJSON, slugify, exists, SLUG_RE } from './lib.mjs';
 import { projectsDir, dataDir } from './config.mjs';
 import { logoFor } from './assets.mjs';
 import * as voices from './voices.mjs';
+import { cleanMask } from './mask.mjs';
 
 const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 const bool = (v, d) => (typeof v === 'boolean' ? v : d);
@@ -28,6 +29,8 @@ function sheetList(v) {
 
 export const SIZES = { fhd: '16:9 Full HD (1920×1080)', source: 'Theo kích thước quay gốc (16:9)' };
 export const PRIVACY = ['anybody', 'unlisted', 'nobody', 'disable'];
+/** nền phía sau thẻ tóm tắt/các bước/lưu ý: light = phủ trắng nhẹ (vẫn thấy giao diện), none = không phủ, strong = phủ đậm + làm nhoè (bản cũ) */
+export const BACKDROPS = ['light', 'none', 'strong'];
 
 /** chuẩn hoá các trường form; partial=true khi sửa một phần */
 function clean(input, partial = false) {
@@ -64,6 +67,8 @@ function clean(input, partial = false) {
       subtitles: ['none', 'srt', 'burn'].includes(x.subtitles) ? x.subtitles : 'none',
       music: bool(x.music, false),
       musicVolume: Math.min(0.3, Math.max(0.02, +x.musicVolume || 0.08)),
+      backdrop: BACKDROPS.includes(x.backdrop) ? x.backdrop : 'light',
+      mask: cleanMask(x.mask),
     };
   }
   if (input.pronounce !== undefined) {

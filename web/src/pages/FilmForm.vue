@@ -22,6 +22,8 @@ import { GENDER } from '../lib/labels.js';
 import SampleButton from '../components/SampleButton.vue';
 import SampleHint from '../components/SampleHint.vue';
 import { sheetNames, sheetKey, splitSheets } from '../../../tools/xlsx.mjs';
+import { MASKS, MASK_DEFAULT } from '../../../tools/mask.mjs';
+import MCheckbox from '../components/mds/MCheckbox.vue';
 
 const props = defineProps({ slug: { type: String, default: null } });
 const toast = useToast();
@@ -31,7 +33,7 @@ const saving = ref('');
 
 const form = reactive({
   product: '', title: '', sourcePath: '', sourceFile: '', scriptPath: '', scriptFile: '', scriptSheet: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
-  options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08 },
+  options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', mask: { ...MASK_DEFAULT } },
   publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '' },
 });
 const detail = ref(null);
@@ -57,6 +59,12 @@ const subtitleOptions = [
   { value: 'none', label: 'Không có phụ đề' },
   { value: 'srt', label: 'Xuất file phụ đề .srt kèm phim' },
   { value: 'burn', label: 'In phụ đề lên hình' },
+];
+// nền phía sau thẻ tóm tắt / các bước / lưu ý (khớp BACKDROP trong remotion/Tutorial.tsx và BACKDROPS trong tools/films.mjs)
+const backdropOptions = [
+  { value: 'light', label: 'Phủ trắng nhẹ, vẫn thấy rõ giao diện (mặc định)' },
+  { value: 'none', label: 'Không phủ, giữ nguyên giao diện' },
+  { value: 'strong', label: 'Phủ đậm và làm nhoè giao diện' },
 ];
 const volumeOptions = [0.04, 0.06, 0.08, 0.12, 0.18, 0.25].map((v) => ({ value: v, label: `${Math.round(v * 100)}%${v === 0.08 ? ' (mặc định)' : ''}` }));
 
@@ -156,7 +164,7 @@ function fill(d) {
   Object.assign(form, {
     product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
     scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu',
-    options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, ...f.options },
+    options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: { ...MASK_DEFAULT, ...f.options?.mask } },
     publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', ...f.publish },
   });
   if (['nu', 'nam'].includes(form.voice)) voiceMode.value = form.voice;
@@ -433,7 +441,17 @@ const connections = computed(() => meta.value?.connections ?? {});
               <label class="field-label">Phụ đề</label>
               <MSelect v-model="form.options.subtitles" :options="subtitleOptions" />
             </div>
-            <div />
+            <div>
+              <label class="field-label">Nền phía sau thẻ tóm tắt, các bước, lưu ý</label>
+              <MSelect v-model="form.options.backdrop" :options="backdropOptions" />
+            </div>
+            <div class="col-span-2" data-field="mask">
+              <label class="field-label">Che thông tin trên màn hình quay</label>
+              <div class="grid grid-cols-2 gap-x-6 gap-y-2">
+                <MCheckbox v-for="m in MASKS" :key="m.key" v-model="form.options.mask[m.key]" :label="`${m.label} (${m.hint})`" />
+              </div>
+              <p class="field-hint">AI chỉ che các loại đã chọn, loại khác giữ nguyên (dữ liệu quay là dữ liệu demo). Bỏ chọn hết thì không che gì. Đổi lựa chọn khi phim đã dựng: trang phim sẽ có nút để AI che lại.</p>
+            </div>
             <div class="col-span-2"><MSwitch v-model="form.options.music" label="Nhạc nền (mặc định tắt theo quy chuẩn TW)" /></div>
             <template v-if="form.options.music">
               <div>

@@ -13,9 +13,9 @@
 | GET | /api/meta | sản phẩm, giọng, giọng mặc định, vùng miền, kích thước, quyền xem Vimeo, trạng thái kết nối |
 | GET / POST | /api/films | danh sách / tạo phim |
 | POST | /api/script-sheets | `{ slug?, sourcePath, scriptPath, scriptFile }` → `{ files: [{ name, sheets: [{ name, hidden }] \| null, error? }] }`: tên sheet của file Excel kịch bản, tìm như bước dựng phim (`ingest.listSheets`). Không gọi AI; link Drive chỉ tải file kịch bản vào `<dataDir>/cache/sheets/` |
-| GET / PUT / DELETE | /api/films/:slug | chi tiết (filmDetail) / sửa / chuyển vào thùng rác |
+| GET / PUT / DELETE | /api/films/:slug | chi tiết (filmDetail, có `maskStale`: lựa chọn che đã đổi sau khi AI đặt vùng che) / sửa / chuyển vào thùng rác |
 | PUT | /api/films/:slug/script | `{ lines:[{id,text,say?}], pronounce? }` |
-| POST | /api/films/:slug/run | `{ action: make\|replan\|script\|voice\|fix\|render\|drive\|vimeo, note?, mode? }` → job; 409 nếu phim đã có việc |
+| POST | /api/films/:slug/run | `{ action: make\|replan\|script\|voice\|fix\|remask\|render\|drive\|vimeo, note?, mode? }` (remask = AI che lại theo lựa chọn che mới, dùng `aiFix` với góp ý tự sinh) → job; 409 nếu phim đã có việc |
 | POST | /api/films/:slug/upload?kind=script\|source\|logo\|music&name= | body là nội dung file (giới hạn 50 MB / 8 GB / 10 MB / 60 MB) |
 | DELETE | /api/films/:slug/upload?name= | gỡ file đã tải lên |
 | GET | /api/films/:slug/file?p=video\|logo\|music\|stills/s_X.jpg\|voice/<id>[&dl=1] | hỗ trợ Range |

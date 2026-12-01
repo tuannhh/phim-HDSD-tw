@@ -54,7 +54,7 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | scriptFiles | string[] | file kịch bản đã tải lên |
 | logoUrl, logoPath, logoAuto | | logoUrl ưu tiên hơn; trống thì lấy theo sản phẩm |
 | voice | `nu` \| `nam` \| `preset:<Tên>` \| `clone:<id>` | |
-| options | { dataTag, subtitles: none\|srt\|burn, music, musicVolume 0.02–0.3 } | |
+| options | { dataTag, subtitles: none\|srt\|burn, music, musicVolume 0.02–0.3, backdrop: light\|none\|strong, mask: { face, email, phone, password, account } } | backdrop = nền phía sau thẻ steps/notes/recap (mặc định light). mask = loại thông tin AI che (`tools/mask.mjs`; thiếu khoá = che). `<phim>/mask.json { key }` ghi lựa chọn che lúc AI đặt vùng che |
 | pronounce | { từ: cách đọc } | ≤ 200 mục |
 | publish | { drive, vimeo, vimeoTitle, vimeoDescription, vimeoPrivacy } | |
 | musicPath, video, createdAt, updatedAt | | do hệ thống ghi |

@@ -89,7 +89,7 @@ function inputProps(slug, base) {
     tl, base,
     film: {
       product: film.product, title: film.title, icon: film.logoPath ? 'logo.png' : null, dataTag: film.options?.dataTag !== false,
-      subtitles: film.options?.subtitles ?? 'none', music: film.options?.music && film.musicPath ? `music${path.extname(film.musicPath)}` : null,
+      subtitles: film.options?.subtitles ?? 'none', backdrop: film.options?.backdrop ?? 'light', music: film.options?.music && film.musicPath ? `music${path.extname(film.musicPath)}` : null,
       musicVolume: film.options?.musicVolume ?? 0.08, captions: script.lines.map((l) => ({ id: l.id, text: l.text })),
     },
   };
@@ -208,7 +208,7 @@ export async function video(slug, { log = console.log, signal, audioOnly = false
     if (!audioOnly) {
       const keep = path.join(p.out, '.video-only.mp4'); // giữ hình của bản này cho lần "chỉ sửa giọng" sau
       fs.renameSync(raw, keep);
-      writeJSON(path.join(p.out, 'rendered.json'), { video: keep, at: new Date().toISOString(), visual: visualKey(tl) });
+      writeJSON(path.join(p.out, 'rendered.json'), { video: keep, at: new Date().toISOString(), visual: visualKey(tl, film) });
     } else fs.rmSync(raw, { force: true });
     if (film.options?.subtitles === 'srt') { srt(slug, path.join(p.out, `${name}.srt`)); log('Đã xuất phụ đề .srt kèm phim.'); }
     // dọn bản cũ khác tên
@@ -220,8 +220,10 @@ export async function video(slug, { log = console.log, signal, audioOnly = false
   }
 }
 
-/** khoá phần HÌNH của timeline: giống nhau thì có thể chỉ thay tiếng */
-export function visualKey(tl) {
-  const v = { runs: tl.runs, camera: tl.camera, hl: tl.highlights, blur: tl.blur, cards: tl.cards, lines: tl.lines.map((l) => [l.start, l.end, l.chip, l.case, l.card]), intro: tl.intro, outro: tl.outro };
+/** khoá phần HÌNH của phim (timeline + tuỳ chọn hiển thị trên form): giống nhau thì có thể chỉ thay tiếng */
+export function visualKey(tl, film) {
+  const o = film?.options ?? {};
+  const v = { runs: tl.runs, camera: tl.camera, hl: tl.highlights, blur: tl.blur, cards: tl.cards, lines: tl.lines.map((l) => [l.start, l.end, l.chip, l.case, l.card]), intro: tl.intro, outro: tl.outro,
+    show: [o.dataTag !== false, o.backdrop ?? 'light', film?.size ?? 'fhd', film?.logoPath ?? null] };
   return crypto.createHash('sha1').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 }

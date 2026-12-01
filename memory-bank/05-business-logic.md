@@ -28,6 +28,7 @@ Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy m�
      - `phim.mjs check`: kiểm tra schema, đủ id câu, dựng thử timeline. Nếu giọng chưa xong thì dùng độ dài ước lượng (số từ / 3,7 + 0,5 giây). Cảnh báo khi tốc độ tua > 1,9×.
      - `stills`: ảnh khung hình thật.
      - `frame`: ảnh nguồn kèm lưới 100 px.
+   - Che thông tin: lời dặn AI có mục "Che thông tin" sinh từ `film.options.mask` (`tools/mask.mjs` → `maskRules`). Chỉ che loại TW chọn; email chỉ che phần tên, số điện thoại/số tài khoản chỉ che 4 số cuối. Sau `plan`/`fix` thành công ghi `mask.json`; TW đổi lựa chọn sau đó thì trang phim hiện nút "AI che lại thông tin" (action `remask`).
    - Bước plan bị bỏ qua khi đã có storyboard và không có `--replan`.
 5. **timeline** (`steps/timeline.mjs`): ghép độ dài lời thật với đoạn nguồn (`segs`/`hold`), tính tốc độ tua (tối đa 2,2×), camera, thẻ chữ, vùng che, hiệu ứng âm → `public/timeline.json`.
 6. **render** (`steps/render.mjs`):
@@ -36,7 +37,8 @@ Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy m�
    - Đồ hoạ: ANGLE trên Windows.
    - Nếu `size=source` và nguồn rộng hơn 1920 px thì đặt `scale` theo nguồn.
    - Ghép tiếng, chuẩn hoá loudness.
-   - Ghi `out/rendered.json { visual }`.
+   - Nền phía sau thẻ `steps`/`notes`/`recap` theo `options.backdrop` (`BACKDROP` trong `remotion/Tutorial.tsx`): light = phủ trắng 50%, không nhoè (mặc định); none = không phủ; strong = phủ 60% + nhoè 10 px (bản cũ).
+   - Ghi `out/rendered.json { visual }`. `visualKey(tl, film)` gồm cả tuỳ chọn hiển thị (nhãn dữ liệu mẫu, nền phía sau thẻ, kích thước, logo) để "chỉ sửa giọng" không dùng lại hình cũ khi các tuỳ chọn này đã đổi.
 7. **deliver**:
    - Chép sang `outputDir/<sản phẩm>/<tên phim>.mp4`, kèm `.srt` nếu chọn.
    - `status.json` = done.

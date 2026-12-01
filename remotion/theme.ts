@@ -25,7 +25,7 @@ export type Timeline = {
 };
 export type Film = {
   product: string; title: string; icon?: string | null; dataTag?: boolean;
-  subtitles?: 'none' | 'srt' | 'burn'; music?: string | null; musicVolume?: number;
+  subtitles?: 'none' | 'srt' | 'burn'; backdrop?: 'light' | 'none' | 'strong'; music?: string | null; musicVolume?: number;
   captions?: { id: string; text: string }[];
 };
 export type Props = { tl: Timeline; film: Film; base: string };

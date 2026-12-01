@@ -11,7 +11,7 @@ Tài liệu này dành cho AI (Claude Code) khi ứng dụng gọi `claude -p` �
 | Không nhạc nền (mặc định) | Chỉ tiếng click, gõ phím, chuông thành công (`sfx_src`, `typing_src`). Nhạc nền là tuỳ chọn của TW trên form. |
 | Font Inter | Phần dựng hình tự dùng Inter. |
 | Tag "Dữ liệu mẫu" | Ứng dụng tự gắn ở góc dưới trái. |
-| Che thông tin cá nhân, không lộ dữ liệu thật | **Bắt buộc** làm mờ (`blur`): email, số điện thoại, mật khẩu (kể cả mật khẩu ứng dụng vừa tạo), ảnh đại diện, tên người, tên cuộc họp/sự kiện/thư thật, mã OTP, mã QR, số tài khoản. Dữ liệu mẫu ("Công ty CP ABC", "Nguyễn Văn A") thì không cần che. |
+| Che thông tin (`blur`) theo lựa chọn của TW | Dữ liệu quay là dữ liệu demo. TW chọn loại cần che trên form phim; lời dặn của ứng dụng (mục "Che thông tin") ghi rõ loại nào và che phần nào. **Chỉ che đúng các loại đó**, loại khác giữ nguyên. Che một phần khi được dặn: email chỉ che phần tên trước "@", số điện thoại/số tài khoản chỉ che 4 số cuối — ô che bám sát đúng phần chữ đó (đọc toạ độ bằng lệnh `frame`). |
 | Ẩn thanh trình duyệt, giao diện rõ, không méo | Khai báo `app` = vùng ứng dụng (bỏ thanh tab/địa chỉ, thanh taskbar). Camera chỉ đi trong vùng này. |
 | Zoom vừa phải | `z` thường 1,3–1,8; ô nhập/nút nhỏ tối đa 2,0. Không zoom liên tục từng câu. |
 | Hạn chế hoạt cảnh | Thẻ chữ (`cards`) chỉ dùng khi lời đọc nói trên **hình tĩnh**: mở đầu (tổng quan), "Cách khác", "Lưu ý", tóm tắt cuối. Không thêm hiệu ứng trang trí. |
@@ -33,7 +33,7 @@ Tài liệu này dành cho AI (Claude Code) khi ứng dụng gọi `claude -p` �
 2. Đọc `script.json`. Với mỗi câu, tìm đoạn video nguồn tương ứng (xem ảnh trước/sau sự kiện). Đoạn chờ tải trang, di chuột vô ích, gõ sai rồi xoá: **bỏ ra khỏi `segs`** (chia thành nhiều đoạn).
 3. Cần toạ độ chính xác (ô nhập, nút, vùng che): `node tools/phim.mjs <mã> frame <giây> [x,y,w,h]` → ảnh đúng độ phân giải nguồn, lưới đỏ mỗi 100px.
 4. Ghi `storyboard.json`, chạy `node tools/phim.mjs <mã> check` tới khi ĐẠT. Đọc cảnh báo tốc độ (>1,9× là quá nhanh: bớt đoạn thừa trong `segs`).
-5. `node tools/phim.mjs <mã> stills s1 s4 s9` → xem ảnh khung hình thật của phim. Kiểm: chữ thẻ không tràn, camera đúng chỗ đang thao tác, highlight trùng nút, **mọi dữ liệu cá nhân đã mờ**. Sửa rồi xem lại.
+5. `node tools/phim.mjs <mã> stills s1 s4 s9` → xem ảnh khung hình thật của phim. Kiểm: chữ thẻ không tràn, camera đúng chỗ đang thao tác, highlight trùng nút, **thông tin thuộc loại TW chọn che đã được che đúng phần** (không che thừa phần còn lại). Sửa rồi xem lại.
 
 ## 4. Định dạng storyboard.json
 
@@ -86,7 +86,7 @@ Toạ độ đều theo **pixel khung nguồn** (trừ `pos` của thẻ callout
 | `notes` | Lưu ý / so sánh | `title` (mặc định "Lưu ý"), `items: [{text, icon, at: "<id câu xuất hiện>"} | {compare: [{head, val, tone}], at}]` |
 | `recap` | Tóm tắt cuối phim | `title`, `steps: ["…", …]`, `footer` |
 
-`icon`: key, shield, alert, check, info. Thẻ `steps`/`notes`/`recap` tự làm mờ nền (đặt `"blur": false` để tắt).
+`icon`: key, shield, alert, check, info. Thẻ `steps`/`notes`/`recap` tự phủ nền phía sau (mức phủ do TW chọn trên form; giao diện vẫn thấy được). Đặt `"blur": false` để tắt cho một thẻ.
 
 ### Âm thanh thao tác
 - `sfx_src`: `{src, name, off?, vol?}` — `click` (bấm nút/chọn), `success` (lưu/kết nối thành công), `pop`, `swish`. Đặt đúng giây nguồn của cú bấm (xem bảng sự kiện).

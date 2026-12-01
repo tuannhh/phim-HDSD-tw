@@ -113,7 +113,7 @@ export const voiceFix = (slug) => wrap(slug, async ({ log, signal, step }) => {
   const tl = await timeline(slug, { keepSlots, log });
   const rendered = readJSON(path.join(p.out, 'rendered.json'), null);
   const film = films.get(slug);
-  const same = rendered?.visual && rendered.visual === render.visualKey(readJSON(p.timeline)) && film.options?.subtitles !== 'burn';
+  const same = rendered?.visual && rendered.visual === render.visualKey(readJSON(p.timeline), film) && film.options?.subtitles !== 'burn';
   log(same ? 'Hình không đổi → chỉ render lại phần tiếng.' : 'Có câu dài hơn chỗ cũ → render lại cả phim.');
   void tl;
   return finish(slug, { log, signal, step, audioOnly: same });

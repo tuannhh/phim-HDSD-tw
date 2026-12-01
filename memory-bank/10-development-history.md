@@ -97,3 +97,10 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - Sửa lỗi ghép tên sheet với nội dung khi thứ tự sheet khác thứ tự tạo (bẫy #20). Gom code đọc Excel về `tools/xlsx.mjs`.
 
 **Test:** thêm `tests/xlsx.test.mjs`. Tổng 29/29 test qua.
+
+**Phản hồi TW lần 5 (01/12), đã làm:**
+- Pop-up tóm tắt/các bước/lưu ý: nền phía sau không còn bị phủ trắng đậm và làm nhoè. Thêm thiết lập "Nền phía sau thẻ": phủ trắng nhẹ 50% (mặc định), không phủ, hoặc đậm như cũ. Chỉ cần render lại, không tốn AI.
+- Che thông tin theo lựa chọn: ảnh mặt người, email (chỉ phần tên), số điện thoại (4 số cuối), mật khẩu/OTP, số tài khoản/thẻ/CCCD (4 số cuối)/mã QR. Bỏ chọn hết thì không che. Đổi lựa chọn khi phim đã dựng → nút "AI che lại thông tin" (chỉ sửa vùng che rồi dựng lại).
+- Sửa khoá hình của "chỉ sửa giọng" (bẫy #21).
+
+**Test:** thêm `tests/mask.test.mjs`. Tổng 34/34 test qua.
