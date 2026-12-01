@@ -242,6 +242,7 @@ const conn = computed(() => store.meta?.connections ?? {});
                   <dt class="text-[var(--mds-text-secondary)]">Nguồn</dt><dd class="break-all">{{ film.sourcePath || (d.uploads.length ? `${d.uploads.length} file tải lên` : '—') }}<template v-if="film.sourcePath"> · {{ film.sourceFile || 'tất cả video' }}</template></dd>
                   <template v-if="film.video?.parts"><dt class="text-[var(--mds-text-secondary)]">Video ghép</dt><dd class="break-all">{{ film.video.parts.map((x) => x.name).join(' → ') }}</dd></template>
                   <template v-if="film.scriptPath"><dt class="text-[var(--mds-text-secondary)]">Kịch bản</dt><dd class="break-all">{{ film.scriptPath }}<template v-if="film.scriptFile"> · {{ film.scriptFile }}</template></dd></template>
+                  <template v-if="film.scriptSheet"><dt class="text-[var(--mds-text-secondary)]">Sheet kịch bản</dt><dd class="break-all">{{ film.scriptSheet }}</dd></template>
                   <dt class="text-[var(--mds-text-secondary)]">File phim</dt><dd class="break-all">{{ st.output || '—' }}</dd>
                   <template v-if="d.usage"><dt class="text-[var(--mds-text-secondary)]">Token AI</dt><dd>{{ fmtNum(d.usage.tokens) }} token · {{ d.usage.calls }} lần gọi · quy đổi ≈ {{ d.usage.cost.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }} USD · <a href="#/thong-ke" class="text-[var(--mds-brand-600)] hover:underline">Xem thống kê</a></dd></template>
                 </dl>

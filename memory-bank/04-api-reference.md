@@ -12,6 +12,7 @@
 | POST | /api/auth/login | mở cửa sổ `claude auth login` trên máy |
 | GET | /api/meta | sản phẩm, giọng, giọng mặc định, vùng miền, kích thước, quyền xem Vimeo, trạng thái kết nối |
 | GET / POST | /api/films | danh sách / tạo phim |
+| POST | /api/script-sheets | `{ slug?, sourcePath, scriptPath, scriptFile }` → `{ files: [{ name, sheets: [{ name, hidden }] \| null, error? }] }`: tên sheet của file Excel kịch bản, tìm như bước dựng phim (`ingest.listSheets`). Không gọi AI; link Drive chỉ tải file kịch bản vào `<dataDir>/cache/sheets/` |
 | GET / PUT / DELETE | /api/films/:slug | chi tiết (filmDetail) / sửa / chuyển vào thùng rác |
 | PUT | /api/films/:slug/script | `{ lines:[{id,text,say?}], pronounce? }` |
 | POST | /api/films/:slug/run | `{ action: make\|replan\|script\|voice\|fix\|render\|drive\|vimeo, note?, mode? }` → job; 409 nếu phim đã có việc |

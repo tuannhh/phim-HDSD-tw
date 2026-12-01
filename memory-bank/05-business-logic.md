@@ -9,6 +9,7 @@ Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy m�
    - Lọc video theo `sourceFile` (tên file, cách nhau bằng `;`, theo thứ tự nhập). Bỏ trống thì lấy **tất cả** video trong thư mục, xếp theo tên kiểu Explorer (buoc1, buoc2, buoc10). Khớp tên (`ingest.pick`): đúng tên đầy đủ trước, rồi tới tên không có phần đuôi (Explorer ẩn phần đuôi). Mọi lần so khớp chuẩn hoá NFC và không phân biệt hoa thường. Trùng nhiều file thì báo lỗi; không thấy thì báo kèm danh sách file đang có.
    - Một video: dùng thẳng, hoặc chuẩn hoá sang H.264 30 fps khi cần. Nhiều video: ghép thành `source/screen-ghep.mp4` (khung theo video đầu, video khác cỡ thì thu vừa và thêm viền đen). Mốc từng đoạn lưu ở `film.video.parts` và ghi vào `frames/index.md` cho AI.
    - Kịch bản (`gatherScripts`): có `scriptPath` thì chỉ lấy file kịch bản ở đó (lọc theo `scriptFile`); không có thì lấy file kịch bản trong thư mục nguồn quay. Cộng thêm file tải lên. Nút "Sinh kịch bản" gọi hàm này cả khi chưa có video.
+   - Sheet Excel (`scriptSheet`, `script.resolveSheets`): trống = đọc mọi sheet. Có chọn thì chỉ đưa các sheet đó cho AI; file Excel không chứa sheet nào đã chọn thì bỏ qua; tên sheet không có trong file Excel nào → lỗi 400 kèm danh sách sheet thật, báo ngay ở `gatherScripts` (trước bước AI). So tên không phân biệt hoa/thường, chuẩn NFC. Không có file Excel thì tên sheet bị bỏ qua.
    - Xử lý logo: `films.resolveLogo` theo thứ tự link logo → ảnh tải lên → logo theo sản phẩm trong kho.
 2. **analyze** (`steps/analyze.mjs`):
    - ffmpeg xuất ảnh xám 192×108 ở 4 fps.

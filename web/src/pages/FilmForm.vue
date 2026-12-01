@@ -21,6 +21,7 @@ import { store, loadMeta } from '../lib/store.js';
 import { GENDER } from '../lib/labels.js';
 import SampleButton from '../components/SampleButton.vue';
 import SampleHint from '../components/SampleHint.vue';
+import { sheetNames, sheetKey, splitSheets } from '../../../tools/xlsx.mjs';
 
 const props = defineProps({ slug: { type: String, default: null } });
 const toast = useToast();
@@ -29,7 +30,7 @@ const loading = ref(!isNew.value);
 const saving = ref('');
 
 const form = reactive({
-  product: '', title: '', sourcePath: '', sourceFile: '', scriptPath: '', scriptFile: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
+  product: '', title: '', sourcePath: '', sourceFile: '', scriptPath: '', scriptFile: '', scriptSheet: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
   options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08 },
   publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '' },
 });
@@ -100,10 +101,60 @@ const videoItems = computed(() => [
   ...uploadingList.value.filter((x) => x.kind === 'source'),
 ]);
 
+// sheet trong file Excel kịch bản: chọn từ danh sách đọc được trong file, hoặc gõ tên. Bỏ trống = AI đọc mọi sheet.
+// Danh sách lấy theo đúng chỗ bước dựng phim tìm kịch bản (máy chủ /api/script-sheets: đường dẫn kịch bản, thư mục nguồn quay,
+// file đã tải lên); file vừa chọn để tải lên mà chưa lưu thì đọc ngay trên trình duyệt. Không gọi AI.
+const sheetFiles = ref(null); // null = chưa đọc; [{ name, sheets: [{name, hidden}] | null, error? }]
+const sheetsLoading = ref(false);
+const sheetsError = ref('');
+let sheetsKey = '';
+const sheetSel = computed({
+  get: () => splitSheets(form.scriptSheet),
+  set: (v) => { form.scriptSheet = [...new Set(v.map((x) => String(x).trim()).filter(Boolean))].join('; '); },
+});
+const addSheet = (name) => { if (!sheetSel.value.some((x) => sheetKey(x) === sheetKey(name))) sheetSel.value = [...sheetSel.value, name.trim()]; };
+const sheetOptions = computed(() => {
+  const many = (sheetFiles.value ?? []).filter((f) => f.sheets).length > 1;
+  const out = new Map();
+  for (const f of sheetFiles.value ?? []) for (const s of f.sheets ?? []) {
+    const label = `${s.name}${s.hidden ? ' (sheet ẩn)' : ''}${many ? ` — ${f.name}` : ''}`;
+    if (!out.has(s.name)) out.set(s.name, { value: s.name, label });
+  }
+  return [...out.values()];
+});
+// sheet đã chọn mà file không có (sau khi đã đọc được file)
+const sheetMissing = computed(() => {
+  const known = sheetOptions.value.map((o) => sheetKey(o.value));
+  return known.length ? sheetSel.value.filter((n) => !known.includes(sheetKey(n))) : [];
+});
+const sheetMissingMsg = computed(() => (sheetMissing.value.length ? `File kịch bản không có sheet ${sheetMissing.value.map((n) => `"${n}"`).join(', ')}.` : ''));
+const sheetInputs = () => JSON.stringify([form.scriptPath.trim(), form.scriptFile.trim(), form.sourcePath.trim(), uploadedScripts.value, pendingScripts.value.map((f) => `${f.name}:${f.size}`)]);
+async function loadSheets(force = false) {
+  const key = sheetInputs();
+  if (sheetsLoading.value || (!force && key === sheetsKey)) return;
+  sheetsLoading.value = true;
+  sheetsError.value = '';
+  try {
+    const local = await Promise.all(pendingScripts.value.filter((f) => /\.xlsx$/i.test(f.name)).map(async (f) => {
+      try { return { name: f.name, sheets: sheetNames(await f.arrayBuffer()) }; } catch { return { name: f.name, sheets: null, error: 'Không đọc được file Excel này.' }; }
+    }));
+    const okPath = (v) => !pathRule(v);
+    const ask = (form.scriptPath.trim() || form.sourcePath.trim() || props.slug) && okPath(form.scriptPath) && okPath(form.sourcePath);
+    const remote = ask ? (await post('/api/script-sheets', { slug: props.slug, sourcePath: form.sourcePath, scriptPath: form.scriptPath, scriptFile: form.scriptFile })).files : [];
+    sheetFiles.value = [...remote, ...local];
+    sheetsKey = key;
+  } catch (e) {
+    sheetsError.value = e.hint ? `${e.message} ${e.hint}` : e.message;
+    sheetFiles.value = null;
+    sheetsKey = '';
+  } finally { sheetsLoading.value = false; }
+}
+const fromDrive = computed(() => /^https?:/i.test(form.scriptPath.trim() || form.sourcePath.trim()));
+
 function fill(d) {
   const f = d.film;
   Object.assign(form, {
-    product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
+    product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
     scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu',
     options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, ...f.options },
     publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', ...f.publish },
@@ -312,6 +363,29 @@ const connections = computed(() => meta.value?.connections ?? {});
                 Excel, Word, txt hoặc pdf. Tên file có hoặc không có phần đuôi (.xlsx) đều được. Để trống tên file: lấy mọi file kịch bản trong thư mục. Nhiều file cách nhau bằng dấu ;.
                 Không nhập đường dẫn kịch bản: ứng dụng tự lấy file kịch bản nằm cùng thư mục với bản quay màn hình.
               </p>
+            </div>
+            <div v-if="scriptTab === 'file' || scriptTab === 'path'" class="mt-4" data-field="scriptSheet">
+              <label class="field-label">Sheet kịch bản trong file Excel</label>
+              <div class="flex items-start gap-2">
+                <div class="min-w-0 flex-1">
+                  <MCombobox v-model="sheetSel" multiple allow-create :options="sheetOptions" :loading="sheetsLoading"
+                    :error="sheetMissingMsg"
+                    placeholder="Để trống: AI đọc mọi sheet. Chọn hoặc gõ tên sheet rồi nhấn Enter"
+                    @focus="loadSheets()" @create="addSheet" />
+                </div>
+                <MButton variant="secondary" :loading="sheetsLoading" @click="loadSheets(true)">
+                  <template #icon><MIcon name="refresh" :size="16" /></template>
+                  Lấy danh sách sheet
+                </MButton>
+              </div>
+              <p v-if="sheetsLoading" class="field-hint">{{ fromDrive ? 'Đang tải file kịch bản từ Google Drive để đọc tên sheet…' : 'Đang đọc file kịch bản…' }}</p>
+              <p v-else-if="sheetsError" class="field-hint !text-[var(--mds-text-danger)]">{{ sheetsError }}</p>
+              <p v-else-if="sheetFiles && !sheetFiles.length" class="field-hint">Không thấy file Excel (.xlsx) kịch bản ở chỗ đã nhập. Vẫn gõ được tên sheet; file Word, txt, pdf không có sheet.</p>
+              <p v-else-if="sheetFiles" class="field-hint">
+                Đã đọc <template v-for="(f, i) in sheetFiles" :key="f.name">{{ i ? '; ' : '' }}<b>{{ f.name }}</b>: {{ f.sheets ? `${f.sheets.length} sheet` : f.error }}</template>.
+                Chọn một hoặc nhiều sheet; để trống thì AI đọc mọi sheet.
+              </p>
+              <p v-else class="field-hint">Bấm "Lấy danh sách sheet" để chọn từ file (ứng dụng chỉ đọc tên sheet, không tốn lượt AI), hoặc gõ tên sheet. Đổi sheet khi phim đã có kịch bản: vào tab Kịch bản của phim bấm "AI viết lại kịch bản".</p>
             </div>
             <div v-show="scriptTab === 'help'" class="flex flex-col gap-3">
               <div data-field="helpUrl">

@@ -23,7 +23,7 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
 | Hash | Màn hình |
 |---|---|
 | `#/` | `pages/FilmList.vue` |
-| `#/phim/moi`, `#/phim/<mã>/sua` | `pages/FilmForm.vue` |
+| `#/phim/moi`, `#/phim/<mã>/sua` | `pages/FilmForm.vue` — mục Kịch bản (tab Tải file / Đường dẫn) có ô "Sheet kịch bản trong file Excel": MCombobox nhiều giá trị + gõ thêm; nút "Lấy danh sách sheet" (và khi bấm vào ô) gọi `/api/script-sheets`, file chọn để tải lên mà chưa lưu thì đọc ngay trên trình duyệt bằng `tools/xlsx.mjs` (dùng chung với máy chủ, chỉ phụ thuộc fflate) |
 | `#/phim/<mã>[?tab=script]` | `pages/FilmDetail.vue` (tab: Phim · Kịch bản và giọng · Góp ý cho AI · Xuất bản) |
 | `#/giong` | `pages/Voices.vue` |
 | `#/thong-ke` | `pages/Usage.vue` — thống kê token AI: KPI (trung bình mỗi lần dựng phim, tổng token, quy đổi USD, theo bước), khối "Hạn mức gói Claude" (gói + % hiện tại, nút Đo lại, % mỗi phim, số phim mỗi 5 giờ / tuần cho Pro, Max 5x, Max 20x), bảng theo lần dựng (có cột % khung 5 giờ, % khung tuần) / theo phim, lọc 7/30/90 ngày, Tải CSV |

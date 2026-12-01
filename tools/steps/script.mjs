@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
+import { unxml, xlsxText, sheetNames, sheetKey, splitSheets } from '../xlsx.mjs';
 import { P, readJSON, writeJSON, exists } from '../lib.mjs';
 import { ROOT } from '../platform.mjs';
 import { runClaude, skillPath } from '../ai.mjs';
@@ -16,37 +17,6 @@ export const LINE_ID = /^[a-z0-9_-]{1,24}$/i;
 const TW_LEXICON = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/tts/lexicon-tw.json'), 'utf8'));
 
 // ───────── đọc chữ từ file kịch bản (không cần Office). xlsx/docx là file zip chứa XML.
-const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-const unxml = (s) => s.replace(/&(#x?[\da-f]+|\w+);/gi, (m, e) => (e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e] ?? m));
-const tagText = (xml) => unxml(xml.replace(/<[^>]+>/g, ''));
-
-function xlsxText(buf) {
-  const z = unzipSync(new Uint8Array(buf), { filter: (f) => /^xl\/(sharedStrings\.xml|workbook\.xml|worksheets\/sheet\d+\.xml)$/.test(f.name) });
-  const shared = [...strFromU8(z['xl/sharedStrings.xml'] ?? new Uint8Array()).matchAll(/<si>([\s\S]*?)<\/si>/g)]
-    .map((m) => [...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((t) => unxml(t[1])).join(''));
-  const names = [...strFromU8(z['xl/workbook.xml'] ?? new Uint8Array()).matchAll(/<sheet [^>]*name="([^"]+)"/g)].map((m) => unxml(m[1]));
-  const sheets = Object.keys(z).filter((k) => k.startsWith('xl/worksheets/')).sort((a, b) => +a.match(/\d+/)[0] - +b.match(/\d+/)[0]);
-  const out = [];
-  sheets.forEach((k, i) => {
-    const rows = [];
-    for (const r of strFromU8(z[k]).matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
-      const cells = [];
-      for (const c of r[1].matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-        const ref = /r="([A-Z]+)\d+"/.exec(c[1])?.[1] ?? '';
-        const col = [...ref].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
-        const t = /t="(\w+)"/.exec(c[1])?.[1];
-        const v = /<v>([\s\S]*?)<\/v>/.exec(c[2] ?? '')?.[1];
-        let val = t === 's' ? shared[+v] ?? '' : t === 'inlineStr' ? tagText(/<is>([\s\S]*?)<\/is>/.exec(c[2] ?? '')?.[1] ?? '') : v != null ? unxml(v) : '';
-        val = String(val).replace(/\r?\n/g, ' ⏎ ').trim();
-        if (col >= 0) cells[col] = val;
-      }
-      if (cells.some(Boolean)) rows.push(Array.from(cells, (x) => x ?? '').join(' | '));
-    }
-    if (rows.length) out.push(`## Sheet: ${names[i] ?? i + 1}\n${rows.join('\n')}`);
-  });
-  return out.join('\n\n');
-}
-
 function docxText(buf) {
   const z = unzipSync(new Uint8Array(buf), { filter: (f) => f.name === 'word/document.xml' });
   const xml = strFromU8(z['word/document.xml'] ?? new Uint8Array());
@@ -54,15 +24,38 @@ function docxText(buf) {
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** chữ của một file kịch bản; null nếu để AI tự đọc (PDF) hoặc không đọc được */
-export function extractText(file) {
+/** chữ của một file kịch bản; null nếu để AI tự đọc (PDF) hoặc không đọc được.
+ *  sheets: với file Excel, chỉ đọc các sheet này (bỏ trống = mọi sheet). */
+export function extractText(file, { sheets = [] } = {}) {
   const ext = path.extname(file).toLowerCase();
   try {
-    if (ext === '.xlsx') return xlsxText(fs.readFileSync(file));
+    if (ext === '.xlsx') return xlsxText(fs.readFileSync(file), { only: sheets });
     if (ext === '.docx') return docxText(fs.readFileSync(file));
     if (['.txt', '.md', '.csv', '.srt'].includes(ext)) return fs.readFileSync(file, 'utf8');
   } catch { /* file hỏng/khóa → để AI báo */ }
   return null;
+}
+
+const bad = (msg, hint) => Object.assign(new Error(msg), { status: 400, hint });
+
+/** sheet TW chọn (film.scriptSheet) → với mỗi file Excel trong files, các sheet sẽ đọc: Map(file → [tên sheet]).
+ *  Bỏ trống sheet = đọc mọi sheet (Map rỗng). Sheet nào không có trong file Excel nào → báo lỗi kèm danh sách sheet thật,
+ *  trước khi gọi AI. File Excel không chứa sheet đã chọn thì bỏ qua (TW chọn sheet của một file trong nhiều file). */
+export function resolveSheets(files, scriptSheet) {
+  const want = splitSheets(scriptSheet);
+  const out = new Map();
+  if (!want.length) return out;
+  const books = files.filter((f) => /\.xlsx$/i.test(f)).map((f) => {
+    try { return { f, names: sheetNames(fs.readFileSync(f)).map((x) => x.name) }; } catch { return { f, names: [] }; }
+  });
+  if (!books.length) return out; // không có file Excel: tên sheet không dùng tới
+  const missing = want.filter((w) => !books.some((b) => b.names.some((n) => sheetKey(n) === sheetKey(w))));
+  if (missing.length) {
+    const seen = books.map((b) => `${path.basename(b.f)}: ${b.names.join(', ') || '(không đọc được)'}`).join('; ');
+    throw bad(`Không thấy sheet ${missing.map((m) => `"${m}"`).join(', ')} trong file kịch bản. Các sheet có trong file — ${seen}.`, 'Sửa lại tên sheet ở mục Kịch bản của phim (bấm "Lấy danh sách sheet" để chọn).');
+  }
+  for (const b of books) out.set(b.f, b.names.filter((n) => want.some((w) => sheetKey(n) === sheetKey(w))));
+  return out;
 }
 
 /** gom tư liệu kịch bản của phim thành các file chữ trong source/kich-ban/ để AI đọc; trả danh sách đường dẫn */
@@ -79,8 +72,10 @@ export function materials(slug) {
     out.push(f);
   }
   const files = [...new Set([...(film.sourceFiles ?? []), ...(film.scriptFiles ?? [])])].filter(exists);
+  const sheets = resolveSheets(files, film.scriptSheet);
   for (const f of files) {
-    const txt = extractText(f);
+    if (sheets.has(f) && !sheets.get(f).length) continue; // file Excel không chứa sheet đã chọn
+    const txt = extractText(f, { sheets: sheets.get(f) });
     if (txt != null) {
       const g = path.join(dir, `${path.basename(f)}.txt`);
       fs.writeFileSync(g, txt);

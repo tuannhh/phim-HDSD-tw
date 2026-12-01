@@ -91,3 +91,9 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - Đo % hạn mức gói Claude mỗi lần dựng phim và quy đổi số phim mỗi 5 giờ / mỗi tuần cho Pro (20 USD), Max 5x (100 USD), Max 20x (200 USD) (bẫy #18, #19). Máy phát triển dùng gói Team nên chưa quy đổi được; cần dựng 1–2 phim trên máy Pro hoặc Max.
 
 **Test:** thêm `tests/usage.test.mjs`. Tổng 24/24 test qua.
+
+**Phản hồi TW lần 4 (01/12), đã làm:**
+- Kịch bản Excel nhiều sheet: thêm ô "Sheet kịch bản trong file Excel" (chọn từ danh sách đọc trong file, hoặc gõ tên; nhiều sheet được). Lấy danh sách sheet chỉ đọc mục lục file, không gọi AI; link Drive chỉ tải file kịch bản, không tải video. Sai tên sheet báo ngay ở bước nhận nguồn, chưa tốn lượt AI.
+- Sửa lỗi ghép tên sheet với nội dung khi thứ tự sheet khác thứ tự tạo (bẫy #20). Gom code đọc Excel về `tools/xlsx.mjs`.
+
+**Test:** thêm `tests/xlsx.test.mjs`. Tổng 29/29 test qua.

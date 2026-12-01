@@ -18,6 +18,14 @@ function fileNames(v) {
   return names.join('; ');
 }
 
+/** tên sheet Excel "Sheet1; Kịch bản": bỏ trống = đọc mọi sheet; tối đa 30 sheet, mỗi tên ≤ 31 ký tự (giới hạn của Excel) */
+function sheetList(v) {
+  const names = String(v ?? '').split(/[;\r\n]+/).map((x) => str(x, 100)).filter(Boolean);
+  if (names.length > 30) throw bad('Tối đa 30 sheet.');
+  if (names.some((n) => n.length > 31)) throw bad('Tên sheet Excel dài tối đa 31 ký tự.');
+  return [...new Set(names)].join('; ');
+}
+
 export const SIZES = { fhd: '16:9 Full HD (1920×1080)', source: 'Theo kích thước quay gốc (16:9)' };
 export const PRIVACY = ['anybody', 'unlisted', 'nobody', 'disable'];
 
@@ -40,6 +48,7 @@ function clean(input, partial = false) {
     if (/^https?:\/\//i.test(o.scriptPath) && !/(^|\.)(drive|docs)\.google\.com\//i.test(o.scriptPath)) throw bad('Link kịch bản phải là link Google Drive.');
   }
   if (has('scriptFile')) o.scriptFile = fileNames(input.scriptFile);
+  if (has('scriptSheet')) o.scriptSheet = sheetList(input.scriptSheet);
   if (has('helpUrl')) { o.helpUrl = str(input.helpUrl, 1000); if (o.helpUrl && !/^https?:\/\/[^\s]+$/i.test(o.helpUrl)) throw bad('Link trang help phải bắt đầu bằng http:// hoặc https://'); }
   if (has('size')) o.size = input.size === 'source' ? 'source' : 'fhd';
   if (has('scriptText')) o.scriptText = String(input.scriptText ?? '').slice(0, 100000);

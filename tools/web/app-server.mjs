@@ -21,6 +21,7 @@ import * as assets from '../assets.mjs';
 import * as voices from '../voices.mjs';
 import * as usage from '../usage.mjs';
 import * as script from '../steps/script.mjs';
+import * as ingest from '../steps/ingest.mjs';
 import { perf, outName } from '../steps/render.mjs';
 import * as drive from './drive.mjs';
 import * as vimeo from './vimeo.mjs';
@@ -184,6 +185,12 @@ on('GET', '/api/meta', () => ({
 
 on('GET', '/api/films', () => films.list());
 on('POST', '/api/films', async (req) => films.create(await body(req)));
+// tên sheet trong file Excel kịch bản (form chưa lưu cũng dùng được). Chỉ đọc mục lục file, không gọi AI.
+on('POST', '/api/script-sheets', async (req) => {
+  const b = await body(req);
+  if (b.slug) films.get(b.slug); // phim không có → 404
+  return { files: await ingest.listSheets(b, { signal: AbortSignal.timeout(120000) }) };
+});
 on('GET', '/api/films/:slug', (req, q, m) => filmDetail(m.slug));
 on('PUT', '/api/films/:slug', async (req, q, m) => { films.update(m.slug, await body(req, 4 << 20)); return filmDetail(m.slug); });
 on('DELETE', '/api/films/:slug', (req, q, m) => {

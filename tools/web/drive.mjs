@@ -246,7 +246,7 @@ const cacheFile = (dir) => path.join(dir, '.drive-cache.json');
 const readCache = (dir) => { try { return JSON.parse(fs.readFileSync(cacheFile(dir), 'utf8')); } catch { return {}; } };
 
 // Có quyền đọc: dùng API (thư mục quét tối đa 3 cấp / 200 file; Google Docs/Slides/Sheets xuất ra docx/pptx/xlsx).
-async function fetchByApi(ref, dir, { log, signal, maxBytes }) {
+async function fetchByApi(ref, dir, { log, signal, maxBytes, accept }) {
   const cache = readCache(dir);
   const fields = 'id,name,mimeType,modifiedTime,size';
   const all = { supportsAllDrives: 'true' };
@@ -272,6 +272,7 @@ async function fetchByApi(ref, dir, { log, signal, maxBytes }) {
     const ex = EXPORT[f.mimeType];
     const name = safe(f.name) + (ex && !f.name.endsWith(ex[1]) ? ex[1] : '');
     if (!ex && (f.mimeType.startsWith('application/vnd.google-apps') || !READABLE.test(name))) { log(`  bỏ qua ${f.name} (loại file chưa đọc được)`); continue; }
+    if (accept && !accept(name)) continue; // chỉ cần một loại file (vd. đọc tên sheet: chỉ tải file kịch bản, không tải video)
     if (+f.size > maxBytes) { log(`  bỏ qua ${f.name} (quá ${Math.round(maxBytes / 2 ** 30)} GB)`); continue; }
     const dest = root.mimeType === FOLDER ? path.join(base, f.rel, name) : path.join(dir, name);
     if (cache[f.id]?.modified === f.modifiedTime && fs.existsSync(cache[f.id].path)) { out.push(cache[f.id].path); continue; }
@@ -306,12 +307,12 @@ async function fetchPublic(ref, dir, { signal }) {
 }
 
 // Tải nguồn phim từ một link Drive về `dir`; trả danh sách đường dẫn (file hoặc thư mục) để đưa vào bước đọc tư liệu.
-export async function fetchMaterial(link, dir, { log = () => {}, signal, maxBytes = 4 * 1024 ** 3 } = {}) {
+export async function fetchMaterial(link, dir, { log = () => {}, signal, maxBytes = 4 * 1024 ** 3, accept } = {}) {
   const ref = parseLink(link);
   if (!ref) throw new DriveError(`Không hiểu link Drive: ${link}`);
   fs.mkdirSync(dir, { recursive: true });
   if (status().canRead) {
-    try { return await fetchByApi(ref, dir, { log, signal, maxBytes }); }
+    try { return await fetchByApi(ref, dir, { log, signal, maxBytes, accept }); }
     catch (e) { if (e.status !== 404 && e.status !== 403) throw e; log(`  ! tài khoản đang kết nối không mở được link này (${e.status}) — thử như link công khai`); }
   }
   return fetchPublic(ref, dir, { signal });

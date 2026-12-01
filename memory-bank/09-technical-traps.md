@@ -202,3 +202,11 @@ Mọi lần so khớp đều chuẩn hoá NFC (tiếng Việt gõ kiểu tổ h�
 **Nguyên nhân gốc rễ:** Sau mỗi lần chạy thành công, `runClaude` ghi đè cache đăng nhập bằng `{ installed, loggedIn }` khi cache còn trống, nên `authStatus()` trả bản thiếu `plan`.
 
 **Cách xử lý:** Chỉ cập nhật cache khi đã có bản đọc đầy đủ; chưa có thì để `authStatus()` tự đọc `claude auth status`.
+
+## 20. Đọc nhầm nội dung sheet Excel khi TW đổi thứ tự sheet
+
+**Triệu chứng:** Đặt tên sheet theo số thứ tự file: file `xl/worksheets/sheetN.xml` thứ i được gán tên sheet thứ i trong `workbook.xml`. Khi TW kéo sheet lên đầu hoặc xoá sheet, tên và nội dung lệch nhau, nên chọn sheet "Kịch bản" có thể đưa cho AI nội dung sheet khác.
+
+**Nguyên nhân gốc rễ:** Số trong tên file sheet là thứ tự tạo, không phải thứ tự hiện. Liên kết đúng là `<sheet r:id>` trong `workbook.xml` → `Relationship Id/Target` trong `xl/_rels/workbook.xml.rels`.
+
+**Cách xử lý:** `tools/xlsx.mjs` ghép tên sheet với file qua `workbook.xml.rels`. Có test với file đảo thứ tự sheet.

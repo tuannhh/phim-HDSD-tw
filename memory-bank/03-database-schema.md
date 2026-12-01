@@ -46,6 +46,7 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | sourcePath | string | đường dẫn tuyệt đối hoặc link Google Drive |
 | sourceFile | string | tên file video trong thư mục nguồn, cách nhau bằng `; `; trống = tất cả (ghép theo tên) |
 | scriptPath, scriptFile | string | thư mục (hoặc link Drive) và tên file kịch bản; trống tên file = mọi file kịch bản ở đó |
+| scriptSheet | string | sheet cần đọc trong file Excel kịch bản, nhiều sheet cách nhau bằng "; " (mỗi tên ≤ 31 ký tự); trống = mọi sheet |
 | video.parts | [{name,start,end}] | chỉ có khi ghép nhiều video |
 | helpUrl | string | http(s) |
 | size | `fhd` \| `source` | |

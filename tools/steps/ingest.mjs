@@ -8,8 +8,12 @@
 // chuyển một lần sang H.264 30 fps (GOP ngắn để Remotion tua nhanh).
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { P, readJSON, writeJSON, mustRun, run, exists, probe } from '../lib.mjs';
 import * as drive from '../web/drive.mjs';
+import { dataDir } from '../config.mjs';
+import { sheetNames } from '../xlsx.mjs';
+import { resolveSheets } from './script.mjs';
 
 const VIDEO = /\.(mp4|mov|mkv|webm|avi|m4v)$/i;
 export const SCRIPT_FILE = /\.(xlsx|xls|docx|txt|md|csv|srt|pdf)$/i;
@@ -29,11 +33,11 @@ export const splitNames = (s) => String(s ?? '').split(/[;\r\n]+/).map((x) => x.
 const natural = (a, b) => path.basename(a).localeCompare(path.basename(b), 'vi', { numeric: true, sensitivity: 'base' }) || a.localeCompare(b);
 
 /** mọi file trong một nguồn: thư mục trên máy, một file trên máy, hoặc link Google Drive (tải về cacheDir) */
-async function collect(src, cacheDir, { log, signal, what }) {
+async function collect(src, cacheDir, { log, signal, what, accept }) {
   src = String(src ?? '').trim();
   if (/^https?:\/\//i.test(src)) {
     log(`Tải ${what} từ Google Drive…`);
-    const got = await drive.fetchMaterial(src, cacheDir, { log, signal, maxBytes: 4 * 1024 ** 3 });
+    const got = await drive.fetchMaterial(src, cacheDir, { log, signal, maxBytes: 4 * 1024 ** 3, accept });
     return got.flatMap((g) => (fs.statSync(g).isDirectory() ? walk(g) : [g]));
   }
   if (!exists(src)) throw bad(`Không thấy "${src}" trên máy.`, `Kiểm tra lại đường dẫn ${what}.`);
@@ -148,5 +152,35 @@ export async function gatherScripts(slug, sourceFiles = [], { log = console.log,
   film.sourceFiles = [...new Set(scripts)];
   writeJSON(p.film, film);
   if (film.sourceFiles.length) log(`Tư liệu/kịch bản: ${film.sourceFiles.map((f) => path.basename(f)).join(', ')}`);
+  const sheets = resolveSheets(film.sourceFiles, film.scriptSheet); // sai tên sheet → báo ngay, chưa tốn lượt AI
+  for (const [f, names] of sheets) log(`  ${path.basename(f)}: ${names.length ? `đọc sheet ${names.join(', ')}` : 'không có sheet đã chọn, bỏ qua'}`);
   return film.sourceFiles;
+}
+
+/** tên sheet của các file Excel kịch bản, theo đúng cách bước dựng phim tìm kịch bản (gatherScripts):
+ *  đường dẫn kịch bản riêng + tên file, nếu không có thì file kịch bản nằm cùng thư mục nguồn quay; cộng file đã tải lên của phim.
+ *  Link Drive: chỉ tải file kịch bản (không tải video) vào bộ nhớ đệm. Không gọi AI.
+ *  Trả [{ name, sheets: [{ name, hidden }] | null, error? }]. */
+export async function listSheets({ slug, sourcePath, scriptPath, scriptFile } = {}, { signal } = {}) {
+  const cacheFor = (src) => path.join(dataDir(), 'cache', 'sheets', crypto.createHash('sha1').update(src).digest('hex').slice(0, 16));
+  const accept = (n) => SCRIPT_FILE.test(n);
+  const quiet = () => {};
+  let files = [];
+  scriptPath = String(scriptPath ?? '').trim();
+  sourcePath = String(sourcePath ?? '').trim();
+  if (scriptPath) {
+    const all = await collect(scriptPath, cacheFor(scriptPath), { log: quiet, signal, what: 'kịch bản', accept });
+    files = pick(all.filter((f) => SCRIPT_FILE.test(f)), scriptFile, { what: 'file kịch bản', where: 'thư mục kịch bản' });
+  } else if (sourcePath && !(/^https?:/i.test(sourcePath) && !drive.parseLink(sourcePath)?.folder)) {
+    // link Drive tới MỘT file trong ô nguồn quay là video: không tải về chỉ để tìm sheet
+    files = (await collect(sourcePath, cacheFor(sourcePath), { log: quiet, signal, what: 'nguồn quay màn hình', accept })).filter((f) => SCRIPT_FILE.test(f)).sort(natural);
+  }
+  if (slug) {
+    const up = path.join(P(slug).source, 'upload');
+    if (exists(up)) files.push(...walk(up).filter((f) => SCRIPT_FILE.test(f)));
+  }
+  return files.filter((f) => /\.xlsx$/i.test(f)).map((f) => {
+    try { return { name: path.basename(f), sheets: sheetNames(fs.readFileSync(f)) }; }
+    catch (e) { return { name: path.basename(f), sheets: null, error: e.code === 'EBUSY' ? 'File đang mở trong Excel, đóng file rồi thử lại.' : 'Không đọc được file Excel này.' }; }
+  });
 }
