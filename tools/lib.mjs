@@ -66,9 +66,17 @@ export function run(cmd, args, { cwd, env, onLine = (l) => process.stdout.write(
     const ch = spawn(cmd, args, { cwd, env: env ?? process.env, windowsHide: true, signal });
     const pipe = (s) => { let buf = ''; s.setEncoding('utf8'); s.on('data', (d) => { buf += d; const parts = buf.split(/\r?\n|\r/); buf = parts.pop(); parts.forEach((l) => l && onLine(l)); }); s.on('end', () => buf && onLine(buf)); };
     pipe(ch.stdout); pipe(ch.stderr);
-    ch.on('error', (e) => (e.name === 'AbortError' ? no(Object.assign(new Error('Đã dừng'), { aborted: true })) : no(e)));
+    ch.on('error', (e) => (e.name === 'AbortError' ? no(Object.assign(new Error('Đã dừng'), { aborted: true })) : no(spawnError(cmd, e))));
     ch.on('close', (code) => ok(code));
   });
+}
+
+/** Lỗi khởi chạy chương trình (spawn ENOENT/UNKNOWN/EACCES) → nói rõ chương trình nào và cách sửa, thay vì "spawn UNKNOWN" */
+export function spawnError(cmd, e) {
+  if (!/^spawn\b/.test(e?.syscall ?? '') && !/^spawn /.test(e?.message ?? '')) return e;
+  const name = path.basename(String(cmd));
+  const why = e.code === 'ENOENT' ? 'chưa cài hoặc không có trong PATH' : e.code === 'EACCES' ? 'không có quyền chạy' : `Windows không mở được file chạy (${e.code ?? e.message})`;
+  return Object.assign(new Error(`Không chạy được ${name}: ${why}. Mở Thiết lập › Máy và hiệu năng xem công cụ nào còn đỏ, rồi chạy "Phim HDSD TW - cài lại thành phần" (hoặc setup.cmd).`), { code: e.code, cause: e });
 }
 export async function mustRun(cmd, args, opts) {
   const code = await run(cmd, args, opts);

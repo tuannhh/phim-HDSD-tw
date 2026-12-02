@@ -22,8 +22,8 @@ const norm = (p) => (IS_WIN ? p.toLowerCase() : p);
 /** true khi file này là script đang được chạy trực tiếp (node file.mjs), không phải được import. */
 export const isMain = (metaUrl) => !!process.argv[1] && norm(real(fileURLToPath(metaUrl))) === norm(real(process.argv[1]));
 
-// symlink của winget (thư mục Links) mà không đọc được đích vẫn tính là có: Windows chạy được qua link
-const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } } };
+// symlink không đọc được đích (link của winget trong WinGet\Links) KHÔNG tính là có: Node chạy nó sẽ lỗi "spawn UNKNOWN" (bẫy #27)
+const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
 const SCRIPT = /\.(c|m)?js$/i;
 const SHELL = /\.(cmd|bat)$/i;
 
@@ -146,3 +146,10 @@ export function fixWinPath() {
   if (extra.length) process.env.PATH = [...cur, ...new Set(extra)].join(';');
 }
 if (IS_WIN && process.env.PHIM_NO_PATH_FIX !== '1') fixWinPath();
+
+/** Công cụ đi kèm bộ cài (<ứng dụng>/bin: ffmpeg.exe, ffprobe.exe) đứng ĐẦU PATH, thắng bản cài ngoài (kể cả link winget hỏng) */
+export const BUNDLED_BIN = path.join(ROOT, 'bin');
+if (isFile(path.join(BUNDLED_BIN, IS_WIN ? 'ffmpeg.exe' : 'ffmpeg'))) {
+  const cur = (process.env.PATH ?? '').split(path.delimiter).filter((p) => p && p.toLowerCase() !== BUNDLED_BIN.toLowerCase());
+  process.env.PATH = [BUNDLED_BIN, ...cur].join(path.delimiter);
+}

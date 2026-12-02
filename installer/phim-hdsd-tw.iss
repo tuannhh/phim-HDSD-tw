@@ -1,10 +1,12 @@
 ﻿; Bộ cài Windows của Phim HDSD TW (Inno Setup 6). Không dịch tay: chạy `npm run build:installer`
-; (tools/windows/build-installer.mjs chuẩn bị thư mục Stage rồi gọi ISCC với /DAppVersion /DStage /DOutDir).
+; (tools/windows/build-installer.mjs chuẩn bị mã nguồn, ffmpeg, VieNeu-TTS, model rồi gọi ISCC với các /D bên dưới).
 ;
-; Bộ cài chép mã nguồn ứng dụng + kho logo/intro/outro MISA đã tải vào thư mục TW chọn, rồi chạy
-; tools/windows/setup.ps1 -Yes -DataDir <thư mục cài> -FromInstaller để cài Node.js, ffmpeg, git, uv, Claude Code,
-; thư viện npm, trình duyệt render, VieNeu-TTS và model giọng đọc (cần mạng).
-; Mọi dữ liệu (phim, model, VieNeu) nằm trong thư mục cài: chọn ổ còn nhiều chỗ trống.
+; Bộ cài:
+;   1. Kiểm tra máy trước khi cài: Windows 10 1809+ 64-bit, RAM, số luồng CPU, dung lượng ổ trống ở thư mục chọn.
+;   2. Chép mã nguồn, giao diện đã build (web\dist), thư viện npm gồm Remotion + trình duyệt render (node_modules\),
+;      kho logo/intro/outro MISA, ffmpeg (bin\), VieNeu-TTS mang theo được (VieNeu-TTS\) và model (hf-cache\).
+;   3. Chạy tools/windows/setup.ps1 -Yes -DataDir <thư mục cài> -FromInstaller: cài Node.js, git, Claude Code (cần mạng);
+;      sửa đường dẫn Python của VieNeu theo thư mục cài, kiểm tra lại và đọc thử một câu.
 
 #ifndef AppVersion
   #define AppVersion "1.0.0"
@@ -14,6 +16,15 @@
 #endif
 #ifndef OutDir
   #define OutDir "..\dist-installer"
+#endif
+#ifndef FfmpegVer
+  #define FfmpegVer "?"
+#endif
+#ifndef VieneuTag
+  #define VieneuTag "?"
+#endif
+#ifndef RemotionVer
+  #define RemotionVer "?"
 #endif
 
 [Setup]
@@ -25,14 +36,22 @@ AppPublisher=MISA - Technical Writer
 DefaultDirName={code:DefaultDir}
 DefaultGroupName=Phim HDSD TW
 DisableProgramGroupPage=yes
-; không cần quyền quản trị; winget tự hỏi quyền khi cài Node.js/ffmpeg
+; không cần quyền quản trị; winget tự hỏi quyền khi cài Node.js
 PrivilegesRequired=lowest
+; Windows 10 1809 trở lên (winget), chỉ máy 64-bit
+MinVersion=10.0.17763
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+; chỗ cho Node.js, git, Claude Code cài sau khi chép file
+ExtraDiskSpaceRequired=536870912
 OutputDir={#OutDir}
 OutputBaseFilename=PhimHDSD-TW-Setup-{#AppVersion}
 SetupIconFile={#Stage}\app\assets\app.ico
 UninstallDisplayIcon={app}\assets\app.ico
 Compression=lzma2/max
 SolidCompression=yes
+LZMAUseSeparateProcess=yes
+LZMANumBlockThreads=4
 WizardStyle=modern
 DirExistsWarning=no
 UsePreviousAppDir=yes
@@ -49,12 +68,19 @@ ButtonCancel=Huỷ
 ButtonFinish=&Hoàn tất
 ButtonBrowse=&Chọn…
 ButtonWizardBrowse=&Chọn…
+ButtonYes=&Có
+ButtonNo=&Không
+ButtonOK=OK
 ExitSetupTitle=Thoát cài đặt
 ExitSetupMessage=Chưa cài xong. Thoát bây giờ thì ứng dụng chưa dùng được.%n%nVẫn thoát?
+WinVersionTooLowError=Phim HDSD TW cần %1 bản %2 trở lên. Không cài được trên máy này.
+OnlyOnTheseArchitectures=Phim HDSD TW chỉ cài được trên Windows 64-bit. Không cài được trên máy này.
+DiskSpaceWarningTitle=Không đủ dung lượng
+DiskSpaceWarning=Cần ít nhất %1 KB trống để cài, ổ đã chọn chỉ còn %2 KB.%n%nVẫn tiếp tục?
 SetupWindowTitle=Cài đặt %1
 WelcomeLabel1=Cài đặt [name]
-WelcomeLabel2=Bộ cài sẽ cài [name/ver] và các phần mềm cần thiết: Node.js, ffmpeg, git, uv, Claude Code, Remotion, VieNeu-TTS và model giọng đọc.%n%nMáy cần có mạng. Lần đầu mất khoảng 10–20 phút.
-SelectDirLabel3=Ứng dụng, phim đang làm, phim thành phẩm, VieNeu-TTS và model giọng đọc đều nằm trong thư mục này (cần khoảng 8 GB). Nên chọn ổ còn nhiều chỗ trống.
+WelcomeLabel2=Bộ cài sẽ cài [name/ver], kèm sẵn Remotion {#RemotionVer} (thư viện dựng phim và trình duyệt render), ffmpeg {#FfmpegVer}, VieNeu-TTS {#VieneuTag} và model giọng đọc. Node.js, git và Claude Code được tải khi cài.%n%nMáy cần có mạng. Lần đầu mất khoảng 10 phút.
+SelectDirLabel3=Ứng dụng, phim đang làm, phim thành phẩm, VieNeu-TTS và model giọng đọc đều nằm trong thư mục này. Cần tối thiểu 15 GB trống, nên có 30 GB.
 SelectDirBrowseLabel=Bấm Tiếp để dùng thư mục này, hoặc bấm Chọn… để chọn thư mục khác.
 SelectDirDesc=Chọn nơi cài Phim HDSD TW
 SelectDirLabel1=Cài [name] vào thư mục:
@@ -64,17 +90,34 @@ ReadyLabel1=Sẵn sàng cài [name].
 ReadyLabel2a=Bấm Cài đặt. Sau khi chép file, một cửa sổ lệnh sẽ mở để cài phần mềm và thư viện; đừng đóng cửa sổ đó.
 InstallingLabel=Đang cài [name]…
 FinishedHeadingLabel=Đã cài xong [name]
-FinishedLabel=Đã cài [name]. Mở ứng dụng bằng biểu tượng Phim HDSD TW. Lần đầu bấm "Đăng nhập Claude Code".%n%nNếu cửa sổ cài đặt báo còn mục chưa xong: chạy setup.cmd trong thư mục ứng dụng.
+FinishedLabel=Đã cài [name]. Mở ứng dụng bằng biểu tượng Phim HDSD TW. Lần đầu bấm "Đăng nhập Claude Code".%n%nNếu cửa sổ cài đặt báo còn mục chưa xong: chạy "Phim HDSD TW - cài lại thành phần" trong menu Start.
 ClickFinish=Bấm Hoàn tất để đóng.
 
 [Tasks]
 Name: "desktopicon"; Description: "Tạo biểu tượng trên màn hình nền"
 Name: "autostart"; Description: "Tự mở ứng dụng khi đăng nhập Windows"; Flags: unchecked
 
+[InstallDelete]
+; bản VieNeu/ffmpeg/thư viện npm kèm bộ cài thay hẳn bản cũ (kể cả bản tự clone, tự npm install của lần cài trước)
+Type: filesandordirs; Name: "{app}\VieNeu-TTS"
+Type: filesandordirs; Name: "{app}\bin"
+Type: filesandordirs; Name: "{app}\node_modules"
+Type: filesandordirs; Name: "{app}\web\dist"
+
 [Files]
 Source: "{#Stage}\app\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 ; kho logo/intro/outro MISA đã tải sẵn: không ghi đè bản TW đã cập nhật
 Source: "{#Stage}\data\*"; DestDir: "{app}\data"; Flags: recursesubdirs createallsubdirs onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
+#ifdef FfmpegSrc
+Source: "{#FfmpegSrc}\*"; DestDir: "{app}\bin"; Flags: ignoreversion
+#endif
+#ifdef VieneuSrc
+Source: "{#VieneuSrc}\*"; DestDir: "{app}\VieNeu-TTS"; Excludes: "\.git\*"; Flags: recursesubdirs createallsubdirs ignoreversion
+#endif
+#ifdef HfSrc
+; model: giữ khi gỡ (đỡ chép lại ~0,8 GB), không ghi đè nếu đã có
+Source: "{#HfSrc}\*"; DestDir: "{app}\hf-cache\hub"; Excludes: "\.locks\*"; Flags: recursesubdirs createallsubdirs onlyifdoesntexist uninsneveruninstall
+#endif
 
 [Icons]
 Name: "{autoprograms}\Phim HDSD TW"; Filename: "{app}\start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"; Flags: runminimized
@@ -88,16 +131,148 @@ Filename: "{app}\start.cmd"; WorkingDir: "{app}"; Description: "Mở Phim HDSD T
 
 [UninstallRun]
 ; tắt tự mở khi đăng nhập nếu đó là của bản này. Chế độ chạy khi bật máy (cần quyền quản trị) thì TW tắt ở Thiết lập trước khi gỡ.
-Filename: "{cmd}"; Parameters: "/c node tools\autostart.mjs off-mine";WorkingDir: "{app}"; Flags: runhidden; RunOnceId: "autostart-off"
+Filename: "{cmd}"; Parameters: "/c node tools\autostart.mjs off-mine"; WorkingDir: "{app}"; Flags: runhidden; RunOnceId: "autostart-off"
 
 [UninstallDelete]
 ; phần cài thêm sinh lại được; GIỮ data\, output\, hf-cache\ (phim và model của TW)
 Type: filesandordirs; Name: "{app}\node_modules"
 Type: filesandordirs; Name: "{app}\web\dist"
 Type: filesandordirs; Name: "{app}\VieNeu-TTS"
+Type: filesandordirs; Name: "{app}\bin"
 
 [Code]
-// Thư mục mặc định: ổ (không phải ổ hệ thống) còn nhiều chỗ trống nhất, tối thiểu 10 GB; không có thì ổ hệ thống.
+const
+  GB = 1073741824;
+  MIN_RAM_GB = 8;
+  REC_RAM_GB = 16;
+  MIN_CPU = 4;
+  REC_CPU = 8;
+  MIN_DISK_GB = 15;
+  REC_DISK_GB = 30;
+  NL = #13#10;
+
+type
+  TMemoryStatusEx = record
+    dwLength: Cardinal;
+    dwMemoryLoad: Cardinal;
+    ullTotalPhys: Int64;
+    ullAvailPhys: Int64;
+    ullTotalPageFile: Int64;
+    ullAvailPageFile: Int64;
+    ullTotalVirtual: Int64;
+    ullAvailVirtual: Int64;
+    ullAvailExtendedVirtual: Int64;
+  end;
+
+function GlobalMemoryStatusEx(var lpBuffer: TMemoryStatusEx): BOOL;
+  external 'GlobalMemoryStatusEx@kernel32.dll stdcall';
+
+// RAM (GB, làm tròn: máy 16 GB báo ~15,8). 0 = không đọc được.
+function RamGB(): Integer;
+var
+  M: TMemoryStatusEx;
+begin
+  Result := 0;
+  M.dwLength := 64;
+  if GlobalMemoryStatusEx(M) then Result := Round(M.ullTotalPhys / GB);
+end;
+
+function CpuThreads(): Integer;
+begin
+  Result := StrToIntDef(GetEnv('NUMBER_OF_PROCESSORS'), 0);
+end;
+
+// GB còn trống ở ổ chứa Dir; -1 = không đọc được
+function FreeGB(Dir: String): Integer;
+var
+  Free, Total: Int64;
+  Drive: String;
+begin
+  Result := -1;
+  Drive := ExtractFileDrive(Dir);
+  if Drive = '' then Exit;
+  if GetSpaceOnDisk64(AddBackslash(Drive), Free, Total) then Result := Free div GB;
+end;
+
+// Cài lại vào thư mục cũ thì phần lớn dung lượng đã có sẵn
+function NeedGB(Dir: String): Integer;
+begin
+  Result := MIN_DISK_GB;
+  if DirExists(AddBackslash(Dir) + 'VieNeu-TTS') then Result := MIN_DISK_GB - 4;
+end;
+
+// '' nếu đủ chỗ; ngược lại là thông báo lỗi
+function DiskError(Dir: String): String;
+var
+  F: Integer;
+begin
+  Result := '';
+  F := FreeGB(Dir);
+  if (F >= 0) and (F < NeedGB(Dir)) then
+    Result := 'Ổ ' + ExtractFileDrive(Dir) + ' chỉ còn ' + IntToStr(F) + ' GB trống. Phim HDSD TW cần tối thiểu ' + IntToStr(NeedGB(Dir)) +
+      ' GB (ứng dụng, VieNeu, model, thư viện và chỗ để dựng phim), nên có ' + IntToStr(REC_DISK_GB) + ' GB.' + NL + NL +
+      'Chọn thư mục ở ổ khác, hoặc dọn bớt ổ này rồi chạy lại bộ cài.';
+end;
+
+function InitializeSetup(): Boolean;
+var
+  Ram, Cpu: Integer;
+  Warn: String;
+begin
+  Result := True;
+  Ram := RamGB();
+  Cpu := CpuThreads();
+  if (Ram > 0) and (Ram < MIN_RAM_GB) then
+  begin
+    SuppressibleMsgBox('Máy có ' + IntToStr(Ram) + ' GB RAM. Phim HDSD TW cần tối thiểu ' + IntToStr(MIN_RAM_GB) + ' GB (nên có ' + IntToStr(REC_RAM_GB) +
+      ' GB) để sinh giọng và render phim.' + NL + NL + 'Không cài được trên máy này.', mbCriticalError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
+  if (Cpu > 0) and (Cpu < MIN_CPU) then
+  begin
+    SuppressibleMsgBox('CPU của máy có ' + IntToStr(Cpu) + ' luồng. Phim HDSD TW cần tối thiểu ' + IntToStr(MIN_CPU) + ' luồng (nên có ' + IntToStr(REC_CPU) +
+      ').' + NL + NL + 'Không cài được trên máy này.', mbCriticalError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
+  Warn := '';
+  if (Ram > 0) and (Ram < REC_RAM_GB) then Warn := Warn + '- RAM ' + IntToStr(Ram) + ' GB (nên có ' + IntToStr(REC_RAM_GB) + ' GB)' + NL;
+  if (Cpu > 0) and (Cpu < REC_CPU) then Warn := Warn + '- CPU ' + IntToStr(Cpu) + ' luồng (nên có ' + IntToStr(REC_CPU) + ')' + NL;
+  if Warn <> '' then
+    if SuppressibleMsgBox('Máy đủ để cài nhưng thấp hơn cấu hình khuyến nghị:' + NL + NL + Warn + NL +
+      'Sinh giọng và render phim sẽ chậm hơn. Vẫn cài?', mbConfirmation, MB_YESNO, IDYES) = IDNO then Result := False;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Err: String;
+  F: Integer;
+begin
+  Result := True;
+  if CurPageID = wpSelectDir then
+  begin
+    Err := DiskError(WizardDirValue);
+    if Err <> '' then
+    begin
+      MsgBox(Err, mbCriticalError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    F := FreeGB(WizardDirValue);
+    if (F >= 0) and (F < REC_DISK_GB) then
+      Result := MsgBox('Ổ ' + ExtractFileDrive(WizardDirValue) + ' còn ' + IntToStr(F) + ' GB trống: cài được, nhưng mỗi phim cần thêm vài GB khi dựng (nên có ' +
+        IntToStr(REC_DISK_GB) + ' GB).' + NL + NL + 'Vẫn cài vào đây?', mbConfirmation, MB_YESNO) = IDYES;
+  end;
+end;
+
+// Chạy cả khi cài im lặng (/VERYSILENT): thiếu chỗ thì dừng trước khi chép file
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := DiskError(ExpandConstant('{app}'));
+end;
+
+// Thư mục mặc định: ổ (không phải ổ hệ thống) còn nhiều chỗ trống nhất, tối thiểu MIN_DISK_GB; không có thì ổ hệ thống.
 function DefaultDir(Param: String): String;
 var
   I: Integer;
@@ -106,7 +281,7 @@ var
 begin
   Sys := Uppercase(Copy(ExpandConstant('{sd}'), 1, 1));
   Result := ExpandConstant('{sd}') + '\PhimHDSD';
-  Best := 10 * Int64(1024) * 1024 * 1024;
+  Best := MIN_DISK_GB * Int64(GB);
   for I := Ord('C') to Ord('Z') do
   begin
     Drive := Chr(I);

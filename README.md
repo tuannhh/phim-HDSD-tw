@@ -15,22 +15,34 @@ Máy mới chỉ cần mạng và quyền cài phần mềm (winget có sẵn tr
 ### Cách 1: bộ cài .exe (dễ nhất)
 
 1. Tải file **`PhimHDSD-TW-Setup-<phiên bản>.exe`** ở [Releases](https://github.com/tuannhh/phim-HDSD-tw/releases/latest) (repo riêng tư: cần tài khoản GitHub có quyền), hoặc chép file từ máy khác, rồi bấm đúp.
-2. Chọn **thư mục cài**. Mặc định là `PhimHDSD` ở ổ (không phải ổ C) còn nhiều chỗ trống nhất, ví dụ `E:\PhimHDSD`; đổi được sang chỗ khác. Ứng dụng, phim đang làm, phim thành phẩm, VieNeu-TTS và model giọng đọc đều nằm trong thư mục này (cần khoảng 8 GB).
-3. Bấm **Cài đặt**. Sau khi chép file, một cửa sổ lệnh mở ra để cài phần mềm và thư viện (bảng dưới). Đừng đóng cửa sổ đó.
-4. Mở ứng dụng bằng biểu tượng **Phim HDSD TW** (menu Start hoặc màn hình nền). Lần đầu bấm **Đăng nhập Claude Code**.
+2. Bộ cài kiểm tra máy trước. Máy dưới mức tối thiểu thì báo không cài được; dưới mức khuyến nghị thì hỏi có cài tiếp không.
 
-Bộ cài có sẵn mã nguồn, logo sản phẩm, font, mẫu 25 giọng và kho intro/outro/tag "Dữ liệu mẫu" của MISA, nên khi cài không cần GitHub. Cài bản mới: chạy bộ cài mới vào đúng thư mục cũ, dữ liệu được giữ nguyên. Gỡ cài đặt (Settings › Apps) giữ lại `data\`, `output\`, `hf-cache\`.
+   | | Tối thiểu | Khuyến nghị |
+   |---|---|---|
+   | Windows | 10 bản 1809 trở lên, 64-bit | Windows 11 |
+   | RAM | 8 GB | 16 GB |
+   | CPU | 4 luồng | 8 luồng |
+   | Ổ trống ở thư mục cài | 15 GB | 30 GB |
 
-Đóng gói bộ cài (trên máy có mã nguồn và Inno Setup 6, `winget install JRSoftware.InnoSetup`):
+3. Chọn **thư mục cài**. Mặc định là `PhimHDSD` ở ổ (không phải ổ C) còn nhiều chỗ trống nhất, ví dụ `E:\PhimHDSD`; đổi được sang chỗ khác. Ứng dụng, phim đang làm, phim thành phẩm, VieNeu-TTS và model giọng đọc đều nằm trong thư mục này.
+4. Bấm **Cài đặt**. Sau khi chép file, một cửa sổ lệnh mở ra để cài phần còn lại (bảng dưới) và đọc thử một câu bằng VieNeu. Đừng đóng cửa sổ đó.
+5. Mở ứng dụng bằng biểu tượng **Phim HDSD TW** (menu Start hoặc màn hình nền). Lần đầu bấm **Đăng nhập Claude Code**.
+
+Bộ cài có sẵn: mã nguồn, logo sản phẩm, font, mẫu 25 giọng, kho intro/outro/tag "Dữ liệu mẫu" của MISA, **Remotion** (thư viện npm đã cài, giao diện web đã build, trình duyệt render chrome-headless-shell), **ffmpeg** (bản release mới nhất lúc đóng gói, bản full của gyan.dev), **VieNeu-TTS** (Python 3.12 riêng và thư viện, không cần uv hay git để cài) và **model giọng đọc**. Khi cài chỉ còn tải Node.js, git và Claude Code. Cài bản mới: chạy bộ cài mới vào đúng thư mục cũ; phim và model được giữ, VieNeu, ffmpeg, thư viện npm và giao diện web được thay bằng bản kèm bộ cài. Gỡ cài đặt (Settings › Apps) giữ lại `data\`, `output\`, `hf-cache\`.
+
+Đóng gói bộ cài (trên máy có mã nguồn, Inno Setup 6, git và uv):
 
 ```powershell
+$env:PHIM_BUILD_DIR = 'D:\phim-hdsd-build'
 npm run build:installer
 ```
 
-File ra ở `dist-installer\` (không commit). Phát hành bản mới: tăng `version` trong `package.json`, commit, push, đóng gói, rồi đưa lên Releases:
+Script cài thư viện npm theo `package-lock.json` (`npm ci`, gồm Remotion), build giao diện web, tải trình duyệt render của Remotion, tải ffmpeg release mới nhất (kiểm SHA-256), dựng VieNeu `VIENEU_TAG` (trong `tools/vieneu-setup.mjs`), tải model, đọc thử một câu rồi đóng gói (bộ cài khoảng 0,9 GB). Phần tải về giữ ở `<PHIM_BUILD_DIR>\cache`. Đặt `PHIM_BUILD_DIR` ra ngoài thư mục Google Drive đồng bộ; mặc định là `dist-installer\` trong thư mục ứng dụng.
+
+Phát hành bản mới: tăng `version` trong `package.json`, commit, push, đóng gói, rồi đưa lên Releases:
 
 ```powershell
-gh release create v1.0.1 dist-installer\PhimHDSD-TW-Setup-1.0.1.exe --title "Phim HDSD TW 1.0.1" --notes "Thay đổi chính…"
+gh release create v1.1.1 D:\phim-hdsd-build\PhimHDSD-TW-Setup-1.1.1.exe --title "Phim HDSD TW 1.1.1" --notes "Thay đổi chính…"
 ```
 
 ### Cách 2: clone từ GitHub
@@ -47,17 +59,19 @@ gh release create v1.0.1 dist-installer\PhimHDSD-TW-Setup-1.0.1.exe --title "Phi
 
 ### Những gì được cài
 
-| Thành phần | Cài bằng |
-|---|---|
-| Node.js LTS, ffmpeg (bản full, có rubberband), git, uv | winget |
-| Claude Code | npm |
-| Thư viện Remotion, giao diện web | `npm install`, `npm run build:web` |
-| Trình duyệt render của Remotion (~100 MB) | `doctor --fix` |
-| VieNeu-TTS: mã nguồn đúng bản đã kiểm, thư viện Python (uv tự tải Python 3.12), model v3 Turbo | `tools/vieneu-setup.mjs` |
-| Intro/outro mẫu MISA, tag "Dữ liệu mẫu" | có sẵn trong bộ cài; cách 2 tải từ kho misa-video-assets |
-| Logo sản phẩm, font Inter, mẫu 25 giọng nghe thử | có sẵn trong repo |
+| Thành phần | Bộ cài .exe | Cách 2 (setup.cmd) |
+|---|---|---|
+| Node.js LTS, git | winget | winget |
+| ffmpeg (bản full, có rubberband) | có sẵn (`bin\`) | winget |
+| uv | không cần | winget |
+| Claude Code | npm | npm |
+| Thư viện Remotion, giao diện web | có sẵn (`node_modules\`, `web\dist\`) | `npm install`, `npm run build:web` |
+| Trình duyệt render của Remotion (~100 MB) | có sẵn (`node_modules\.remotion\`) | `doctor --fix` |
+| VieNeu-TTS (Python 3.12, thư viện), model v3 Turbo | có sẵn (`VieNeu-TTS\`, `hf-cache\`) | `tools/vieneu-setup.mjs`: git clone đúng `VIENEU_REF`, `uv sync`, tải model |
+| Intro/outro mẫu MISA, tag "Dữ liệu mẫu" | có sẵn | tải từ kho misa-video-assets |
+| Logo sản phẩm, font Inter, mẫu 25 giọng nghe thử | có sẵn trong repo | có sẵn trong repo |
 
-Lần đầu mất khoảng 10–20 phút tuỳ mạng (tải khoảng 2 GB: thư viện VieNeu ~0,8 GB, model ~0,8 GB, trình duyệt render ~0,1 GB). Kiểm tra máy bất cứ lúc nào:
+Cuối cùng setup đọc thử một câu bằng VieNeu (`node tools/vieneu-setup.mjs --test`) để chắc giọng đọc và ffmpeg chạy được. Bộ cài .exe mất khoảng 10 phút; cách 2 lâu hơn vì phải tải VieNeu và model (~1,6 GB). Kiểm tra máy bất cứ lúc nào:
 
 ```powershell
 node tools/doctor.mjs
@@ -81,7 +95,9 @@ Không đi kèm (là dữ liệu riêng của từng máy): phim đã làm, gi�
 
 ### VieNeu-TTS
 
-- Setup cài VieNeu vào `VieNeu-TTS\` trong thư mục ứng dụng (không đưa lên GitHub). Máy đã có VieNeu ở `D:\MISA-project\vieneu-tts\VieNeu-TTS`, cạnh thư mục ứng dụng, hoặc chỉ định ở **Thiết lập › Thư mục và kho logo › Thư mục VieNeu-TTS** thì dùng bản đó.
+- Ứng dụng dùng VieNeu theo thứ tự: chỉ định ở **Thiết lập › Thư mục và kho logo › Thư mục VieNeu-TTS** (hoặc biến `VIENEU_DIR`), `VieNeu-TTS\` trong thư mục ứng dụng (bộ cài kèm sẵn, hoặc setup cài vào đây; không đưa lên GitHub), `D:\MISA-project\vieneu-tts\VieNeu-TTS`, cạnh thư mục ứng dụng.
+- Bản kèm bộ cài có Python riêng trong `VieNeu-TTS\.python`. Chuyển thư mục ứng dụng sang chỗ khác thì chạy `node tools/doctor.mjs --fix`: doctor sửa `.venv` cho đúng chỗ mới.
+- Đọc thử một câu: `node tools/vieneu-setup.mjs --test`.
 - Model lưu ở thư mục model giọng đọc đã chọn. Bỏ trống thì dùng chỗ đã có model (biến `HF_HOME`, `D:\hf-cache`, `~\.cache\huggingface`), không có thì `hf-cache\` trong thư mục ứng dụng.
 - Cài riêng VieNeu: `node tools/vieneu-setup.mjs`.
 

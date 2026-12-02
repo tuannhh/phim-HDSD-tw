@@ -267,3 +267,26 @@ Kiểm tra: chạy `authStatus` với `CLAUDE_CONFIG_DIR` trỏ thư mục rỗn
 - `setup.ps1`: `Refresh-Path` ngay từ đầu và thêm hai thư mục winget nói trên.
 
 Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` vẫn phải ra đường dẫn.
+
+## 27. Dựng phim báo "spawn UNKNOWN", Thiết lập hiện ffmpeg và VieNeu màu đỏ
+
+**Triệu chứng:** Máy cài bằng bộ cài 1.0.0. Bấm Dựng phim thì "Lần dựng gần nhất bị lỗi: spawn UNKNOWN". Thiết lập › Máy và hiệu năng: ffmpeg và VieNeu-TTS đỏ.
+
+**Nguyên nhân gốc rễ:**
+- ffmpeg cài bằng winget dạng "portable": khi máy cho tạo symlink (Developer Mode, cửa sổ chạy quyền quản trị), winget đặt link `ffmpeg.exe` trong `%LOCALAPPDATA%\Microsoft\WinGet\Links`. Node không đọc được đích của link (`statSync` lỗi) nên `which('ffmpeg')` ra null (thẻ đỏ). Khi chạy `spawn('ffmpeg')`, Windows tìm thấy link trong PATH nhưng không mở được (ERROR_CANT_ACCESS_FILE), libuv đổi thành mã UNKNOWN. Bước đầu của dựng phim (ffprobe/ffmpeg đọc video) lỗi ngay.
+- VieNeu cài từ git + uv + Hugging Face trên máy mới có nhiều chỗ hỏng (mạng, uv, git, tải model).
+- Lỗi chỉ ghi "spawn UNKNOWN", không nói chương trình nào.
+
+**Cách xử lý:**
+- Bộ cài từ 1.1.0 kèm sẵn `ffmpeg.exe`/`ffprobe.exe` (`{app}\bin`, đứng đầu PATH) và VieNeu mang theo được (Python riêng, thư viện, model). Không còn phụ thuộc winget/uv/Hugging Face cho hai thành phần này.
+- `which` không coi link không đọc được đích là có lệnh (bỏ fallback `lstat` của 1.0.1).
+- `lib.mjs spawnError()`: lỗi khởi chạy ghi rõ "Không chạy được ffmpeg: …" kèm cách sửa (`run()` và `analyze.mjs` dùng).
+- doctor kiểm VieNeu bằng `import vieneu` thật (`works()`), setup đọc thử một câu (`smokeTest()`).
+
+## 28. Bản VieNeu mang theo được: venv trỏ cứng vào Python của máy build
+
+**Triệu chứng:** Chép `.venv` của uv sang máy khác hoặc thư mục khác thì `python.exe` báo "uv trampoline failed to spawn Python child process … (os error 2)", hoặc vẫn import code ở thư mục nguồn cũ. Trên máy build không thấy lỗi vì đường dẫn cũ vẫn còn: chỉ lộ khi đổi tên thư mục cache build rồi chạy bản đã chép.
+
+**Nguyên nhân gốc rễ:** Trên Windows, `.venv\Scripts\python.exe` do uv tạo là "trampoline" ghi cứng đường dẫn tuyệt đối tới Python gốc ngay trong file exe; sửa `home` trong `pyvenv.cfg` không đủ. python-build-standalone không có `venvlauncher.exe` để thay. Ngoài ra `uv sync` mặc định cài chính dự án dạng editable (file `.pth` trỏ về thư mục nguồn).
+
+**Cách xử lý:** Đóng gói dựng Python riêng trong `VieNeu-TTS/.python` (`UV_PYTHON_INSTALL_DIR`, `only-managed`), `uv sync --no-editable`, `UV_LINK_MODE=copy`. `relocate()` (bước đóng gói, doctor và setup gọi) sửa dòng `home` theo thư mục hiện tại và chép `python.exe`, `pythonw.exe`, các `*.dll` của Python riêng (thư mục `cpython-<bản đầy đủ>`) đè lên `.venv\Scripts`, giống `venv --copies`: python.exe thấy `pyvenv.cfg` ở thư mục cha và lấy thư viện chuẩn từ `home`. Kiểm tra: chép bản đóng gói sang chỗ khác, đổi tên thư mục cache build, chạy `import vieneu` và `node tools/vieneu-setup.mjs --test`.

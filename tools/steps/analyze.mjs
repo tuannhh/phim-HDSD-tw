@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { P, readJSON, writeJSON, mustRun } from '../lib.mjs';
+import { P, readJSON, writeJSON, mustRun, spawnError } from '../lib.mjs';
 
 const SW = 192, SH = 108, FPS = 4;
 
@@ -30,7 +30,7 @@ function diffs(file, { signal }) {
         idx++;
       }
     });
-    ch.on('error', no);
+    ch.on('error', (e) => no(spawnError('ffmpeg', e)));
     ch.on('close', (code) => (code === 0 ? ok(out) : no(new Error(`ffmpeg phân tích video lỗi (mã ${code})`))));
   });
 }

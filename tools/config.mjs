@@ -24,9 +24,9 @@ export function writeConf(name, value, { secret = false } = {}) {
   return value;
 }
 
-// VieNeu: ưu tiên bản cài sẵn của máy gốc (D:\MISA-project\vieneu-tts\VieNeu-TTS), rồi cạnh repo, rồi trong repo (setup cài vào đây)
+// VieNeu: ưu tiên bản trong thư mục ứng dụng (bộ cài kèm sẵn, hoặc setup cài vào đây), rồi bản cài sẵn của máy gốc, rồi cạnh repo
 function guessVieneu() {
-  const c = [process.env.VIENEU_DIR, 'D:/MISA-project/vieneu-tts/VieNeu-TTS', path.join(ROOT, '..', 'VieNeu-TTS'), path.join(ROOT, 'VieNeu-TTS')].filter(Boolean);
+  const c = [process.env.VIENEU_DIR, path.join(ROOT, 'VieNeu-TTS'), 'D:/MISA-project/vieneu-tts/VieNeu-TTS', path.join(ROOT, '..', 'VieNeu-TTS')].filter(Boolean);
   return c.find((d) => fs.existsSync(path.join(d, IS_WIN ? '.venv/Scripts/python.exe' : '.venv/bin/python'))) ?? '';
 }
 

@@ -44,7 +44,8 @@ export async function doctor({ fix = false } = {}) {
   console.log(`Phim HDSD TW — kiểm tra máy (${os.hostname()})\n`);
   const [maj] = process.versions.node.split('.').map(Number);
   fails += maj >= 20 ? (ok(`Node.js ${process.versions.node}`), 0) : bad(`Node.js ${process.versions.node} quá cũ`, 'Cài Node.js 20 LTS trở lên: https://nodejs.org');
-  fails += which('ffmpeg') ? (ok('ffmpeg'), 0) : bad('Chưa có ffmpeg', IS_WIN ? 'winget install Gyan.FFmpeg (rồi mở lại cửa sổ)' : 'Cài ffmpeg bằng trình quản lý gói');
+  const ff = which('ffmpeg');
+  fails += ff ? (ok(`ffmpeg${ff.toLowerCase().startsWith(path.join(ROOT, 'bin').toLowerCase()) ? ' (kèm bộ cài)' : ''}`), 0) : bad('Chưa có ffmpeg', IS_WIN ? 'Chạy "Phim HDSD TW - cài lại thành phần", hoặc: winget install Gyan.FFmpeg (rồi mở lại cửa sổ)' : 'Cài ffmpeg bằng trình quản lý gói');
   if (!which('ffprobe')) fails += bad('Chưa có ffprobe (đi kèm ffmpeg)');
   const claude = which('claude');
   fails += claude ? (ok('Claude Code'), 0) : bad('Chưa cài Claude Code', 'npm install -g @anthropic-ai/claude-code');
@@ -58,11 +59,15 @@ export async function doctor({ fix = false } = {}) {
   if (fs.existsSync(path.join(ROOT, 'node_modules', '@remotion', 'renderer'))) fails += (await ensureHeadless(fix)) ?? 0;
 
   const vn = await import('./vieneu-setup.mjs');
-  const vieneuOk = () => { const d = settings().vieneuDir; return !!d && fs.existsSync(path.join(d, IS_WIN ? '.venv/Scripts/python.exe' : '.venv/bin/python')); };
-  if ((!vieneuOk() || !vn.modelReady()) && fix) {
+  // bản kèm bộ cài: sửa đường dẫn Python theo thư mục cài, rồi thử import thật (có python.exe chưa chắc đã chạy được)
+  if (settings().vieneuDir) vn.relocate(settings().vieneuDir);
+  let vOk = vn.works(settings().vieneuDir);
+  if ((!vOk || !vn.modelReady()) && fix) {
     try { await vn.setupVieneu({ log: (l) => console.log(`    ${l}`) }); } catch (e) { warn(`Chưa cài xong VieNeu-TTS: ${e.message}`); }
+    vOk = vn.works(settings().vieneuDir);
   }
-  fails += vieneuOk() ? (ok(`VieNeu-TTS: ${settings().vieneuDir}`), 0) : bad('Chưa có VieNeu-TTS (giọng đọc tiếng Việt)', 'Chạy: node tools/doctor.mjs --fix (hoặc setup.cmd)');
+  const vieneuOk = () => vOk;
+  fails += vieneuOk() ? (ok(`VieNeu-TTS: ${settings().vieneuDir}`), 0) : bad('Chưa có VieNeu-TTS (giọng đọc tiếng Việt) hoặc chưa chạy được', 'Chạy: node tools/doctor.mjs --fix (hoặc "Phim HDSD TW - cài lại thành phần")');
   if (vieneuOk()) fails += vn.modelReady() ? (ok(`Model VieNeu v3 Turbo (${vn.hfHome()})`), 0) : bad('Chưa tải model VieNeu v3 Turbo', 'Chạy: node tools/doctor.mjs --fix');
 
   const dist = path.join(ROOT, 'web', 'dist', 'index.html');

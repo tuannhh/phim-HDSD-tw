@@ -4,28 +4,38 @@
 
 - `setup.cmd` → `tools/windows/setup.ps1`. Tham số: `-Yes` (không hỏi), `-DataDir <thư mục>` (chỉ áp dụng khi máy chưa chọn thư mục dữ liệu), `-Autostart` (bật tự mở khi đăng nhập), `-FromInstaller` (bộ cài gọi: dừng cho đọc thông báo; lỗi thì chờ Enter). Clone repo về rồi chạy là đủ:
   0. Thư mục lưu dữ liệu (`tools/folders.mjs`): lần đầu hỏi một thư mục gốc, đặt `<gốc>\data`, `<gốc>\output`, `<gốc>\hf-cache` vào `settings.json`. Đã chọn rồi (hoặc TW đổi ở Thiết lập) thì giữ nguyên.
-  1. Cài bằng winget nếu thiếu: Node.js LTS, ffmpeg (Gyan, bản full có rubberband), git, uv. Claude Code cài bằng npm -g.
-  2. `npm install`, sau đó `npm run build:web`.
+  1. Cài bằng winget nếu thiếu: Node.js LTS, ffmpeg (Gyan, bản full có rubberband; bỏ qua khi có `<ứng dụng>\bin\ffmpeg.exe` kèm bộ cài), git, uv (bỏ qua khi có VieNeu kèm bộ cài `VieNeu-TTS\.python`). Claude Code cài bằng npm -g.
+  2. `npm install`, sau đó `npm run build:web`. Bỏ qua khi có `node_modules\.phim-bundled` và `web\dist\index.html` (bộ cài .exe kèm sẵn).
   3. `node tools/doctor.mjs --fix`:
      - trình duyệt render Remotion (tự giải nén bằng `tar` nếu bước giải nén của Remotion treo);
-     - VieNeu-TTS (`tools/vieneu-setup.mjs`): clone `pnnbao97/VieNeu-TTS` đúng commit `VIENEU_REF` vào `<ứng dụng>/VieNeu-TTS` (gitignore), `uv sync`, nạp thử `Vieneu()` để tải model v3 Turbo về `hfHome()`;
+     - VieNeu-TTS (`tools/vieneu-setup.mjs`): `relocate()` sửa `home` trong `.venv/pyvenv.cfg` của bản mang theo được và thay `python.exe` trampoline của uv bằng `python.exe` + DLL thật của `.python` (bẫy #28), `works()` thử `import vieneu` thật. Bản kèm bộ cài (có `.python`, không có `.git`) không chạy được thì báo lỗi, không tự xoá. Bản khác không chạy được thì clone `pnnbao97/VieNeu-TTS` đúng commit `VIENEU_REF` vào `<ứng dụng>/VieNeu-TTS` (gitignore), `uv sync`, nạp thử `Vieneu()` để tải model v3 Turbo về `hfHome()`;
      - kho intro/outro/tag "Dữ liệu mẫu" (misa-video-assets).
-  4. Hỏi có bật tự khởi động không.
+  4. Đọc thử một câu (`node tools/vieneu-setup.mjs --test` → `smokeTest()`: đúng đường đi `tts_lines.py`, dùng cả ffmpeg). Lỗi thì setup báo chưa xong.
+  5. Hỏi có bật tự khởi động không.
 - Có sẵn trong repo: logo sản phẩm (`assets/logos`), font (`remotion/fonts-inline.json`, Inter của giao diện), mẫu nghe thử 25 giọng (`assets/voice-samples`), hiệu ứng âm (`assets/sfx`).
 - Không đi kèm repo: `data/` (phim, giọng clone, kho tải về), cấu hình và mã bí mật ở `PHIM_CONFIG_DIR`.
-- VieNeu-TTS: ứng dụng tìm ở `VIENEU_DIR`, `D:/MISA-project/vieneu-tts/VieNeu-TTS`, `../VieNeu-TTS` hoặc `./VieNeu-TTS` (thư mục có `.venv`). Đổi bản VieNeu: sửa `VIENEU_REF` sau khi đã thử giọng.
+- VieNeu-TTS: ứng dụng tìm ở `VIENEU_DIR`, `./VieNeu-TTS`, `D:/MISA-project/vieneu-tts/VieNeu-TTS`, `../VieNeu-TTS` (thư mục có `.venv`). Đổi bản VieNeu: sửa `VIENEU_TAG` + `VIENEU_REF` (`tools/vieneu-setup.mjs`), đóng gói lại (bước đóng gói tự đọc thử một câu).
+- ffmpeg kèm bộ cài ở `<ứng dụng>/bin` (gitignore `/bin/`): `platform.mjs` đưa thư mục này lên ĐẦU PATH khi có `ffmpeg.exe`, thắng bản cài ngoài.
 - `start.cmd`: chạy máy chủ ẩn nếu cổng 4720 chưa mở, rồi mở trình duyệt. PATH chưa có `node` (vừa cài Node xong) thì dùng `%ProgramFiles%\nodejs\node.exe`.
 - Thư mục model giọng đọc `hfHome()` (`config.mjs`): biến `HF_HOME` › Thiết lập `modelDir` › chỗ đã có model (`D:/hf-cache` của máy gốc, `~/.cache/huggingface`) › `<ứng dụng>/hf-cache` (gitignore). Mọi script Python của VieNeu chạy với `pyEnv()` để dùng đúng thư mục này. `setBaseDir` không đặt `modelDir` khi máy đã có model ở chỗ khác (khỏi tải lại ~1 GB).
 
 ## Bộ cài .exe (`installer/phim-hdsd-tw.iss`)
 
-- Đóng gói: `npm run build:installer` (`tools/windows/build-installer.mjs`, cần Inno Setup 6). Chép file git theo dõi và file mới chưa bị .gitignore vào `dist-installer/stage/app`, chép `<dữ liệu>/assets` (kho logo/intro/outro, kể cả `.git`) vào `stage/data`, gọi ISCC. Ra `dist-installer/PhimHDSD-TW-Setup-<version>.exe` (~56 MB, gitignore). Phiên bản lấy từ `package.json`.
-- Phát hành: GitHub Releases của repo (riêng tư), tag `v<version>` trỏ đúng commit đã đóng gói. `gh release create --target` cần mã commit đầy đủ (mã rút gọn báo lỗi 422). Bản đầu: v1.0.0 (commit fff1559).
-- Không cần quyền quản trị (`PrivilegesRequired=lowest`); winget tự hỏi UAC khi cài Node.js/ffmpeg.
-- Thư mục mặc định: `PhimHDSD` ở ổ không phải ổ hệ thống còn trống nhiều nhất (tối thiểu 10 GB), không có thì ổ hệ thống. TW đổi được ở trang chọn thư mục.
+- Đóng gói: `npm run build:installer` (`tools/windows/build-installer.mjs`, cần Inno Setup 6, git, uv). Thư mục build: biến `PHIM_BUILD_DIR` (máy gốc dùng `D:\phim-hdsd-build`, ngoài vùng Google Drive đồng bộ), mặc định `dist-installer/`. Các bước:
+  1. Chép file git theo dõi và file mới chưa bị .gitignore vào `stage/app`, `<dữ liệu>/assets` (kho logo/intro/outro, kể cả `.git`) vào `stage/data`.
+  2. Thư viện npm: `npm ci` trong `stage/app` (gọi `npm-cli.js` bằng node, Node 20+ không spawn thẳng `npm.cmd`), `npm run build:web`, trình duyệt render của Remotion (`ensureBrowser()`, giữ ở `cache/remotion-browser-<bản Remotion>`) → `node_modules/.remotion/chrome-headless-shell`, ghi dấu `node_modules/.phim-bundled`.
+  3. ffmpeg: đọc bản mới nhất ở `gyan.dev/ffmpeg/builds/release-version`, tải `ffmpeg-release-full.7z`, so SHA-256 với file `.sha256` của gyan.dev, giải nén bằng tar.exe của Windows (đọc được 7z), giữ `ffmpeg.exe`, `ffprobe.exe` + giấy phép GPL → `cache/ffmpeg-<bản>`.
+  4. VieNeu: `git clone --depth 1 --branch VIENEU_TAG`, đối chiếu `VIENEU_REF`, `buildPortable()` = `uv sync --no-editable --python 3.12` với `UV_PYTHON_INSTALL_DIR=<dir>/.python`, `UV_PYTHON_PREFERENCE=only-managed`, `UV_LINK_MODE=copy`, rồi `relocate()` thay trampoline → `cache/vieneu-<tag>` (Python riêng, không phụ thuộc máy build).
+  5. Model: chạy `Vieneu()` với `HF_HOME=cache/hf`, rồi `smokeTest()` đọc thử một câu.
+  6. ISCC với `/DFfmpegSrc /DVieneuSrc /DHfSrc` (và bản Remotion, ffmpeg, tag VieNeu cho trang chào). Bộ cài ~0,9 GB.
+- Phát hành: GitHub Releases của repo (riêng tư), tag `v<version>` trỏ đúng commit đã đóng gói. `gh release create --target` cần mã commit đầy đủ (mã rút gọn báo lỗi 422). v1.0.0 (fff1559) chưa kèm ffmpeg/VieNeu; từ v1.1.0 kèm sẵn.
+- Không cần quyền quản trị (`PrivilegesRequired=lowest`); winget tự hỏi UAC khi cài Node.js.
+- Kiểm tra máy trước khi cài (`[Code]`): `MinVersion=10.0.17763` + `x64compatible`; RAM qua `GlobalMemoryStatusEx` (dưới 8 GB: không cài, dưới 16 GB: hỏi); luồng CPU `NUMBER_OF_PROCESSORS` (dưới 4: không cài, dưới 8: hỏi); ổ trống ở thư mục chọn (dưới 15 GB: không cài, cài lại vào thư mục đã có VieNeu thì 11 GB; dưới 30 GB: hỏi). Kiểm ổ ở trang chọn thư mục và lại ở `PrepareToInstall` (chạy cả khi `/VERYSILENT`).
+- Thư mục mặc định: `PhimHDSD` ở ổ không phải ổ hệ thống còn trống nhiều nhất (tối thiểu 15 GB), không có thì ổ hệ thống. TW đổi được ở trang chọn thư mục.
+- `[InstallDelete]` xoá `{app}\VieNeu-TTS`, `{app}\bin`, `{app}\node_modules`, `{app}\web\dist` trước khi chép: bản kèm bộ cài thay hẳn bản cũ (kể cả bản tự clone, tự `npm install` của lần cài 1.0.x). Model `hf-cache` chỉ chép khi chưa có, giữ khi gỡ.
 - Sau khi chép file: chạy `setup.ps1 -Yes -FromInstaller -DataDir {app}` (thêm `-Autostart` nếu chọn). Kho `data\assets` chỉ chép khi chưa có (`onlyifdoesntexist`), không gỡ khi gỡ ứng dụng.
 - Biểu tượng menu Start/màn hình nền trỏ `start.cmd`; thêm mục "cài lại thành phần" trỏ `setup.cmd`. Icon `assets/app.ico` (cắt từ logo MISA).
-- Gỡ: xoá `node_modules`, `web\dist`, `VieNeu-TTS`; giữ `data`, `output`, `hf-cache`. Chạy `autostart.mjs off-mine`: chỉ xoá mục tự mở khi đăng nhập nếu nó trỏ đúng bản đang gỡ. Chế độ chạy khi bật máy phải tắt ở Thiết lập trước khi gỡ.
+- Gỡ: xoá `node_modules`, `web\dist`, `VieNeu-TTS`, `bin`; giữ `data`, `output`, `hf-cache`. Chạy `autostart.mjs off-mine`: chỉ xoá mục tự mở khi đăng nhập nếu nó trỏ đúng bản đang gỡ. Chế độ chạy khi bật máy phải tắt ở Thiết lập trước khi gỡ.
 - Thử bộ cài trên máy đang dùng: đặt `PHIM_CONFIG_DIR` sang thư mục tạm trước khi chạy, không thì bộ cài ghi đè `settings.json` thật.
 - `node tools/doctor.mjs`: kiểm tra Node, ffmpeg, Claude Code (cả trạng thái đăng nhập), thư viện, trình duyệt render, VieNeu và model v3 Turbo, bản build web, dung lượng ổ trống.
 

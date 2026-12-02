@@ -2,7 +2,7 @@
 # Chay lai bao nhieu lan cung duoc: buoc nao da xong thi bo qua.
 # 0. Chon thu muc luu du lieu (phim, giong clone, model giong doc, phim thanh pham): tools/folders.mjs
 # 1. Phan mem: Node.js, ffmpeg (ban full, co rubberband), git, uv (cai bang winget), Claude Code (npm)
-# 2. Thu vien npm (Remotion, giao dien web)
+# 2. Thu vien npm (Remotion, giao dien web); bo qua khi bo cai .exe da kem san (node_modules\.phim-bundled)
 # 3. tools/doctor.mjs --fix: trinh duyet render Remotion, VieNeu-TTS (clone + uv sync + model v3 Turbo),
 #    kho logo/intro/outro MISA. Logo san pham va font da co san trong repo.
 # 4. Hoi bat tu chay khi bat may (bo qua khi chay voi -Yes)
@@ -27,7 +27,11 @@ function Refresh-Path {
   $extra = @(Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links')
   $extra += Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages\Gyan.FFmpeg*\*\bin') -Directory -ErrorAction SilentlyContinue | ForEach-Object FullName
   foreach ($d in $extra) { if ($d -and (Test-Path $d) -and ($env:Path -notlike "*$d*")) { $env:Path += ";$d" } }
+  # ffmpeg kem bo cai (<ung dung>\bin) dung dau, thang ban cai ngoai
+  $bin = Join-Path $Root 'bin'
+  if (Test-Path (Join-Path $bin 'ffmpeg.exe')) { $env:Path = "$bin;$env:Path" }
 }
+$BundledVieneu = Test-Path (Join-Path $Root 'VieNeu-TTS\.python')
 function Need-Winget($what) { if (-not (Have 'winget')) { throw "Chua co $what va may khong co winget. Cai $what thu cong roi chay lai setup.cmd" } }
 function Winget-Install($id) {
   winget install --id $id -e --silent --accept-source-agreements --accept-package-agreements
@@ -61,31 +65,46 @@ try {
   }
 
   Say 'Kiem tra ffmpeg'
-  if (-not (Have 'ffmpeg')) { Need-Winget 'ffmpeg'; Winget-Install 'Gyan.FFmpeg' }
+  if (Test-Path (Join-Path $Root 'bin\ffmpeg.exe')) { Write-Host 'Dung ffmpeg kem bo cai:' (Join-Path $Root 'bin') }
+  elseif (-not (Have 'ffmpeg')) { Need-Winget 'ffmpeg'; Winget-Install 'Gyan.FFmpeg' }
   if (-not (Have 'ffmpeg')) { throw 'Chua cai duoc ffmpeg. Cai thu cong: winget install Gyan.FFmpeg' }
 
   Say 'Kiem tra git'
   if (-not (Have 'git')) { Need-Winget 'git'; Winget-Install 'Git.Git' }
   if (-not (Have 'git')) { throw 'Chua cai duoc git. Cai thu cong: winget install Git.Git' }
 
-  Say 'Kiem tra uv (cai Python cho VieNeu-TTS)'
-  if (-not (Have 'uv')) { Need-Winget 'uv'; Winget-Install 'astral-sh.uv' }
-  if (-not (Have 'uv')) { throw 'Chua cai duoc uv. Cai thu cong: winget install astral-sh.uv' }
+  if ($BundledVieneu) { Say 'VieNeu-TTS kem bo cai (co san Python va thu vien): bo qua uv' }
+  else {
+    Say 'Kiem tra uv (cai Python cho VieNeu-TTS)'
+    if (-not (Have 'uv')) { Need-Winget 'uv'; Winget-Install 'astral-sh.uv' }
+    if (-not (Have 'uv')) { throw 'Chua cai duoc uv. Cai thu cong: winget install astral-sh.uv' }
+  }
 
   Say 'Kiem tra Claude Code'
   if (-not (Have 'claude')) { npm install -g @anthropic-ai/claude-code; Refresh-Path }
 
-  Say 'Cai thu vien (npm)'
-  npm install --no-fund --no-audit
-  if ($LASTEXITCODE -ne 0) { throw 'npm install loi' }
+  # bo cai .exe kem san node_modules (Remotion + trinh duyet render) va web\dist: khong can tai lai
+  $BundledNpm = (Test-Path (Join-Path $Root 'node_modules\.phim-bundled')) -and (Test-Path (Join-Path $Root 'web\dist\index.html'))
+  if ($BundledNpm) { Say 'Thu vien npm, Remotion va giao dien web kem bo cai: bo qua npm install' }
+  else {
+    Say 'Cai thu vien (npm)'
+    npm install --no-fund --no-audit
+    if ($LASTEXITCODE -ne 0) { throw 'npm install loi' }
 
-  Say 'Giao dien web'
-  npm run build:web
-  if ($LASTEXITCODE -ne 0) { throw 'Build giao dien loi' }
+    Say 'Giao dien web'
+    npm run build:web
+    if ($LASTEXITCODE -ne 0) { throw 'Build giao dien loi' }
+  }
 
   Say 'Trinh duyet render, VieNeu-TTS + model giong doc, kho logo MISA'
   node tools/doctor.mjs --fix
   $ok = $LASTEXITCODE -eq 0
+
+  if ($ok) {
+    Say 'Doc thu mot cau bang VieNeu (kiem tra giong doc va ffmpeg)'
+    node tools/vieneu-setup.mjs --test
+    if ($LASTEXITCODE -ne 0) { $ok = $false }
+  }
 
   if ($Autostart) { node tools/autostart.mjs on }
   elseif (-not $Yes) {
