@@ -98,7 +98,7 @@ Không đi kèm (là dữ liệu riêng của từng máy): phim đã làm, gi�
 - Ứng dụng dùng VieNeu theo thứ tự: chỉ định ở **Thiết lập › Thư mục và kho logo › Thư mục VieNeu-TTS** (hoặc biến `VIENEU_DIR`), `VieNeu-TTS\` trong thư mục ứng dụng (bộ cài kèm sẵn, hoặc setup cài vào đây; không đưa lên GitHub), `D:\MISA-project\vieneu-tts\VieNeu-TTS`, cạnh thư mục ứng dụng.
 - Bản kèm bộ cài có Python riêng trong `VieNeu-TTS\.python`. Chuyển thư mục ứng dụng sang chỗ khác thì chạy `node tools/doctor.mjs --fix`: doctor sửa `.venv` cho đúng chỗ mới.
 - Đọc thử một câu: `node tools/vieneu-setup.mjs --test`.
-- Model lưu ở thư mục model giọng đọc đã chọn. Bỏ trống thì dùng chỗ đã có model (biến `HF_HOME`, `D:\hf-cache`, `~\.cache\huggingface`), không có thì `hf-cache\` trong thư mục ứng dụng.
+- Model lưu ở thư mục model giọng đọc đã chọn. Bỏ trống thì dùng chỗ có model đọc được, xét lần lượt: biến `HF_HOME`, `hf-cache\` trong thư mục ứng dụng (bộ cài chép sẵn), `D:\hf-cache`, `~\.cache\huggingface`. Không chỗ nào có thì tải về `hf-cache\` trong thư mục ứng dụng. Bản model hỏng (file không đọc được) bị bỏ qua.
 - Cài riêng VieNeu: `node tools/vieneu-setup.mjs`.
 
 ## Dùng hằng ngày

@@ -11,17 +11,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { ROOT, IS_WIN, which, isMain } from './platform.mjs';
-import { settings, hfHome, pyEnv } from './config.mjs';
+import { settings, hfHome, pyEnv, hasModel, VIENEU_MODEL } from './config.mjs';
 import { run, mustRun } from './lib.mjs';
 
 export const VIENEU_REPO = 'https://github.com/pnnbao97/VieNeu-TTS.git';
 export const VIENEU_TAG = 'v3.8.6';
 export const VIENEU_REF = '5a0fd464543d0c734c350740207fdec32ba35b9a'; // = VIENEU_TAG; đổi bản: sửa cả hai sau khi đã thử giọng
-export const VIENEU_MODEL = 'models--pnnbao-ump--VieNeu-TTS-v3-Turbo';
 export const venvPy = (d) => path.join(d, IS_WIN ? '.venv/Scripts/python.exe' : '.venv/bin/python');
 
-export { hfHome }; // nơi lưu model: tools/config.mjs (biến HF_HOME › Thiết lập › nơi đã có model › <ứng dụng>/hf-cache)
-export const modelReady = () => fs.existsSync(path.join(hfHome(), 'hub', VIENEU_MODEL, 'snapshots'));
+export { hfHome, VIENEU_MODEL }; // nơi lưu model: tools/config.mjs (biến HF_HOME › Thiết lập › nơi có model dùng được › <ứng dụng>/hf-cache)
+export const modelReady = () => hasModel(hfHome());
 
 /** Bản mang theo được: .venv trỏ về Python riêng trong <dir>/.python. Chạy được ở thư mục bất kỳ:
  *  - sửa dòng `home` của pyvenv.cfg theo vị trí hiện tại;
@@ -100,6 +99,13 @@ export async function setupVieneu({ log = console.log } = {}) {
 
   const home = hfHome({ create: true });
   if (!modelReady()) {
+    // có model nhưng hỏng (tải dở, link Windows không mở được: bẫy #29): đổi tên để tải lại sạch. Đổi tên, không xoá.
+    const cur = path.join(home, 'hub', VIENEU_MODEL);
+    if (fs.existsSync(cur)) {
+      const bad = `${cur}.hong-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}`;
+      fs.renameSync(cur, bad);
+      log(`Model ở ${home} bị hỏng (có file không đọc được): đã đổi tên thành ${path.basename(bad)}, tải lại.`);
+    }
     log(`Tải model VieNeu v3 Turbo về ${home} (lần đầu vài trăm MB)…`);
     const env = pyEnv({ HF_HOME: home, PYTHONIOENCODING: 'utf-8' });
     const code = await run(venvPy(dir), ['-X', 'utf8', '-c', 'from vieneu import Vieneu; Vieneu(); print("model OK")'], { cwd: dir, env, onLine: log });

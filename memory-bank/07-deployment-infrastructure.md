@@ -17,7 +17,7 @@
 - VieNeu-TTS: ứng dụng tìm ở `VIENEU_DIR`, `./VieNeu-TTS`, `D:/MISA-project/vieneu-tts/VieNeu-TTS`, `../VieNeu-TTS` (thư mục có `.venv`). Đổi bản VieNeu: sửa `VIENEU_TAG` + `VIENEU_REF` (`tools/vieneu-setup.mjs`), đóng gói lại (bước đóng gói tự đọc thử một câu).
 - ffmpeg kèm bộ cài ở `<ứng dụng>/bin` (gitignore `/bin/`): `platform.mjs` đưa thư mục này lên ĐẦU PATH khi có `ffmpeg.exe`, thắng bản cài ngoài.
 - `start.cmd`: chạy máy chủ ẩn nếu cổng 4720 chưa mở, rồi mở trình duyệt. PATH chưa có `node` (vừa cài Node xong) thì dùng `%ProgramFiles%\nodejs\node.exe`.
-- Thư mục model giọng đọc `hfHome()` (`config.mjs`): biến `HF_HOME` › Thiết lập `modelDir` › chỗ đã có model (`D:/hf-cache` của máy gốc, `~/.cache/huggingface`) › `<ứng dụng>/hf-cache` (gitignore). Mọi script Python của VieNeu chạy với `pyEnv()` để dùng đúng thư mục này. `setBaseDir` không đặt `modelDir` khi máy đã có model ở chỗ khác (khỏi tải lại ~1 GB).
+- Thư mục model giọng đọc `hfHome()` (`config.mjs`): biến `HF_HOME` › Thiết lập `modelDir` › chỗ có model dùng được (`hasModel()`: mở, đọc được mọi file trong snapshot), xét lần lượt `<ứng dụng>/hf-cache` (bộ cài chép sẵn), `D:/hf-cache` của máy gốc, `~/.cache/huggingface` › `<ứng dụng>/hf-cache` (gitignore). Mọi script Python của VieNeu chạy với `pyEnv()` để dùng đúng thư mục này. `setBaseDir` đặt `modelDir = <gốc>\hf-cache` khi chỗ đó có model; chưa có mà máy có model dùng được ở chỗ khác thì không đặt (khỏi tải lại ~1 GB). Bẫy #29.
 
 ## Bộ cài .exe (`installer/phim-hdsd-tw.iss`)
 
@@ -36,7 +36,7 @@
 - Sau khi chép file: chạy `setup.ps1 -Yes -FromInstaller -DataDir {app}` (thêm `-Autostart` nếu chọn). Kho `data\assets` chỉ chép khi chưa có (`onlyifdoesntexist`), không gỡ khi gỡ ứng dụng.
 - Biểu tượng menu Start/màn hình nền trỏ `start.cmd`; thêm mục "cài lại thành phần" trỏ `setup.cmd`. Icon `assets/app.ico` (cắt từ logo MISA).
 - Gỡ: xoá `node_modules`, `web\dist`, `VieNeu-TTS`, `bin`; giữ `data`, `output`, `hf-cache`. Chạy `autostart.mjs off-mine`: chỉ xoá mục tự mở khi đăng nhập nếu nó trỏ đúng bản đang gỡ. Chế độ chạy khi bật máy phải tắt ở Thiết lập trước khi gỡ.
-- Thử bộ cài trên máy đang dùng: đặt `PHIM_CONFIG_DIR` sang thư mục tạm trước khi chạy, không thì bộ cài ghi đè `settings.json` thật.
+- Thử bộ cài trên máy đang dùng: đặt `PHIM_CONFIG_DIR` sang thư mục tạm trước khi chạy, không thì bộ cài ghi đè `settings.json` thật. Không đặt `HF_HOME` (che mất cách chọn thư mục model, bẫy #29); đổi tên tạm `<build>\cache\vieneu-<tag>` để chắc VieNeu chạy từ bản đã cài.
 - `node tools/doctor.mjs`: kiểm tra Node, ffmpeg, Claude Code (cả trạng thái đăng nhập), thư viện, trình duyệt render, VieNeu và model v3 Turbo, bản build web, dung lượng ổ trống.
 
 ## Tự khởi động (`tools/autostart.mjs`)

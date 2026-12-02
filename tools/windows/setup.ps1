@@ -106,7 +106,11 @@ try {
     if ($LASTEXITCODE -ne 0) { $ok = $false }
   }
 
-  if ($Autostart) { node tools/autostart.mjs on }
+  if ($Autostart) {
+    # autostart.mjs in trang thai dang JSON: chi bao mot dong (loi van hien qua stderr)
+    node tools/autostart.mjs on | Out-Null
+    if ($LASTEXITCODE -eq 0) { Write-Host "`nDa bat tu mo ung dung khi dang nhap Windows." } else { Write-Host "`nChua bat duoc tu mo khi dang nhap (bat lai o Thiet lap trong ung dung)." -ForegroundColor Yellow }
+  }
   elseif (-not $Yes) {
     Say 'Tu chay khi bat may'
     $a = Read-Host 'Bat che do chay ngay khi bat may (dieu khien tu Telegram khong can dang nhap Windows)? [c/K]'

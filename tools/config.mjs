@@ -75,12 +75,33 @@ export const VIENEU_PY = () => {
   return d ? path.join(d, IS_WIN ? '.venv/Scripts/python.exe' : '.venv/bin/python') : '';
 };
 
-/** Thư mục model VieNeu (HF_HOME). Thứ tự: biến HF_HOME › Thiết lập › nơi đã có sẵn model (D:\hf-cache của máy gốc,
- *  ~/.cache/huggingface) › <ứng dụng>/hf-cache, tức cùng ổ với nơi TW clone repo (không mặc định ổ C hay ổ D). */
-const hasModel = (d) => fs.existsSync(path.join(d, 'hub', 'models--pnnbao-ump--VieNeu-TTS-v3-Turbo', 'snapshots'));
+/** Thư mục model VieNeu (HF_HOME). Thứ tự: biến HF_HOME › Thiết lập › nơi có model DÙNG ĐƯỢC: <ứng dụng>/hf-cache
+ *  (bộ cài chép sẵn), D:\hf-cache của máy gốc, ~/.cache/huggingface › <ứng dụng>/hf-cache (cùng ổ với ứng dụng). */
+export const VIENEU_MODEL = 'models--pnnbao-ump--VieNeu-TTS-v3-Turbo';
+/** Thư mục `d` (HF_HOME) có model VieNeu v3 Turbo dùng được: có snapshot và MỌI file trong đó mở, đọc được.
+ *  Cache tải dở hoặc chép hỏng (file là link Windows không mở được → Python báo Errno 22) thì không tính (bẫy #29). */
+export function hasModel(d) {
+  const snaps = path.join(d, 'hub', VIENEU_MODEL, 'snapshots');
+  let revs;
+  try { revs = fs.readdirSync(snaps); } catch { return false; }
+  const readable = (dir) => {
+    let n = 0;
+    const walk = (p) => {
+      for (const e of fs.readdirSync(p, { withFileTypes: true })) {
+        const f = path.join(p, e.name);
+        if (e.isDirectory()) { walk(f); continue; }
+        const fd = fs.openSync(f, 'r'); // link hỏng, file không mở được → ném lỗi
+        try { fs.readSync(fd, Buffer.alloc(1), 0, 1, 0); } finally { fs.closeSync(fd); }
+        n++;
+      }
+    };
+    try { walk(dir); return n > 0; } catch { return false; }
+  };
+  return revs.some((r) => readable(path.join(snaps, r)));
+}
 export function hfHome({ create = false } = {}) {
   const dir = process.env.HF_HOME || settings().modelDir
-    || ['D:/hf-cache', path.join(os.homedir(), '.cache', 'huggingface')].find(hasModel) || path.join(ROOT, 'hf-cache');
+    || [path.join(ROOT, 'hf-cache'), 'D:/hf-cache', path.join(os.homedir(), '.cache', 'huggingface')].find(hasModel) || path.join(ROOT, 'hf-cache');
   if (create) fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -94,7 +115,8 @@ export function setBaseDir(base) {
   const b = String(base ?? '').trim().replace(/^"|"$/g, '');
   if (!ABS(b)) throw Object.assign(new Error('Nhập đường dẫn đầy đủ, ví dụ E:\\PhimHDSD'), { status: 400 });
   const dirs = { dataDir: path.join(b, 'data'), outputDir: path.join(b, 'output'), modelDir: path.join(b, 'hf-cache') };
-  if (hasModel(hfHome())) delete dirs.modelDir; // máy đã có model ở chỗ khác: giữ, khỏi tải lại ~1 GB
+  // <gốc>\hf-cache đã có model (bộ cài chép sẵn) thì dùng nó; chưa có mà máy có model dùng được ở chỗ khác thì giữ chỗ đó, khỏi tải lại ~1 GB
+  if (!hasModel(dirs.modelDir) && hasModel(hfHome())) delete dirs.modelDir;
   for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
   return saveSettings(dirs);
 }
