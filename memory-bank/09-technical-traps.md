@@ -306,3 +306,11 @@ Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` v�
 **Nguyên nhân gốc rễ:** VieNeu đọc file mẫu bằng libsndfile (`soundfile`), không mở được m4a (mp3 tuỳ bản) → "Format not recognised", việc kết thúc lỗi. Trang chỉ hiện việc đang chạy, không báo việc vừa lỗi, nên người dùng thấy như "biến mất".
 
 **Cách xử lý:** Luôn đổi file mẫu sang wav bằng ffmpeg trước khi đưa VieNeu (`voices.createClone`; luồng bản nháp `tools/voice-sample.mjs` cũng đổi sang wav 44,1 kHz ngay lúc tải lên). `JobBar.vue` báo kết quả khi việc kết thúc (toast) và giữ thanh đỏ cho việc lỗi tới khi người dùng đóng; chỉ báo việc kết thúc SAU khi trang đã mở (cờ `store.job.loaded`), không báo lại việc cũ khi tải trang.
+
+## 31. `node tools/autostart.mjs restart` báo `restarted: true` nhưng ứng dụng tắt hẳn
+
+**Triệu chứng:** Sau khi khởi động lại, http://localhost:4720 không trả lời; tác vụ "Phim HDSD TW" ở trạng thái Ready, kết quả lần chạy cuối là 2; nhật ký chạy nền không có dòng "bật máy" mới.
+
+**Nguyên nhân gốc rễ:** `restart()` gọi `schtasks /end` rồi `schtasks /run` ngay. Tiến trình cũ cần vài giây mới nhả cổng 4720, bản mới gặp `EADDRINUSE` và `process.exit(2)` (thoát trước khi dòng nhật ký kịp ghi ra file).
+
+**Cách xử lý:** `waitPortFree()` (`autostart.mjs`) chờ tối đa 15 giây tới khi không còn tiến trình nghe cổng rồi mới chạy lại tác vụ (hoặc mở bằng file khởi động khi không có tác vụ). Kiểm tra: `restart` xong thấy PID mới nghe cổng 4720 và `/api/health` trả `ok`.

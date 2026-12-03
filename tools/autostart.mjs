@@ -44,6 +44,11 @@ function killServer() {
   const ps = `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'tools[/\\\\](web[/\\\\]app-server|boot-tw)\\.mjs' -and $_.ProcessId -ne ${process.pid} } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`;
   run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps]);
 }
+/** chờ (tối đa 15 giây) tới khi không còn tiến trình nghe cổng của ứng dụng */
+function waitPortFree() {
+  const ps = `for ($i = 0; $i -lt 60; $i++) { if (-not (Get-NetTCPConnection -LocalPort ${+PORT} -State Listen -ErrorAction SilentlyContinue)) { exit 0 }; Start-Sleep -Milliseconds 250 }; exit 1`;
+  return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps]).status === 0;
+}
 // ───────── Windows: chạy khi bật máy (Task Scheduler) + tường lửa cho truy cập từ xa — cần quyền quản trị
 // PATH cho máy chủ chạy nền khi chưa đăng nhập: gom thư mục của các lệnh cần dùng + PATH hiện tại
 function winPath() {
@@ -191,8 +196,11 @@ export function restart() {
     // nhưng được bảo Task Scheduler dừng/chạy tác vụ của mình); không thì mở như lúc đăng nhập
     if (bootStatus().on) {
       run('schtasks.exe', ['/end', '/tn', TASK]);
+      // tiến trình cũ cần vài giây mới nhả cổng: chạy lại ngay thì bản mới gặp EADDRINUSE, thoát mã 2 và ứng dụng tắt hẳn
+      waitPortFree();
       if (run('schtasks.exe', ['/run', '/tn', TASK]).status === 0) return true;
     }
+    waitPortFree();
     if (fs.existsSync(STARTUP_VBS)) { spawnSync('wscript.exe', [STARTUP_VBS], { windowsHide: true }); return true; }
     return false;
   }
