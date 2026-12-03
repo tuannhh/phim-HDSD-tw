@@ -33,9 +33,31 @@ async function stop() {
   finally { stopping.value = false; }
 }
 const last = computed(() => store.job.last);
+
+// Báo kết quả khi một việc vừa kết thúc: trước đây dải này chỉ biến mất, việc lỗi (vd clone giọng hỏng) không để lại dấu vết.
+// Lần đọc đầu chỉ ghi nhận việc cũ (không báo lại việc đã xong trước khi mở trang). Việc lỗi giữ dải đỏ tới khi người dùng đóng.
+let seen;
+const dismissed = ref(null);
+const failed = computed(() => (!cur.value && last.value?.state === 'error' && dismissed.value !== last.value.id ? last.value : null));
+watch([() => last.value?.id, () => store.job.loaded], ([id, loaded]) => {
+  if (!loaded) return;
+  if (seen === undefined) { seen = id ?? null; dismissed.value = id ?? null; return; }
+  if (!id || id === seen) return;
+  seen = id;
+  const j = last.value;
+  if (j.state === 'error') toast.error(`${j.title}: ${j.error || 'không thành công'}`);
+  else if (j.state === 'done' && j.kind === 'clone') toast.success(`${j.title}: xong, giọng đã có trong danh sách.`);
+}, { immediate: true });
 </script>
 
 <template>
+  <div v-if="failed && !store.offline" class="flex h-11 shrink-0 items-center gap-3 border-t border-[var(--mds-border-light)] bg-[var(--mds-danger-soft)] px-4">
+    <MIcon name="alert-circle" :size="16" class="shrink-0 text-[var(--mds-danger)]" />
+    <span class="shrink-0 font-medium">{{ failed.title }}</span>
+    <span class="min-w-0 flex-1 truncate text-[var(--mds-danger)]" :title="failed.error">{{ failed.error || 'Không thành công' }}<template v-if="failed.hint"> — {{ failed.hint }}</template></span>
+    <MButton variant="link" @click="open = true">Xem nhật ký</MButton>
+    <MButton variant="secondary" @click="dismissed = failed.id">Đóng</MButton>
+  </div>
   <div v-if="cur || store.offline" class="flex h-11 shrink-0 items-center gap-3 border-t border-[var(--mds-border-light)] bg-[var(--mds-bg)] px-4">
     <template v-if="store.offline">
       <MIcon name="alert-triangle" :size="16" class="text-[var(--mds-danger)]" />

@@ -29,6 +29,7 @@ function sheetList(v) {
 
 export const SIZES = { fhd: '16:9 Full HD (1920×1080)', source: 'Theo kích thước quay gốc (16:9)' };
 export const PRIVACY = ['anybody', 'unlisted', 'nobody', 'disable'];
+export const YT_PRIVACY = ['public', 'unlisted', 'private'];
 /** nền phía sau thẻ tóm tắt/các bước/lưu ý: light = phủ trắng nhẹ (vẫn thấy giao diện), none = không phủ, strong = phủ đậm + làm nhoè (bản cũ) */
 export const BACKDROPS = ['light', 'none', 'strong'];
 
@@ -60,6 +61,8 @@ function clean(input, partial = false) {
     o.voice = str(input.voice || 'nu', 120);
     if (!['nu', 'nam'].includes(o.voice) && !voices.all().some((v) => v.id === o.voice)) throw bad('Giọng đọc không có trong danh sách.');
   }
+  // nguồn lời đọc: 'vieneu' (mặc định, máy đọc) hoặc 'upload' (cắt từ voice TW thu sẵn — steps/voice-upload.mjs)
+  if (has('voiceSource')) o.voiceSource = input.voiceSource === 'upload' ? 'upload' : 'vieneu';
   if (input.options !== undefined || !partial) {
     const x = input.options ?? {};
     o.options = {
@@ -79,9 +82,12 @@ function clean(input, partial = false) {
   if (input.publish !== undefined || !partial) {
     const x = input.publish ?? {};
     o.publish = {
-      drive: bool(x.drive, false), vimeo: bool(x.vimeo, false),
+      drive: bool(x.drive, false), vimeo: bool(x.vimeo, false), youtube: bool(x.youtube, false),
       vimeoTitle: str(x.vimeoTitle, 128), vimeoDescription: String(x.vimeoDescription ?? '').slice(0, 5000),
       vimeoPrivacy: PRIVACY.includes(x.vimeoPrivacy) ? x.vimeoPrivacy : '',
+      // YouTube: tiêu đề ≤ 100 ký tự, mô tả ≤ 5000; trống = dùng chung tiêu đề/mô tả Vimeo
+      youtubeTitle: str(x.youtubeTitle, 100), youtubeDescription: String(x.youtubeDescription ?? '').slice(0, 5000),
+      youtubePrivacy: YT_PRIVACY.includes(x.youtubePrivacy) ? x.youtubePrivacy : '',
     };
   }
   return o;

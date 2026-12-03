@@ -21,6 +21,9 @@ import { store, voiceLabel } from '../lib/store.js';
 import { STATE, GENDER } from '../lib/labels.js';
 import SampleButton from '../components/SampleButton.vue';
 import SampleHint from '../components/SampleHint.vue';
+import VoiceUploadPanel from '../components/VoiceUploadPanel.vue';
+import ThumbnailCard from '../components/ThumbnailCard.vue';
+import MRadioGroup from '../components/mds/MRadioGroup.vue';
 import { stopSample } from '../lib/sample.js';
 
 const props = defineProps({ slug: { type: String, required: true }, tab: { type: String, default: '' } });
@@ -150,12 +153,20 @@ const changingVoice = ref(false);
 async function changeVoice() {
   changingVoice.value = true;
   try {
-    await put(`/api/films/${props.slug}`, { voice: voicePick.value });
+    await put(`/api/films/${props.slug}`, { voice: voicePick.value, voiceSource: 'vieneu' });
     if (d.value?.hasStoryboard) await run('voice'); else { toast.success('Đã đổi giọng. Bấm Dựng phim để áp dụng.'); load(true); }
   } catch (e) { toast.error(e.message); }
   finally { changingVoice.value = false; }
 }
 const sampleId = computed(() => store.meta?.defaults?.[voicePick.value] ?? voicePick.value);
+// nguồn lời đọc: VieNeu (mặc định) hoặc voice TW thu sẵn — chỉ là lựa chọn hiển thị; phim đổi nguồn khi bấm nút áp dụng
+const srcOptions = [{ value: 'vieneu', label: 'Giọng máy VieNeu' }, { value: 'upload', label: 'Voice thu sẵn (tải file lên)' }];
+const srcPick = ref('vieneu');
+watch(() => film.value?.voiceSource, (v) => { srcPick.value = v === 'upload' ? 'upload' : 'vieneu'; }, { immediate: true });
+async function applyUpload() {
+  if (d.value?.hasStoryboard) await run('voice');
+  else { toast.success('Phim sẽ dùng voice thu sẵn. Bấm Dựng phim để dựng.'); load(true); }
+}
 
 // ───── góp ý cho AI
 const note = ref('');
@@ -179,6 +190,22 @@ async function pushVimeo() {
   } catch (e) { toast.error(e.message); }
 }
 const conn = computed(() => store.meta?.connections ?? {});
+// YouTube: tiêu đề/mô tả riêng; để trống thì dùng của Vimeo
+const ytForm = ref({ title: '', description: '', privacy: '' });
+watch(film, (f) => { if (f) ytForm.value = { title: f.publish?.youtubeTitle ?? '', description: f.publish?.youtubeDescription ?? '', privacy: f.publish?.youtubePrivacy ?? '' }; }, { immediate: true });
+const ytPrivacyOptions = computed(() => [{ value: '', label: 'Theo thiết lập chung' }, ...Object.entries(store.meta?.ytPrivacy ?? {}).map(([value, label]) => ({ value, label }))]);
+const ytSuggesting = ref(false);
+async function suggestYt() {
+  ytSuggesting.value = true;
+  try { ytForm.value.description = (await post(`/api/films/${props.slug}/suggest`)).description; }
+  catch (e) { toast.error(e.message); } finally { ytSuggesting.value = false; }
+}
+async function pushYoutube() {
+  try {
+    await put(`/api/films/${props.slug}`, { publish: { ...film.value.publish, youtubeTitle: ytForm.value.title, youtubeDescription: ytForm.value.description, youtubePrivacy: ytForm.value.privacy } });
+    await run('youtube');
+  } catch (e) { toast.error(e.message); }
+}
 </script>
 
 <template>
@@ -248,7 +275,7 @@ const conn = computed(() => store.meta?.connections ?? {});
                   <dt class="text-[var(--mds-text-secondary)]">Thời lượng</dt><dd>{{ fmtTime(st.duration) || '—' }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Dựng lúc</dt><dd>{{ fmtDate(st.renderedAt) || '—' }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Thời gian render</dt><dd>{{ st.renderSeconds ? `${Math.floor(st.renderSeconds / 60)} phút ${st.renderSeconds % 60} giây` : '—' }}</dd>
-                  <dt class="text-[var(--mds-text-secondary)]">Giọng đọc</dt><dd>{{ voiceLabel(film.voice) }}</dd>
+                  <dt class="text-[var(--mds-text-secondary)]">Giọng đọc</dt><dd>{{ film.voiceSource === 'upload' ? `Voice thu sẵn${d.voiceUpload ? ` (${d.voiceUpload.name})` : ''}` : voiceLabel(film.voice) }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Kích thước</dt><dd>{{ store.meta?.sizes?.[film.size] ?? film.size }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Nguồn</dt><dd class="break-all">{{ film.sourcePath || (d.uploads.length ? `${d.uploads.length} file tải lên` : '—') }}<template v-if="film.sourcePath"> · {{ film.sourceFile || 'tất cả video' }}</template></dd>
                   <template v-if="film.video?.parts"><dt class="text-[var(--mds-text-secondary)]">Video ghép</dt><dd class="break-all">{{ film.video.parts.map((x) => x.name).join(' → ') }}</dd></template>
@@ -289,18 +316,24 @@ const conn = computed(() => store.meta?.connections ?? {});
           <!-- ═════ KỊCH BẢN VÀ GIỌNG -->
           <template v-else-if="tab === 'script'">
             <section class="mds-card p-4">
-              <div class="flex flex-wrap items-end gap-3">
-                <div class="w-[420px]">
-                  <label class="field-label">Giọng đọc của phim</label>
-                  <MCombobox v-model="voicePick" :options="voiceOptions" />
+              <h2 class="mb-2 text-[16px] font-semibold">Giọng đọc của phim</h2>
+              <MRadioGroup v-model="srcPick" :options="srcOptions" class="mb-3" />
+              <template v-if="srcPick === 'vieneu'">
+                <div class="flex flex-wrap items-end gap-3">
+                  <div class="w-[420px]">
+                    <label class="field-label">Giọng VieNeu</label>
+                    <MCombobox v-model="voicePick" :options="voiceOptions" />
+                  </div>
+                  <SampleButton :voice-id="sampleId" />
+                  <MButton variant="secondary" :disabled="(voicePick === film.voice && film.voiceSource !== 'upload') || busy" :loading="changingVoice" @click="changeVoice">
+                    <template #icon><MIcon name="refresh" :size="16" /></template>
+                    {{ film.voiceSource === 'upload' ? 'Dùng giọng VieNeu này' : 'Đổi giọng' }} {{ d.hasStoryboard ? 'và dựng lại tiếng' : '' }}
+                  </MButton>
                 </div>
-                <SampleButton :voice-id="sampleId" />
-                <MButton variant="secondary" :disabled="voicePick === film.voice || busy" :loading="changingVoice" @click="changeVoice">
-                  <template #icon><MIcon name="refresh" :size="16" /></template>
-                  Đổi giọng {{ d.hasStoryboard ? 'và dựng lại tiếng' : '' }}
-                </MButton>
-              </div>
-              <SampleHint :voice-id="sampleId" />
+                <SampleHint :voice-id="sampleId" />
+                <p v-if="film.voiceSource === 'upload'" class="mt-2 text-[var(--mds-text-secondary)]">Phim đang dùng voice thu sẵn. File thu vẫn được giữ, chuyển lại lúc nào cũng được.</p>
+              </template>
+              <VoiceUploadPanel v-else :slug="slug" :detail="d" :busy="busy" @update:detail="(x) => { d = x; bust = Date.now(); }" @apply="applyUpload" />
             </section>
 
             <section class="mds-card p-4">
@@ -403,10 +436,13 @@ const conn = computed(() => store.meta?.connections ?? {});
               </div>
             </section>
 
+            <ThumbnailCard :slug="slug" :detail="d" :busy="busy" :bust="bust" @update:detail="(x) => { d = x; bust = Date.now(); }" @push="run('thumb')" />
+
             <section class="mds-card p-4">
               <h2 class="flex items-center gap-2 text-[16px] font-semibold"><MIcon name="brand-vimeo" :size="20" />Vimeo</h2>
-              <p class="mt-1 text-[var(--mds-text-secondary)]">Đặt tiêu đề, mô tả rồi đẩy. Đẩy lại sẽ thay video trên Vimeo, giữ nguyên link.</p>
+              <p class="mt-1 text-[var(--mds-text-secondary)]">Đặt tiêu đề, mô tả rồi đẩy. Đẩy lại sẽ thay video trên Vimeo, giữ nguyên link. Ảnh thumbnail ở trên được đặt kèm.</p>
               <p v-if="pub.vimeo" class="mt-2">Đã đẩy {{ fmtDate(pub.vimeo.uploadedAt) }} · <a :href="pub.vimeo.link" target="_blank" rel="noopener" class="text-[var(--mds-brand-600)] hover:underline">{{ pub.vimeo.link }}</a></p>
+              <p v-if="pub.vimeo?.warning" class="mt-1 text-[var(--mds-warning)]">{{ pub.vimeo.warning }}</p>
               <div class="mt-4 grid grid-cols-2 gap-x-6 gap-y-4">
                 <div>
                   <label class="field-label">Tiêu đề</label>
@@ -429,6 +465,44 @@ const conn = computed(() => store.meta?.connections ?? {});
                 <MButton variant="primary" :disabled="!st.hasVideo || !conn.vimeo || busy" :loading="running === 'vimeo'" @click="pushVimeo">
                   <template #icon><MIcon name="cloud-upload" :size="16" /></template>
                   {{ pub.vimeo ? 'Đẩy lại lên Vimeo' : 'Đẩy lên Vimeo' }}
+                </MButton>
+              </div>
+            </section>
+
+            <section class="mds-card p-4">
+              <h2 class="flex items-center gap-2 text-[16px] font-semibold"><MIcon name="brand-youtube" :size="20" />YouTube</h2>
+              <p class="mt-1 text-[var(--mds-text-secondary)]">Đặt tên, mô tả rồi đẩy; ảnh thumbnail ở trên được đặt kèm. YouTube không cho thay file video: mỗi lần đẩy là một video mới, link mới.</p>
+              <template v-if="pub.youtube">
+                <p class="mt-2">Đã đẩy {{ fmtDate(pub.youtube.uploadedAt) }} · <a :href="pub.youtube.link" target="_blank" rel="noopener" class="text-[var(--mds-brand-600)] hover:underline">{{ pub.youtube.link }}</a>
+                  <MTag size="sm" class="ml-2">{{ store.meta?.ytPrivacy?.[pub.youtube.privacy] ?? pub.youtube.privacy }}</MTag>
+                </p>
+                <p v-if="pub.youtube.warning" class="mt-1 text-[var(--mds-warning)]">{{ pub.youtube.warning }}</p>
+                <p v-if="pub.youtube.previous?.length" class="mt-1 text-[var(--mds-text-secondary)]">Bản đẩy trước:
+                  <template v-for="(p, i) in pub.youtube.previous" :key="p.id"><span v-if="i">, </span><a :href="p.link" target="_blank" rel="noopener" class="hover:underline">{{ p.link }}</a></template>
+                </p>
+              </template>
+              <div class="mt-4 grid grid-cols-2 gap-x-6 gap-y-4">
+                <div>
+                  <label class="field-label">Tên video</label>
+                  <MInput v-model="ytForm.title" :maxlength="100" :placeholder="vimeoForm.title || (film.product ? `${film.product} - ${film.title}` : film.title)" />
+                </div>
+                <div>
+                  <label class="field-label">Chế độ hiển thị</label>
+                  <MSelect v-model="ytForm.privacy" :options="ytPrivacyOptions" />
+                </div>
+                <div class="col-span-2">
+                  <div class="mb-1 flex items-center justify-between">
+                    <label class="field-label mb-0">Mô tả</label>
+                    <MButton variant="link" :loading="ytSuggesting" :disabled="!draft.length" @click="suggestYt"><template #icon><MIcon name="sparkles" :size="16" /></template>AI gợi ý mô tả</MButton>
+                  </div>
+                  <MTextarea v-model="ytForm.description" :rows="4" :maxlength="5000" :placeholder="vimeoForm.description ? 'Để trống: dùng mô tả của Vimeo' : ''" />
+                </div>
+              </div>
+              <div class="mt-4 flex items-center justify-end gap-3">
+                <span v-if="!conn.youtube" class="text-[var(--mds-warning)]">Chưa kết nối YouTube (Thiết lập › YouTube).</span>
+                <MButton variant="primary" :disabled="!st.hasVideo || !conn.youtube || busy" :loading="running === 'youtube'" @click="pushYoutube">
+                  <template #icon><MIcon name="brand-youtube" :size="16" /></template>
+                  {{ pub.youtube ? 'Đẩy bản mới lên YouTube' : 'Đẩy lên YouTube' }}
                 </MButton>
               </div>
             </section>

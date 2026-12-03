@@ -23,9 +23,13 @@ import * as usage from '../usage.mjs';
 import * as script from '../steps/script.mjs';
 import * as ingest from '../steps/ingest.mjs';
 import * as planStep from '../steps/plan.mjs';
+import * as voiceUpload from '../steps/voice-upload.mjs';
 import { perf, outName } from '../steps/render.mjs';
 import * as drive from './drive.mjs';
 import * as vimeo from './vimeo.mjs';
+import * as youtube from './youtube.mjs';
+import * as thumb from '../thumb.mjs';
+import * as voiceSample from '../voice-sample.mjs';
 import * as telegram from './telegram.mjs';
 import * as autostart from '../autostart.mjs';
 
@@ -34,7 +38,7 @@ const DIST = path.join(ROOT, 'web', 'dist');
 const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 const ORIGINS = new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ico': 'image/x-icon', '.mp4': 'video/mp4', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.srt': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
-const LIMIT = { script: 50 << 20, source: 8 * 1024 ** 3, logo: 10 << 20, music: 60 << 20, voice: 60 << 20 };
+const LIMIT = { script: 50 << 20, source: 8 * 1024 ** 3, logo: 10 << 20, music: 60 << 20, voice: 60 << 20, recording: 500 << 20 };
 const UPLOAD_EXT = {
   script: /\.(xlsx|docx|txt|md|csv|srt|pdf)$/i,
   source: /\.(mp4|mov|mkv|webm|avi|m4v|xlsx|docx|txt|md|csv|srt|pdf)$/i,
@@ -122,6 +126,8 @@ function filmDetail(slug) {
     scriptNotes: readJSON(path.join(p.dir, 'script-notes.json'), { notes: [] }).notes,
     planNotes: readJSON(path.join(p.dir, 'plan-notes.json'), { text: '' }).text,
     feedback: exists(p.notes) ? fs.readFileSync(p.notes, 'utf8').slice(-6000) : '',
+    voiceUpload: voiceUpload.info(slug),
+    hasThumbnail: thumb.has(slug),
     uploads: exists(path.join(p.source, 'upload')) ? fs.readdirSync(path.join(p.source, 'upload')).filter((x) => !x.endsWith('.part')) : [],
     stills,
     publish: pipeline.publishInfo(slug),
@@ -151,24 +157,28 @@ function needClaude() {
   if (!a.loggedIn) throw new HttpError(401, 'Claude Code trên máy này chưa đăng nhập.', { hint: 'Bấm "Đăng nhập Claude Code" ở đầu trang.' });
 }
 
+const PUBLISH_ACTIONS = ['drive', 'vimeo', 'youtube', 'thumb']; // việc xuất bản: không đổi trạng thái dựng của phim
 /** thêm việc của một phim vào hàng đợi */
 export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web' } = {}) {
   const f = films.get(slug);
-  const T = { make: 'Dựng phim', script: 'Sinh kịch bản', voice: 'Sửa lời/giọng', fix: 'Sửa theo góp ý', render: 'Render lại', remask: 'AI che lại thông tin theo lựa chọn mới', drive: 'Đẩy lên Google Drive', vimeo: 'Đẩy lên Vimeo', replan: 'AI lập lại kế hoạch hình + dựng' };
+  const T = { make: 'Dựng phim', script: 'Sinh kịch bản', voice: 'Sửa lời/giọng', fix: 'Sửa theo góp ý', render: 'Render lại', remask: 'AI che lại thông tin theo lựa chọn mới', drive: 'Đẩy lên Google Drive', vimeo: 'Đẩy lên Vimeo', youtube: 'Đẩy lên YouTube', thumb: 'Cập nhật thumbnail', replan: 'AI lập lại kế hoạch hình + dựng' };
   if (!T[action]) throw new HttpError(400, 'Thao tác không hợp lệ.');
   if (['make', 'script', 'fix', 'replan', 'remask'].includes(action)) needClaude();
   if (action === 'remask' && !exists(P(slug).storyboard)) throw new HttpError(409, 'Phim chưa có kế hoạch hình — bấm "Dựng phim" trước.');
   if (action === 'drive' && !drive.status().connected) throw new HttpError(409, 'Chưa kết nối Google Drive (Thiết lập › Google Drive).');
   if (action === 'vimeo' && !vimeo.status().connected) throw new HttpError(409, 'Chưa kết nối Vimeo (Thiết lập › Vimeo).');
+  if (action === 'youtube' && !youtube.status().connected) throw new HttpError(409, 'Chưa kết nối YouTube (Thiết lập › YouTube).');
+  if (action === 'thumb' && !thumb.has(slug)) throw new HttpError(400, 'Phim chưa có ảnh thumbnail — chọn ảnh trước.');
   if (action === 'fix' && !String(note).trim()) throw new HttpError(400, 'Nhập góp ý cần sửa.');
   if (action === 'make' || action === 'replan') {
     if (!f.sourcePath && !exists(path.join(P(slug).source, 'upload'))) throw new HttpError(400, 'Chưa có nguồn phim: nhập thư mục/link Drive chứa bản quay màn hình, hoặc tải video lên.');
   }
   const run = action === 'make' ? pipeline.make(slug) : action === 'replan' ? pipeline.make(slug, { replan: true }) : action === 'script' ? pipeline.genScript(slug, mode)
     : action === 'voice' ? pipeline.voiceFix(slug) : action === 'fix' ? pipeline.aiFix(slug, note) : action === 'remask' ? pipeline.aiFix(slug, planStep.REMASK_NOTE) : action === 'render' ? pipeline.rerender(slug)
-      : action === 'drive' ? (ctx) => pipeline.publishDrive(slug, ctx) : (ctx) => pipeline.publishVimeo(slug, ctx);
+      : action === 'drive' ? (ctx) => pipeline.publishDrive(slug, ctx) : action === 'youtube' ? (ctx) => pipeline.publishYoutube(slug, ctx)
+        : action === 'thumb' ? (ctx) => pipeline.pushThumbnail(slug, ctx) : (ctx) => pipeline.publishVimeo(slug, ctx);
   const job = jobs.enqueue({ kind: action, slug, title: `${T[action]}: ${f.title}`, by, run });
-  if (!['drive', 'vimeo'].includes(action)) films.setStatus(slug, { state: 'queued', error: null });
+  if (!PUBLISH_ACTIONS.includes(action)) films.setStatus(slug, { state: 'queued', error: null });
   return job;
 }
 
@@ -182,8 +192,8 @@ on('POST', '/api/auth/login', () => ai.openLogin());
 
 on('GET', '/api/meta', () => ({
   version: VERSION, products: assets.products().map(({ name, file }) => ({ name, file })), assets: assets.status(), voices: voices.all(), defaults: voices.DEFAULT_BY_GENDER,
-  regions: voices.REGION_LABEL, sizes: films.SIZES, privacy: vimeo.PRIVACY_LABEL,
-  connections: { drive: drive.status().connected, vimeo: vimeo.status().connected, telegram: telegram.status().linked },
+  regions: voices.REGION_LABEL, sizes: films.SIZES, privacy: vimeo.PRIVACY_LABEL, ytPrivacy: youtube.PRIVACY_LABEL,
+  connections: { drive: drive.status().connected, vimeo: vimeo.status().connected, youtube: youtube.status().connected, telegram: telegram.status().linked },
 }));
 
 on('GET', '/api/films', () => films.list());
@@ -233,6 +243,49 @@ on('DELETE', '/api/films/:slug/upload', (req, q, m) => {
   writeJSON(p.film, { ...film, scriptFiles: (film.scriptFiles ?? []).filter((x) => x !== f) });
   return filmDetail(m.slug);
 });
+// ───────── ảnh thumbnail cho YouTube/Vimeo: tải ảnh lên, hoặc lấy khung hình của phim (ffmpeg vẽ lại thành JPEG 1280×720 ≤ 2 MB)
+on('POST', '/api/films/:slug/thumbnail', async (req, q, m) => {
+  films.get(m.slug);
+  const name = fileName(q);
+  if (!UPLOAD_EXT.logo.test(name)) throw new HttpError(400, 'Ảnh thumbnail phải là JPG, PNG hoặc WebP.');
+  const tmp = path.join(P(m.slug).dir, `thumbnail-tai-len${path.extname(name).toLowerCase()}`);
+  await receive(req, tmp, LIMIT.logo);
+  try { await thumb.fromImage(m.slug, tmp); } finally { fs.rmSync(tmp, { force: true }); }
+  return filmDetail(m.slug);
+});
+on('POST', '/api/films/:slug/thumbnail/frame', async (req, q, m) => {
+  const b = await body(req);
+  await thumb.fromFrame(m.slug, films.getStatus(m.slug).file, b.t);
+  return filmDetail(m.slug);
+});
+on('DELETE', '/api/films/:slug/thumbnail', (req, q, m) => { films.get(m.slug); thumb.remove(m.slug); return filmDetail(m.slug); });
+
+// ───────── voice thu sẵn (thay VieNeu cho riêng phim này; VieNeu vẫn là mặc định)
+const notBusy = (slug) => { if ([jobs.currentJob(), ...jobs.snapshot(Number.MAX_SAFE_INTEGER).queue].some((j) => j?.slug === slug)) throw new HttpError(409, 'Phim đang có việc chạy hoặc chờ — đợi xong (hoặc bấm Dừng) rồi làm lại.'); };
+on('POST', '/api/films/:slug/voice-upload', async (req, q, m) => {
+  films.get(m.slug);
+  notBusy(m.slug);
+  const name = fileName(q);
+  if (!UPLOAD_EXT.voice.test(name)) throw new HttpError(400, 'File voice phải là âm thanh: wav, mp3, m4a, flac, ogg, aac.');
+  const tmp = path.join(voiceUpload.dirOf(m.slug), `tai-len${path.extname(name).toLowerCase()}`);
+  await receive(req, tmp, LIMIT.recording);
+  let r;
+  try { r = await voiceUpload.ingestRecording(m.slug, tmp, { name }); } finally { fs.rmSync(tmp, { force: true }); }
+  films.update(m.slug, { voiceSource: 'upload' });
+  return { ...filmDetail(m.slug), warning: r.warning ?? null };
+});
+on('PUT', '/api/films/:slug/voice-upload', async (req, q, m) => {
+  notBusy(m.slug);
+  const b = await body(req, 1 << 20);
+  if (b.auto) await voiceUpload.autoSplit(m.slug); else voiceUpload.saveCuts(m.slug, b.cuts);
+  return filmDetail(m.slug);
+});
+on('DELETE', '/api/films/:slug/voice-upload', (req, q, m) => {
+  notBusy(m.slug);
+  voiceUpload.remove(m.slug);
+  films.update(m.slug, { voiceSource: 'vieneu' });
+  return filmDetail(m.slug);
+});
 // video thành phẩm. Đường dẫn kết thúc bằng "<tên phim>.mp4" để nút tải của trình phát video (và Lưu thành…) đặt đúng tên phim,
 // không ra "file". Tên lấy từ tên phim hiện tại, kể cả bản render cũ mang tên khác.
 on('GET', '/api/films/:slug/video/:name', (req, q, m, res) => {
@@ -249,6 +302,8 @@ on('GET', '/api/films/:slug/file', (req, q, m, res) => {
   if (what === 'video') { f = films.getStatus(m.slug).file; if (!f) throw new HttpError(404, 'Chưa có phim.'); }
   else if (what === 'logo') f = films.get(m.slug).logoPath;
   else if (what === 'music') f = films.get(m.slug).musicPath;
+  else if (what === 'voice-upload') f = path.join(voiceUpload.dirOf(m.slug), 'rec.wav');
+  else if (what === 'thumbnail') f = thumb.thumbPath(m.slug);
   else if (/^stills\/s_[\d.]+\.jpg$/.test(what)) f = within(p.stills, what.slice(7));
   else if (/^voice\/[\w-]+$/.test(what)) f = within(path.join(p.voice, 'final'), `${what.slice(6)}.wav`);
   else throw new HttpError(400, 'Không hỗ trợ.');
@@ -295,12 +350,33 @@ on('GET', '/api/jobs/recent', () => jobs.recent(20));
 
 // ───────── giọng đọc
 on('GET', '/api/voices', () => ({ voices: voices.all().map((v) => ({ ...v, sample: v.kind === 'clone' ? exists(voices.samplePath(v.id)) : exists(presetSample(v.id)) })), regions: voices.REGION_LABEL, sampleText: voices.SAMPLE_TEXT }));
+// file mẫu clone: tải lên thành bản nháp → chọn đoạn 3–8 giây + mức khử ồn, nghe thử → clone (voice-sample.mjs)
+on('POST', '/api/voices/draft', async (req, q) => {
+  const file = fileName(q);
+  if (!UPLOAD_EXT.voice.test(file)) throw new HttpError(400, 'File mẫu phải là âm thanh: wav, mp3, m4a, flac, ogg, aac.');
+  const tmp = path.join(voicesDir(), '.tai-len', `${crypto.randomBytes(6).toString('hex')}${path.extname(file).toLowerCase()}`);
+  await receive(req, tmp, LIMIT.voice);
+  try { return { ...(await voiceSample.createDraft(tmp, { name: file })), denoiseOptions: voiceSample.DENOISE, min: voiceSample.MIN, max: voiceSample.MAX }; }
+  finally { fs.rmSync(tmp, { force: true }); }
+});
+on('POST', '/api/voices/draft/:token/preview', async (req, q, m) => voiceSample.preview(m.token, await body(req)));
+on('GET', '/api/voices/draft/:token/audio', (req, q, m, res) => serveFile(req, res, voiceSample.audioPath(m.token, q.get('p'))));
+on('DELETE', '/api/voices/draft/:token', (req, q, m) => { voiceSample.remove(m.token); return { ok: true }; });
+
 on('POST', '/api/voices', async (req, q) => {
   const name = String(q.get('label') ?? '').trim();
-  const file = fileName(q);
-  if (!UPLOAD_EXT.voice.test(file)) throw new HttpError(400, 'File mẫu phải là âm thanh: wav, mp3, m4a, flac.');
   if (!name) throw new HttpError(400, 'Đặt tên cho giọng.');
   if (voices.all().some((v) => v.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, `Đã có giọng tên "${name}".`);
+  if (q.get('draft')) { // clone từ bản nháp đã chọn đoạn — không có body
+    const draft = { token: q.get('draft'), start: q.get('start'), end: q.get('end'), denoise: q.get('denoise') };
+    voiceSample.checkParams(draft.token, draft); // báo lỗi ngay trên trang, không đợi tới lượt chạy
+    const opts = { draft, name, gender: q.get('gender'), region: q.get('region'), note: q.get('note') ?? '' };
+    return jobs.enqueue({ kind: 'clone', title: `Clone giọng: ${name}`, run: async ({ log, signal }) => {
+      try { return await voices.createClone(opts, { log, signal }); } finally { voiceSample.remove(draft.token); }
+    } });
+  }
+  const file = fileName(q);
+  if (!UPLOAD_EXT.voice.test(file)) throw new HttpError(400, 'File mẫu phải là âm thanh: wav, mp3, m4a, flac.');
   const tmp = path.join(voicesDir(), '.tai-len', `${crypto.randomBytes(6).toString('hex')}${path.extname(file).toLowerCase()}`);
   await receive(req, tmp, LIMIT.voice);
   const opts = { file: tmp, name, gender: q.get('gender'), region: q.get('region'), note: q.get('note') ?? '' };
@@ -335,7 +411,7 @@ on('POST', '/api/voices/:id/sample', (req, q, m) => {
 on('GET', '/api/settings', async () => ({
   settings: settings(), hfHome: hfHome(), ai: ai.aiConfig(), roles: ai.ROLES, models: ai.MODELS, efforts: ai.EFFORTS,
   machine: await machineInfo(), vieneu: { python: VIENEU_PY(), ok: !!VIENEU_PY() && exists(VIENEU_PY()) },
-  drive: drive.status(), vimeo: vimeo.status(), telegram: telegram.status(),
+  drive: drive.status(), vimeo: vimeo.status(), youtube: youtube.status(), telegram: telegram.status(),
   autostart: { ...autostart.status(), boot: autostart.bootStatus() }, assets: assets.status(),
   tools: { ffmpeg: !!which('ffmpeg'), git: !!which('git'), claude: !!ai.BIN() },
   url: `http://localhost:${PORT}`,
@@ -359,6 +435,17 @@ on('POST', '/api/drive/forget', () => { drive.forgetClient(); return drive.statu
 on('POST', '/api/vimeo/token', async (req) => vimeo.setToken((await body(req)).token));
 on('PUT', '/api/vimeo/defaults', async (req) => vimeo.setDefaults(await body(req)));
 on('POST', '/api/vimeo/disconnect', () => vimeo.disconnect());
+
+// YouTube: OAuth dùng chung client Google với Drive, token riêng (kênh có thể ở tài khoản khác)
+on('POST', '/api/youtube/connect', () => ({ url: youtube.authUrl(PORT, '#/settings') }));
+on('GET', '/api/youtube/callback', async (req, q, m, res) => {
+  let back = '#/settings', err = '';
+  try { back = await youtube.handleCallback(q); } catch (e) { err = `YouTube: ${e.message}`; back = e.back ?? back; }
+  res.writeHead(302, { location: `/${back}${err ? `${back.includes('?') ? '&' : '?'}loi=${encodeURIComponent(err)}` : ''}` });
+  res.end();
+});
+on('PUT', '/api/youtube/defaults', async (req) => youtube.setDefaults(await body(req)));
+on('POST', '/api/youtube/disconnect', () => youtube.disconnect());
 
 on('POST', '/api/telegram/token', async (req) => telegram.setToken((await body(req)).token));
 on('POST', '/api/telegram/notify', async (req) => telegram.setNotify(await body(req)));

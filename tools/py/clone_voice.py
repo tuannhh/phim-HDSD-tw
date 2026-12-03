@@ -1,6 +1,8 @@
 """Clone giọng cho Phim HDSD TW bằng VieNeu-TTS v3 Turbo.
 
-  <python> -X utf8 tools/py/clone_voice.py <file mẫu> <thư mục giọng> "<câu đọc thử>"
+  <python> -X utf8 tools/py/clone_voice.py <file mẫu> <thư mục giọng> "<câu đọc thử>" [--da-khu-on]
+
+--da-khu-on: file mẫu đã được ứng dụng cắt đoạn và khử ồn sẵn (tools/voice-sample.mjs) → không khử nhiễu lại.
 
 Yêu cầu file mẫu (theo tài liệu VieNeu): 3–8 giây là đủ (nhận tới 60 giây, tự lấy đoạn đầu), MỘT người nói,
 giọng rõ, ít tiếng nền; wav/mp3/m4a/flac. VieNeu tự khử nhiễu và chỉ dùng tối đa 8 giây.
@@ -37,13 +39,17 @@ def trim(x, sr, thr_db=-40):
 
 def main():
     src, out, text = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+    cleaned = "--da-khu-on" in sys.argv[4:]  # ứng dụng đã cắt đoạn + khử ồn theo mức TW chọn (hoặc TW chọn không khử)
     out.mkdir(parents=True, exist_ok=True)
     from vieneu import Vieneu
     t0 = time.perf_counter()
     tts = Vieneu()
     print(f"nạp model {time.perf_counter() - t0:.1f}s", flush=True)
-    print("khử nhiễu file mẫu…", flush=True)
-    wav, sr = tts.denoise(str(src))
+    if cleaned:
+        wav, sr = sf.read(str(src), dtype="float32")
+    else:
+        print("khử nhiễu file mẫu…", flush=True)
+        wav, sr = tts.denoise(str(src))
     wav = np.asarray(wav, dtype=np.float32)
     if wav.ndim > 1:
         wav = wav.mean(1)

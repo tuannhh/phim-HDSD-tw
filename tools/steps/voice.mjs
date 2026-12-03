@@ -1,4 +1,5 @@
-// Bước 4 — lời đọc bằng VieNeu-TTS trên máy (không dùng dịch vụ TTS online).
+// Bước 4 — lời đọc bằng VieNeu-TTS trên máy (không dùng dịch vụ TTS online), hoặc cắt từ voice TW thu sẵn
+// (film.voiceSource === 'upload', xem voice-upload.mjs). VieNeu là mặc định.
 // Chỉ sinh lại câu có nội dung/giọng/tham số đổi (tts_lines.py so hash từng câu) → sửa một câu chỉ mất vài giây.
 import path from 'node:path';
 import { P, readJSON, writeJSON, run, exists } from '../lib.mjs';
@@ -6,10 +7,12 @@ import { ROOT } from '../platform.mjs';
 import { settings, VIENEU_PY, pyEnv } from '../config.mjs';
 import * as voices from '../voices.mjs';
 import { speakable } from './script.mjs';
+import { voiceFromUpload } from './voice-upload.mjs';
 
 export async function voice(slug, { log = console.log, signal } = {}) {
   const p = P(slug);
   const film = readJSON(p.film);
+  if (film.voiceSource === 'upload') return voiceFromUpload(slug, { log }); // phim dùng voice thu sẵn: cắt file thu, không gọi VieNeu
   const py = VIENEU_PY();
   if (!py || !exists(py)) throw new Error('Chưa cài VieNeu-TTS trên máy. Chạy setup.cmd, hoặc chỉ đường dẫn VieNeu ở trang Thiết lập.');
   const lines = speakable(slug);

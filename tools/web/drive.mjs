@@ -75,7 +75,9 @@ export function authUrl(port, back = '#/settings', { read = false } = {}) {
   return `${URLS.auth}?${q}`;
 }
 
-const tokenRequest = async (params) => {
+/** địa chỉ OAuth/API Google (dùng chung với youtube.mjs — cùng OAuth client "Desktop app") */
+export const GOOGLE_URLS = URLS;
+export const tokenRequest = async (params) => {
   const r = await fetch(URLS.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new DriveError(j.error_description || j.error || `Google trả lỗi ${r.status}`); e.code = j.error; throw e; }

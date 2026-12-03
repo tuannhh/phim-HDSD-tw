@@ -32,7 +32,7 @@ const COMMANDS = [
 ];
 const HELP = [
   'Các lệnh:',
-  '/phim — danh sách phim, bấm vào phim để dựng, xem, góp ý sửa, đổi giọng, đẩy Drive/Vimeo',
+  '/phim — danh sách phim, bấm vào phim để dựng, xem, góp ý sửa, đổi giọng, đẩy Drive/Vimeo/YouTube',
   '/moi — tạo phim mới: hỏi sản phẩm, tên phim, nguồn (link Google Drive hoặc thư mục trên máy), link help, giọng',
   '   hoặc một dòng: /moi Sản phẩm | Tên phim | link Drive nguồn | link help (tuỳ chọn)',
   '/trangthai — việc đang chạy',
@@ -149,7 +149,7 @@ const filmButtons = (slug, state) => {
   const rows = [[btn(state === 'done' ? '▶ Dựng lại' : '▶ Dựng phim', `f:${k}:make`)]];
   if (state === 'done') rows[0].push(btn('🎬 Gửi phim', `f:${k}:send`));
   rows.push([btn('✍ Góp ý sửa', `f:${k}:fix`), btn('🔊 Đổi giọng', `f:${k}:voice`)]);
-  rows.push([btn('📝 Kịch bản', `f:${k}:script`), btn('☁ Drive', `f:${k}:drive`), btn('Vimeo', `f:${k}:vimeo`)]);
+  rows.push([btn('📝 Kịch bản', `f:${k}:script`), btn('☁ Drive', `f:${k}:drive`), btn('Vimeo', `f:${k}:vimeo`), btn('YouTube', `f:${k}:youtube`)]);
   return rows;
 };
 async function filmView(chatId, slug) {
@@ -162,6 +162,7 @@ async function filmView(chatId, slug) {
     `Giọng: ${voices.labelOf(f.voice || 'nu')}`,
     s.error ? `Lỗi gần nhất: ${s.error.slice(0, 300)}` : '',
     pub.drive?.mp4?.link ? `Drive: ${pub.drive.mp4.link}` : '', pub.vimeo?.link ? `Vimeo: ${pub.vimeo.link}` : '',
+    pub.youtube?.link ? `YouTube: ${pub.youtube.link}` : '',
   ].filter(Boolean);
   await say(chatId, lines.join('\n'), filmButtons(slug, s.state));
 }
@@ -280,7 +281,7 @@ async function callback(q) {
   const f = bySk(a);
   if (!f) return say(chatId, 'Không thấy phim (có thể đã bị xoá).');
   if (b === 'view') return filmView(chatId, f.slug);
-  if (['make', 'drive', 'vimeo'].includes(b)) return start(chatId, f.slug, b);
+  if (['make', 'drive', 'vimeo', 'youtube'].includes(b)) return start(chatId, f.slug, b);
   if (b === 'fix') { ask(chatId, { kind: 'fix', slug: f.slug }); return say(chatId, `Gõ góp ý cần sửa cho "${f.title}" (ví dụ: "câu s4 zoom vào ô Mật khẩu", "che thêm email ở phút 1:20", "câu s2 đổi thành …"):`); }
   if (b === 'voice') {
     return say(chatId, `Chọn giọng mới cho "${f.title}" (chỉ sinh lại tiếng, giữ hình nếu được):`, voiceChoices().slice(0, 14).map((v, i) => [btn(`${v.kind === 'clone' ? 'Clone: ' : ''}${v.name} (${v.gender === 'nam' ? 'nam' : 'nữ'}, ${voices.REGION_LABEL[v.region] ?? ''})`.slice(0, 60), `v:${a}:${i}`)]));
@@ -373,8 +374,8 @@ export function jobFinished(j, log = []) {
   const took = dur ? ` (${dur < 60 ? `${dur} giây` : `${Math.floor(dur / 60)} phút ${dur % 60} giây`})` : '';
   if (j.state === 'done') {
     const k = j.slug ? sk(j.slug) : '';
-    const rows = j.slug && ['make', 'voice', 'fix', 'render', 'replan'].includes(j.kind) ? [[btn('🎬 Gửi phim', `f:${k}:send`), btn('☁ Drive', `f:${k}:drive`), btn('Vimeo', `f:${k}:vimeo`)], [btn('✍ Góp ý sửa', `f:${k}:fix`)]] : null;
-    const link = j.kind === 'drive' ? j.result?.mp4?.link : j.kind === 'vimeo' ? j.result?.link : '';
+    const rows = j.slug && ['make', 'voice', 'fix', 'render', 'replan'].includes(j.kind) ? [[btn('🎬 Gửi phim', `f:${k}:send`), btn('☁ Drive', `f:${k}:drive`), btn('Vimeo', `f:${k}:vimeo`), btn('YouTube', `f:${k}:youtube`)], [btn('✍ Góp ý sửa', `f:${k}:fix`)]] : null;
+    const link = j.kind === 'drive' ? j.result?.mp4?.link : ['vimeo', 'youtube'].includes(j.kind) ? j.result?.link : '';
     return notify('done', `✓ Xong: ${j.title}${took}${j.result?.duration ? `\nPhim dài ${Math.round(j.result.duration)} giây.` : ''}${link ? `\n${link}` : ''}`, rows);
   }
   if (j.state === 'error') {

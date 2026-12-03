@@ -7,6 +7,7 @@ import { readJSON, writeJSON, slugify, exists, run } from './lib.mjs';
 import { ROOT } from './platform.mjs';
 import { normalize } from './tts/normalize.mjs';
 import { lexiconOf } from './steps/script.mjs';
+import * as sample from './voice-sample.mjs';
 
 // theo bảng giọng của VieNeu (D:\MISA-project\vieneu-tts\README.md)
 export const PRESETS = [
@@ -56,10 +57,12 @@ export const SAMPLE_TEXT = 'Chào anh chị, em là giọng đọc mới của p
 // câu mẫu phải qua cùng bộ chuẩn hoá cách đọc như lời phim (MISA → "mi xa", không đánh vần từng chữ cái)
 export const sampleSay = () => normalize(SAMPLE_TEXT, { engine: 'vieneu', lexicon: lexiconOf({}) }).say;
 
-/** tạo giọng clone từ một file audio đã lưu tạm. Trả meta. Chạy VieNeu (mất ~30–90 giây trên CPU). */
-export async function createClone({ file, name, gender = 'nu', region = 'bac', note = '' }, { log = console.log, signal } = {}) {
+/** tạo giọng clone từ một file audio đã lưu tạm, hoặc từ bản nháp đã chọn đoạn + khử ồn
+ *  (draft = { token, start, end, denoise }, xem voice-sample.mjs). Trả meta. Chạy VieNeu (mất ~30–90 giây trên CPU). */
+export async function createClone({ file, draft, name, gender = 'nu', region = 'bac', note = '' }, { log = console.log, signal } = {}) {
   name = String(name ?? '').trim().slice(0, 60);
   if (!name) throw Object.assign(new Error('Đặt tên cho giọng (ví dụ: "Giọng chị Lan - TW").'), { status: 400 });
+  if (draft) return cloneFromDraft({ draft, name, gender, region, note }, { log, signal });
   if (!AUDIO.test(file)) throw Object.assign(new Error('File mẫu phải là âm thanh: wav, mp3, m4a, flac.'), { status: 400 });
   if (all().some((v) => v.name.toLowerCase() === name.toLowerCase())) throw Object.assign(new Error(`Đã có giọng tên "${name}".`), { status: 409 });
   const py = VIENEU_PY();
@@ -70,15 +73,48 @@ export async function createClone({ file, name, gender = 'nu', region = 'bac', n
   fs.mkdirSync(dir, { recursive: true });
   const orig = path.join(dir, `original${path.extname(file).toLowerCase()}`);
   fs.copyFileSync(file, orig);
+  // VieNeu đọc file mẫu bằng libsndfile: KHÔNG mở được m4a (và mp3 tuỳ bản) → "Format not recognised", việc clone
+  // hỏng mà trang không báo gì. Luôn đổi sang wav mono 24 kHz bằng ffmpeg trước rồi mới đưa cho VieNeu.
+  const input = path.join(dir, 'input.wav');
+  const conv = await run('ffmpeg', ['-v', 'error', '-y', '-i', orig, '-vn', '-ac', '1', '-ar', '24000', '-sample_fmt', 's16', input], { onLine: (l) => log(l), signal });
+  if (conv !== 0 || !exists(input)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw new Error('Không đọc được file mẫu (ffmpeg không chuyển được sang wav). Thử xuất lại file dạng wav hoặc mp3.');
+  }
+  return finishClone({ id, dir, input, name, gender, region, note, py }, { log, signal });
+}
+
+/** chạy VieNeu trên input.wav → ref.wav + sample.wav, ghi meta.json. clean = file đã khử ồn sẵn (VieNeu không khử nữa) */
+async function finishClone({ id, dir, input, name, gender, region, note, py, clean = false, extra = {} }, { log, signal }) {
   let errLine = '';
-  const code = await run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/clone_voice.py'), orig, dir, sampleSay()], { env: pyEnv(), onLine: (l) => { if (/^LỖI/.test(l)) errLine = l.slice(5); if (!/HF_TOKEN|unauthenticated/.test(l)) log(l); }, signal });
+  const args = ['-X', 'utf8', path.join(ROOT, 'tools/py/clone_voice.py'), input, dir, sampleSay(), ...(clean ? ['--da-khu-on'] : [])];
+  const code = await run(py, args, { env: pyEnv(), onLine: (l) => { if (/^LỖI/.test(l)) errLine = l.slice(5); if (!/HF_TOKEN|unauthenticated/.test(l)) log(l); }, signal });
   if (code !== 0 || !exists(path.join(dir, 'ref.wav'))) {
     fs.rmSync(dir, { recursive: true, force: true });
     throw new Error(errLine || 'Clone giọng không thành công — thử file mẫu khác (3–8 giây, một người nói, ít tiếng ồn).');
   }
-  const meta = { id, name, gender: gender === 'nam' ? 'nam' : 'nu', region: ['bac', 'trung', 'nam'].includes(region) ? region : 'bac', note: String(note).slice(0, 200), createdAt: new Date().toISOString(), ...readJSON(path.join(dir, 'clone.json'), {}) };
+  const meta = { id, name, gender: gender === 'nam' ? 'nam' : 'nu', region: ['bac', 'trung', 'nam'].includes(region) ? region : 'bac', note: String(note).slice(0, 200), createdAt: new Date().toISOString(), ...extra, ...readJSON(path.join(dir, 'clone.json'), {}) };
   writeJSON(path.join(dir, 'meta.json'), meta);
   return { ...meta, id: `clone:${id}`, kind: 'clone' };
+}
+
+/** clone từ bản nháp: cắt đúng đoạn TW chọn, khử ồn theo mức đã chọn (giống hệt bản nghe thử) rồi đưa VieNeu */
+async function cloneFromDraft({ draft, name, gender, region, note }, { log, signal }) {
+  const p = sample.checkParams(draft.token, draft);
+  if (all().some((v) => v.name.toLowerCase() === name.toLowerCase())) throw Object.assign(new Error(`Đã có giọng tên "${name}".`), { status: 409 });
+  const py = VIENEU_PY();
+  if (!py || !exists(py)) throw new Error('Chưa cài VieNeu-TTS trên máy (chạy setup.cmd).');
+  let id = slugify(name);
+  while (exists(path.join(voicesDir(), id))) id += '-1';
+  const dir = path.join(voicesDir(), id);
+  fs.mkdirSync(dir, { recursive: true });
+  try {
+    log(`Đoạn mẫu: giây ${p.start}–${p.end} (${(p.end - p.start).toFixed(1)} giây) · ${sample.DENOISE[p.denoise]}`);
+    await sample.render(draft.token, { ...p, denoise: 'off' }, path.join(dir, 'original.wav'), { log, signal }); // đoạn gốc, chưa khử ồn
+    const input = path.join(dir, 'input.wav');
+    await sample.render(draft.token, p, input, { log, signal });
+  } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
+  return finishClone({ id, dir, input: path.join(dir, 'input.wav'), name, gender, region, note, py, clean: true, extra: { cut: { start: p.start, end: p.end }, denoise: p.denoise } }, { log, signal });
 }
 
 export function renameClone(id, patch) {

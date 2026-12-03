@@ -298,3 +298,11 @@ Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` v�
 **Nguyên nhân gốc rễ:** `hfHome()` ưu tiên "chỗ đã có model" (`D:/hf-cache`, `~/.cache/huggingface`) trước `<ứng dụng>/hf-cache`, và "có model" chỉ xét thư mục `snapshots` tồn tại. Cache trên ổ C do lần cài trước để lại bị hỏng: file trong snapshot là link Windows không mở được (Errno 22 tương ứng ERROR_CANT_ACCESS_FILE, cùng họ với bẫy #27). `setBaseDir` cũng bỏ `modelDir` vì tưởng máy đã có model. Lần thử cài 1.1.0 trên máy gốc đặt `HF_HOME` cho bộ cài nên không lộ lỗi.
 
 **Cách xử lý:** `hasModel()` (`config.mjs`) chỉ tính khi mở và đọc được mọi file trong snapshot. `hfHome()` xét `<ứng dụng>/hf-cache` (bộ cài chép sẵn) trước các chỗ khác. `setBaseDir` đặt `modelDir = <gốc>\hf-cache` khi chỗ đó đã có model. `modelReady()` của VieNeu dùng `hasModel()`. Thư mục model đang dùng (kể cả `modelDir` TW tự chọn) có bản hỏng thì `setupVieneu()` (doctor --fix, setup) đổi tên `models--…` thành `models--….hong-<thời điểm>` rồi tải lại; không xoá. Thử bộ cài: KHÔNG đặt `HF_HOME`, kiểm `modelDir` trong `settings.json` trỏ đúng thư mục cài.
+
+## 30. Clone giọng từ file m4a: việc chạy một lúc rồi "biến mất", danh sách giọng không có giọng mới
+
+**Triệu chứng:** Bấm Clone giọng với file `.m4a` (ghi âm điện thoại), thanh việc chạy chạy một lúc rồi mất, không báo lỗi; mục Giọng đã clone không có gì.
+
+**Nguyên nhân gốc rễ:** VieNeu đọc file mẫu bằng libsndfile (`soundfile`), không mở được m4a (mp3 tuỳ bản) → "Format not recognised", việc kết thúc lỗi. Trang chỉ hiện việc đang chạy, không báo việc vừa lỗi, nên người dùng thấy như "biến mất".
+
+**Cách xử lý:** Luôn đổi file mẫu sang wav bằng ffmpeg trước khi đưa VieNeu (`voices.createClone`; luồng bản nháp `tools/voice-sample.mjs` cũng đổi sang wav 44,1 kHz ngay lúc tải lên). `JobBar.vue` báo kết quả khi việc kết thúc (toast) và giữ thanh đỏ cho việc lỗi tới khi người dùng đóng; chỉ báo việc kết thúc SAU khi trang đã mở (cờ `store.job.loaded`), không báo lại việc cũ khi tải trang.

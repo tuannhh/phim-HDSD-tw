@@ -14,7 +14,8 @@ import MUpload from '../components/mds/MUpload.vue';
 import MTooltip from '../components/mds/MTooltip.vue';
 import MDropdownMenu from '../components/mds/MDropdownMenu.vue';
 import { useToast } from '../components/mds/toast.js';
-import { get, put, del, upload, fmtDate } from '../lib/api.js';
+import { get, post, put, del, upload, fmtDate } from '../lib/api.js';
+import CloneSampleEditor from '../components/CloneSampleEditor.vue';
 import { store, loadMeta } from '../lib/store.js';
 import { GENDER } from '../lib/labels.js';
 import { playSample, stopSample, sample, sampleClock } from '../lib/sample.js';
@@ -53,24 +54,47 @@ const stateOf = (id) => (sample.id === id ? sample.state : '');
 const listen = (v) => playSample(v.id, toast);
 onBeforeUnmount(stopSample);
 
-// ───── clone
+// ───── clone: tải file lên thành bản nháp → chọn đoạn 3–8 giây + mức khử ồn, nghe thử → clone
 const open = ref(false);
 const form = reactive({ name: '', gender: 'nu', region: 'bac', note: '' });
 const file = ref(null);
+const draft = ref(null); // bản nháp trên máy chủ: { token, duration, start, end, peaks, denoiseOptions, min, max }
+const pick = ref({ start: 0, end: 0, denoise: 'ai' });
+const editor = ref(null);
 const errors = reactive({ name: '', file: '' });
 const progress = ref(0);
+const uploading = ref(false);
 const sending = ref(false);
 const regionOptions = computed(() => Object.entries(data.value.regions ?? {}).map(([value, label]) => ({ value, label })));
 const genderOptions = [{ value: 'nu', label: 'Nữ' }, { value: 'nam', label: 'Nam' }];
-function startClone() { Object.assign(form, { name: '', gender: 'nu', region: 'bac', note: '' }); file.value = null; errors.name = errors.file = ''; progress.value = 0; open.value = true; }
+function dropDraft() {
+  editor.value?.stop();
+  if (draft.value) del(`/api/voices/draft/${draft.value.token}`).catch(() => {});
+  draft.value = null;
+}
+function startClone() { Object.assign(form, { name: '', gender: 'nu', region: 'bac', note: '' }); file.value = null; dropDraft(); errors.name = errors.file = ''; progress.value = 0; open.value = true; }
+watch(open, (v) => { if (!v && !sending.value) dropDraft(); });
+async function chooseFile(f) {
+  if (!f) return;
+  dropDraft();
+  file.value = f; errors.file = ''; progress.value = 0; uploading.value = true;
+  try {
+    draft.value = await upload(`/api/voices/draft?name=${encodeURIComponent(f.name)}`, f, (p) => { progress.value = p; });
+    pick.value = { start: draft.value.start, end: draft.value.end, denoise: 'ai' };
+  } catch (e) { errors.file = e.message; file.value = null; }
+  finally { uploading.value = false; }
+}
+function removeFile() { dropDraft(); file.value = null; }
 async function submitClone() {
   errors.name = form.name.trim() ? '' : 'Đặt tên cho giọng';
-  errors.file = file.value ? '' : 'Chọn file ghi âm mẫu';
+  errors.file = draft.value ? '' : 'Chọn file ghi âm mẫu';
   if (errors.name || errors.file) return;
+  editor.value?.stop();
   sending.value = true;
   try {
-    const qs = new URLSearchParams({ label: form.name.trim(), name: file.value.name, gender: form.gender, region: form.region, note: form.note });
-    await upload(`/api/voices?${qs}`, file.value, (p) => { progress.value = p; });
+    const qs = new URLSearchParams({ label: form.name.trim(), gender: form.gender, region: form.region, note: form.note, draft: draft.value.token, start: pick.value.start, end: pick.value.end, denoise: pick.value.denoise });
+    await post(`/api/voices?${qs}`);
+    draft.value = null; // máy chủ tự xoá nháp khi clone xong
     open.value = false;
     toast.success(`Đang clone giọng "${form.name.trim()}" (khoảng 1–2 phút). Xong sẽ hiện trong danh sách.`);
   } catch (e) { toast.error(e.message); }
@@ -142,13 +166,13 @@ async function confirmRemove() {
     </MDataTable>
 
     <!-- Clone giọng mới -->
-    <MDialog v-model="open" title="Clone giọng mới" width="560px">
+    <MDialog v-model="open" title="Clone giọng mới" width="760px">
       <div class="flex flex-col gap-4">
         <div class="rounded-lg bg-[var(--mds-brand-50)] p-3 text-[var(--mds-text)]">
           <div class="mb-1 flex items-center gap-1 font-semibold"><MIcon name="info-circle" :size="16" class="text-[var(--mds-brand-600)]" />Yêu cầu file ghi âm mẫu (theo VieNeu-TTS)</div>
           <ul class="list-disc pl-5 text-[var(--mds-text-secondary)]">
-            <li>Dài 3–8 giây là đủ (nhận tới 60 giây, ứng dụng tự lấy đoạn đầu tốt nhất, tối đa 8 giây).</li>
-            <li>Chỉ MỘT người nói, giọng đọc rõ, đều; không nhạc nền, ít tiếng ồn, không vang.</li>
+            <li>VieNeu chỉ dùng 3–8 giây giọng nói. Tải file dài bao nhiêu cũng được (tối đa 3 phút): ứng dụng chọn sẵn đoạn tốt nhất, anh/chị kéo chỉnh và nghe thử ngay tại đây, không cần cắt ở phần mềm khác.</li>
+            <li>Chỉ MỘT người nói, giọng đọc rõ, đều; không nhạc nền. File có tiếng ồn hiện trường thì chọn "Khử ồn mạnh" và nghe thử.</li>
             <li>Định dạng wav, mp3, m4a hoặc flac. Nên đọc tiếng Việt cùng miền với giọng muốn có.</li>
             <li>Chỉ clone giọng khi đã được người nói đồng ý.</li>
           </ul>
@@ -173,13 +197,14 @@ async function confirmRemove() {
         </div>
         <div>
           <label class="field-label">File ghi âm mẫu <span class="req">*</span></label>
-          <MUpload :model-value="file ? [{ id: 'f', name: file.name, size: file.size, status: sending ? 'uploading' : 'done', progress }] : []" accept=".wav,.mp3,.m4a,.flac,.ogg,.aac" :multiple="false" :maxSizeMB="60" label="Kéo thả file audio mẫu" @select-files="(fs) => { file = fs[0]; errors.file = ''; }" @oversized="() => toast.warning('File mẫu tối đa 60 MB.')" @remove="file = null" />
+          <MUpload :model-value="file ? [{ id: 'f', name: file.name, size: file.size, status: uploading ? 'uploading' : 'done', progress }] : []" accept=".wav,.mp3,.m4a,.flac,.ogg,.aac" :multiple="false" :maxSizeMB="60" :disabled="uploading || sending" label="Kéo thả file audio mẫu" @select-files="(fs) => chooseFile(fs[0])" @oversized="() => toast.warning('File mẫu tối đa 60 MB.')" @remove="removeFile" />
           <p v-if="errors.file" class="mt-1 text-[12px] text-[var(--mds-danger)]">{{ errors.file }}</p>
         </div>
+        <CloneSampleEditor v-if="draft" ref="editor" v-model="pick" :draft="draft" :disabled="sending" />
       </div>
       <template #footer>
         <MButton variant="secondary" :disabled="sending" @click="open = false">Hủy</MButton>
-        <MButton variant="primary" :loading="sending" @click="submitClone">
+        <MButton variant="primary" :loading="sending" :disabled="uploading" @click="submitClone">
           <template #icon><MIcon name="microphone-2" :size="16" /></template>
           Clone giọng
         </MButton>

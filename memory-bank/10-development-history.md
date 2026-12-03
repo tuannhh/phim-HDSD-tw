@@ -116,3 +116,12 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - Cửa sổ cài đặt in chữ không dấu (hết ô vuông do font, bẫy #25). Ứng dụng tự bổ sung PATH từ registry và thư mục winget nên tìm thấy ffmpeg vừa cài mà không cần mở lại cửa sổ (bẫy #26). Bộ cài 1.0.1.
 - Bộ cài 1.1.0: kèm sẵn Remotion (`node_modules` theo package-lock, trình duyệt render, `web\dist`), ffmpeg (release mới nhất của gyan.dev, kiểm SHA-256) và VieNeu-TTS v3.8.6 mang theo được (Python riêng, thư viện, model); kiểm tra Windows, RAM, CPU, ổ trống trước khi cài (dưới mức tối thiểu thì không cài, dưới khuyến nghị thì hỏi); cuối setup đọc thử một câu. Sửa "spawn UNKNOWN" (link winget hỏng) và báo lỗi khởi chạy ghi rõ chương trình (bẫy #27, #28).
 - Bộ cài 1.1.1: dùng model giọng đọc bộ cài chép sẵn trong thư mục ứng dụng, bỏ qua bản model hỏng còn sót trên ổ C (đọc thử báo Errno 22 trên máy ảo, bẫy #29). Cửa sổ cài in một dòng khi bật tự mở thay cho khối JSON.
+
+**Phản hồi TW lần 6 (03/12), đã làm:**
+- Clone giọng: sửa lỗi clone xong "biến mất" với file m4a (bẫy #30). Việc nền xong/lỗi đều báo trên trang (toast + thanh đỏ giữ lại tới khi đóng).
+- Clone giọng: tải file dài tới 3 phút; ứng dụng chọn sẵn đoạn 3–8 giây nhiều tiếng nói nhất, TW kéo chỉnh trên dạng sóng và nghe thử, không phải cắt ở phần mềm khác. Ba mức khử ồn nghe thử được trước khi clone: không khử, khử ồn AI của VieNeu (mặc định, như cũ), khử ồn mạnh cho tiếng ồn hiện trường (ffmpeg `highpass` + `afftdn` rồi khử ồn AI). Clone dùng đúng bản đã nghe thử (`--da-khu-on`). Thử với file thu ồn: nền ồn -45 dB → -90 dB, mức tiếng nói giữ nguyên.
+- Voice thu sẵn (bổ sung, VieNeu vẫn là mặc định): mỗi phim chọn "Giọng máy VieNeu" hoặc "Voice thu sẵn". TW đọc lần lượt các câu, tải một file lên; ứng dụng dò khoảng lặng và chia theo số câu (quy hoạch động theo độ dài ước của từng câu), TW nghe từng đoạn và chỉnh điểm cắt. Không tốn thời gian sinh giọng.
+- YouTube: kết nối OAuth (dùng chung OAuth client với Drive), đẩy video với tên, mô tả, chế độ hiển thị, ảnh thumbnail; tự đẩy sau khi dựng nếu bật. YouTube không cho thay file: mỗi lần đẩy là video mới, link cũ lưu ở `previous`. Dự án Google Cloud chưa được YouTube kiểm duyệt thì video có thể bị khoá riêng tư; đặt thumbnail cần kênh đã xác minh số điện thoại. Chưa thử đẩy thật (cần tài khoản YouTube của TW).
+- Thumbnail cho Vimeo và YouTube: tải ảnh hoặc lấy một khung hình của phim; nút cập nhật ảnh cho video đã đẩy. Telegram có thêm nút YouTube.
+
+**Test:** thêm `tests/voice-upload.test.mjs`, `tests/voice-sample.test.mjs`. Tổng 52/52 test qua.

@@ -1,5 +1,5 @@
 <script setup>
-// Thiết lập: AI (Claude Code) · Kết nối (Telegram, Google Drive, Vimeo) · Tự khởi động · Máy và hiệu năng · Thư mục.
+// Thiết lập: AI (Claude Code) · Kết nối (Telegram, Google Drive, Vimeo, YouTube) · Tự khởi động · Máy và hiệu năng · Thư mục.
 import { computed, onMounted, reactive, ref } from 'vue';
 import MButton from '../components/mds/MButton.vue';
 import MIcon from '../components/mds/MIcon.vue';
@@ -32,7 +32,7 @@ async function load() {
   finally { loading.value = false; }
 }
 onMounted(() => {
-  if (props.query.loi) { toast.error(`Google Drive: ${props.query.loi}`); tab.value = 'connect'; }
+  if (props.query.loi) { toast.error(/^YouTube:/.test(props.query.loi) ? props.query.loi : `Google Drive: ${props.query.loi}`); tab.value = 'connect'; }
   else if (props.query.tab) tab.value = props.query.tab;
   load();
 });
@@ -79,6 +79,17 @@ const privacyOptions = computed(() => Object.entries(store.meta?.privacy ?? {}).
 const saveVimeo = () => act('vt', () => post('/api/vimeo/token', { token: vimeoToken.value }), 'Đã kết nối Vimeo.').then((r) => r && (vimeoToken.value = ''));
 const saveVimeoDef = () => act('vd', () => put('/api/vimeo/defaults', { ...vimeoDef }), 'Đã lưu mặc định Vimeo.');
 
+// ───── YouTube (OAuth dùng chung client Google của Drive, token riêng)
+const yt = computed(() => s.value?.youtube ?? {});
+const ytDef = reactive({ privacy: 'unlisted' });
+const ytPrivacyOptions = computed(() => Object.entries(store.meta?.ytPrivacy ?? {}).map(([value, label]) => ({ value, label })));
+const saveYtDef = () => act('yd', () => put('/api/youtube/defaults', { ...ytDef }), 'Đã lưu mặc định YouTube.');
+async function connectYoutube() {
+  busy.value = 'yconn';
+  try { const { url } = await post('/api/youtube/connect'); location.href = url; }
+  catch (e) { toast.error(e.message); busy.value = ''; }
+}
+
 // ───── tự khởi động
 const au = computed(() => s.value?.autostart ?? {});
 const setAuto = (on) => act('auto', () => post('/api/autostart', { on }), on ? 'Đã bật: ứng dụng tự mở khi đăng nhập Windows.' : 'Đã tắt tự mở khi đăng nhập.');
@@ -99,6 +110,7 @@ function fillForms() {
   const v = s.value;
   aiForm.value = JSON.parse(JSON.stringify(v.ai));
   Object.assign(vimeoDef, { privacy: v.vimeo.privacy ?? 'anybody', folder: v.vimeo.folder ?? '' });
+  Object.assign(ytDef, { privacy: v.youtube?.privacy ?? 'unlisted' });
   Object.assign(renderForm, v.settings.render);
   Object.assign(folders, { dataDir: v.settings.dataDir, outputDir: v.settings.outputDir, modelDir: v.settings.modelDir ?? '', vieneuDir: v.settings.vieneuDir });
 }
@@ -259,6 +271,38 @@ const recommend = computed(() => {
                 </div>
               </div>
               <div class="flex justify-end"><MButton variant="primary" :loading="busy === 'vd'" @click="saveVimeoDef">Lưu</MButton></div>
+            </div>
+          </section>
+
+          <section class="mds-card p-6">
+            <div class="mb-1 flex items-center gap-2">
+              <MIcon name="brand-youtube" :size="20" class="text-[var(--mds-danger)]" />
+              <h2 class="text-[16px] font-semibold">YouTube</h2>
+              <MTag v-if="yt.connected" size="sm" color="success">Đã kết nối</MTag>
+            </div>
+            <p class="mb-4 text-[var(--mds-text-secondary)]">Đẩy phim lên kênh YouTube với tiêu đề, mô tả, ảnh thumbnail và quyền xem đặt ở trang phim. YouTube không cho thay file video: mỗi lần đẩy là một video mới (link mới).</p>
+            <div v-if="!yt.configured" class="text-[var(--mds-text-secondary)]">YouTube dùng chung OAuth client Google với mục <b>Google Drive</b> ở trên — dán OAuth client ở đó trước.</div>
+            <div v-else-if="!yt.connected" class="flex flex-col gap-3">
+              <ol class="list-decimal pl-5 text-[var(--mds-text-secondary)]">
+                <li>Trên Google Cloud Console (cùng dự án với OAuth client của Drive): APIs &amp; Services › Library › bật <b>YouTube Data API v3</b>.</li>
+                <li>Nếu màn hình đồng ý OAuth đang ở chế độ Testing: thêm email Google sở hữu kênh vào Test users.</li>
+                <li>Bấm Kết nối YouTube, chọn tài khoản/kênh, tích quyền quản lý video YouTube.</li>
+              </ol>
+              <div class="flex items-start gap-2 rounded-lg bg-[var(--mds-warning-soft)] px-3 py-2">
+                <MIcon name="alert-triangle" :size="16" class="mt-0.5 shrink-0 text-[var(--mds-warning)]" />
+                <span>Dự án Google Cloud chưa được YouTube kiểm duyệt (audit) thì video tải lên bằng API có thể bị khoá ở chế độ <b>Riêng tư</b>. Muốn công khai: xin kiểm duyệt cho dự án (biểu mẫu YouTube API Services), hoặc tải video lên YouTube Studio thủ công. Ảnh thumbnail riêng cần kênh đã xác minh số điện thoại.</span>
+              </div>
+              <div class="flex justify-end"><MButton variant="primary" :loading="busy === 'yconn'" @click="connectYoutube">Kết nối YouTube</MButton></div>
+            </div>
+            <div v-else class="flex flex-col gap-4">
+              <div class="flex items-center justify-between gap-3">
+                <div>Kênh: <a v-if="yt.channelId" :href="`https://www.youtube.com/channel/${yt.channelId}`" target="_blank" rel="noopener" class="font-medium text-[var(--mds-brand-600)] hover:underline">{{ yt.channel || 'YouTube' }}</a><b v-else>{{ yt.channel || 'Đã kết nối' }}</b></div>
+                <MButton variant="secondary" :loading="busy === 'yx'" @click="act('yx', () => post('/api/youtube/disconnect'), 'Đã ngắt kết nối YouTube.')">Ngắt kết nối</MButton>
+              </div>
+              <div class="grid grid-cols-2 gap-x-6 gap-y-4">
+                <div><label class="field-label">Quyền xem mặc định</label><MSelect v-model="ytDef.privacy" :options="ytPrivacyOptions" /></div>
+              </div>
+              <div class="flex justify-end"><MButton variant="primary" :loading="busy === 'yd'" @click="saveYtDef">Lưu</MButton></div>
             </div>
           </section>
         </template>

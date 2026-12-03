@@ -5,7 +5,7 @@ import { get } from './api.js';
 export const store = reactive({
   meta: null,
   auth: null,
-  job: { current: null, last: null, queue: [], log: [], next: 0 },
+  job: { current: null, last: null, queue: [], log: [], next: 0, loaded: false }, // loaded: đã đọc trạng thái lần đầu
   jobTick: 0, // tăng mỗi khi một việc kết thúc → trang đang mở tự tải lại
   offline: false,
 });
@@ -29,7 +29,7 @@ export function startJobPolling() {
       from = s.next ?? from;
       if (lastId && id !== lastId) store.jobTick++;
       lastId = id;
-      Object.assign(store.job, { current: s.current, last: s.last, queue: s.queue });
+      Object.assign(store.job, { current: s.current, last: s.last, queue: s.queue, loaded: true });
     } catch { store.offline = true; }
     timer = setTimeout(tick, store.job.current ? 1200 : 3000);
   };

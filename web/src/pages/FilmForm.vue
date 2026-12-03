@@ -34,7 +34,7 @@ const saving = ref('');
 const form = reactive({
   product: '', title: '', sourcePath: '', sourceFile: '', scriptPath: '', scriptFile: '', scriptSheet: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
   options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', mask: { ...MASK_DEFAULT } },
-  publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '' },
+  publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', youtube: false, youtubeTitle: '', youtubeDescription: '', youtubePrivacy: '' },
 });
 const detail = ref(null);
 const pathRule = (v) => (!v || /^https?:\/\/(drive|docs)\.google\.com\//i.test(v) || /^[a-zA-Z]:[\\/]|^\\\\|^\//.test(v) ? '' : 'Nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive');
@@ -54,6 +54,7 @@ const productOptions = computed(() => (meta.value?.products ?? []).map((p) => ({
 const productFile = computed(() => meta.value?.products?.find((p) => p.name === form.product)?.file ?? null);
 const sizeOptions = computed(() => Object.entries(meta.value?.sizes ?? {}).map(([value, label]) => ({ value, label })));
 const privacyOptions = computed(() => [{ value: '', label: 'Theo thiết lập chung' }, ...Object.entries(meta.value?.privacy ?? {}).map(([value, label]) => ({ value, label }))]);
+const ytPrivacyOptions = computed(() => [{ value: '', label: 'Theo thiết lập chung' }, ...Object.entries(meta.value?.ytPrivacy ?? {}).map(([value, label]) => ({ value, label }))]);
 const subtitleOptions = [
   { value: 'none', label: 'Không có phụ đề' },
   { value: 'srt', label: 'Xuất file phụ đề .srt kèm phim' },
@@ -164,7 +165,7 @@ function fill(d) {
     product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
     scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu',
     options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: { ...MASK_DEFAULT, ...f.options?.mask } },
-    publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', ...f.publish },
+    publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', youtube: false, youtubeTitle: '', youtubeDescription: '', youtubePrivacy: '', ...f.publish },
   });
   if (['nu', 'nam'].includes(form.voice)) voiceMode.value = form.voice;
   else { voicePick.value = form.voice; voiceMode.value = 'other'; }
@@ -491,7 +492,25 @@ const connections = computed(() => meta.value?.connections ?? {});
                 <MTextarea v-model="form.publish.vimeoDescription" :rows="3" :maxlength="5000" placeholder="Để trống được; sau khi dựng có nút AI gợi ý mô tả ở trang phim." />
               </div>
             </div>
-            <p v-if="(form.publish.drive && !connections.drive) || (form.publish.vimeo && !connections.vimeo)" class="field-hint">Kết nối tài khoản ở Thiết lập trước khi dựng, nếu không phim chỉ lưu trên máy.</p>
+            <div class="flex items-center gap-3">
+              <MSwitch v-model="form.publish.youtube" label="YouTube (mỗi lần dựng xong là một video mới)" />
+              <MTag v-if="!connections.youtube" size="sm" color="warning">Chưa kết nối</MTag>
+            </div>
+            <div v-if="form.publish.youtube" class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-[var(--mds-bg-disabled)] p-4">
+              <div>
+                <label class="field-label">Tên video trên YouTube</label>
+                <MInput v-model="form.publish.youtubeTitle" :maxlength="100" placeholder="Để trống: dùng tiêu đề Vimeo hoặc tên sản phẩm + tên phim" />
+              </div>
+              <div>
+                <label class="field-label">Chế độ hiển thị</label>
+                <MSelect v-model="form.publish.youtubePrivacy" :options="ytPrivacyOptions" />
+              </div>
+              <div class="col-span-2">
+                <label class="field-label">Mô tả</label>
+                <MTextarea v-model="form.publish.youtubeDescription" :rows="3" :maxlength="5000" placeholder="Để trống: dùng mô tả của Vimeo. Ảnh thumbnail đặt ở trang phim, tab Xuất bản." />
+              </div>
+            </div>
+            <p v-if="(form.publish.drive && !connections.drive) || (form.publish.vimeo && !connections.vimeo) || (form.publish.youtube && !connections.youtube)" class="field-hint">Kết nối tài khoản ở Thiết lập trước khi dựng, nếu không phim chỉ lưu trên máy.</p>
           </div>
         </section>
       </div>

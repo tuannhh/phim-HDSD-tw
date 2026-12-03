@@ -4,6 +4,7 @@
 //   - Tải lên theo giao thức tus (khúc 32 MB, tự nối lại khi rớt mạng).
 //   - Đã đẩy phim này trước đó (cùng tài khoản) → tải BẢN MỚI vào đúng video cũ (giữ nguyên link), rồi cập nhật tiêu đề/mô tả.
 //   - Thư mục Vimeo (tuỳ chọn): link hoặc số của thư mục (project) trên Vimeo → phim được đưa vào thư mục đó.
+//   - Ảnh thumbnail của phim (nếu TW đã chọn) được đặt làm ảnh đại diện video sau khi tải lên.
 import fs from 'node:fs';
 import { readConf, writeConf } from '../config.mjs';
 
@@ -89,8 +90,23 @@ async function tus(link, file, size, { log, signal }) {
   } finally { fs.closeSync(fd); }
 }
 
+/** đặt ảnh thumbnail cho video Vimeo: tạo picture → PUT ảnh vào link Vimeo cấp → bật active. Trả null hoặc chuỗi cảnh báo. */
+export async function setThumbnail(uri, image, { signal } = {}) {
+  try {
+    const pic = await api('POST', `${uri}/pictures`, { json: { active: false }, signal });
+    if (!pic.link || !pic.uri) return 'Vimeo không trả địa chỉ tải ảnh thumbnail.';
+    const r = await fetch(pic.link, { method: 'PUT', signal, headers: { 'content-type': /\.png$/i.test(image) ? 'image/png' : 'image/jpeg', accept: ACCEPT }, body: fs.readFileSync(image) });
+    if (!r.ok) return `Vimeo không nhận ảnh thumbnail (${r.status}).`;
+    await api('PATCH', pic.uri, { json: { active: true }, signal });
+    return null;
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return `Không đặt được thumbnail Vimeo: ${e.status === 403 ? 'token thiếu quyền Edit — tạo lại token có tích Edit.' : e.message}`;
+  }
+}
+
 /** tải phim lên Vimeo. prev = bản ghi lần trước {account, uri, link}. Trả bản ghi mới. */
-export async function upload({ file, title, description = '', privacy, prev = {}, log = () => {}, signal }) {
+export async function upload({ file, title, description = '', privacy, thumbnail = null, prev = {}, log = () => {}, signal }) {
   const c = load();
   if (!c.token) throw new VimeoError('Chưa kết nối Vimeo.');
   const size = fs.statSync(file).size;
@@ -114,6 +130,11 @@ export async function upload({ file, title, description = '', privacy, prev = {}
   catch (e) { if (view === 'unlisted' && /privacy|upgrade|plan/i.test(e.message)) { log('  ! Gói Vimeo này không cho chế độ "Ai có link" — để Công khai.'); await api('PATCH', uri, { json: { ...meta, privacy: { view: 'anybody' } }, signal }); } else throw e; }
   if (c.folder) await api('PUT', `/me/projects/${c.folder}${uri.replace(/^\/videos/, '/videos')}`, { signal }).catch((e) => log(`  ! Không đưa được vào thư mục Vimeo: ${e.message}`));
   if (!link) link = (await api('GET', `${uri}?fields=link`, { signal })).link;
+  let warning = null;
+  if (thumbnail && fs.existsSync(thumbnail)) {
+    warning = await setThumbnail(uri, thumbnail, { signal });
+    log(warning ? `  ! ${warning}` : '  Đã đặt ảnh thumbnail.');
+  }
   log(`Link Vimeo: ${link} (Vimeo xử lý video thêm vài phút mới xem được)`);
-  return { account: c.account, uri, link, uploadedAt: new Date().toISOString(), title: meta.name, privacy: view };
+  return { account: c.account, uri, link, uploadedAt: new Date().toISOString(), title: meta.name, privacy: view, thumbnail: !!thumbnail && !warning, warning };
 }

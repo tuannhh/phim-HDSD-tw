@@ -1,5 +1,6 @@
 // Quy trình dựng phim (dùng chung cho trang web, Telegram và CLI):
-//   nhận nguồn → phân tích video → kịch bản → [lời đọc VieNeu ‖ AI lập kế hoạch hình] → dựng timeline → render → xuất bản
+//   nhận nguồn → phân tích video → kịch bản → [lời đọc VieNeu ‖ AI lập kế hoạch hình] → dựng timeline → render
+//   → xuất bản (Google Drive, Vimeo, YouTube — kèm ảnh thumbnail nếu có)
 // Lời đọc và kế hoạch hình chạy SONG SONG (VieNeu dùng CPU/GPU, Claude chạy trên mây) → tiết kiệm vài phút mỗi phim.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +17,8 @@ import { build } from './steps/timeline.mjs';
 import * as render from './steps/render.mjs';
 import * as drive from './web/drive.mjs';
 import * as vimeo from './web/vimeo.mjs';
+import * as youtube from './web/youtube.mjs';
+import * as thumb from './thumb.mjs';
 
 const noop = () => {};
 
@@ -60,6 +63,7 @@ async function finish(slug, { log, signal, step, audioOnly = false }) {
   const f = films.get(slug);
   if (f.publish?.drive && drive.status().connected) await publishDrive(slug, { log, signal, step }).catch((e) => log(`  ! Drive: ${e.message}`));
   if (f.publish?.vimeo && vimeo.status().connected) await publishVimeo(slug, { log, signal, step }).catch((e) => log(`  ! Vimeo: ${e.message}`));
+  if (f.publish?.youtube && youtube.status().connected) await publishYoutube(slug, { log, signal, step }).catch((e) => log(`  ! YouTube: ${e.message}`));
   return { output: out, duration: +tl.total.toFixed(1) };
 }
 
@@ -175,9 +179,46 @@ export async function publishVimeo(slug, { log, signal, step = noop }) {
   const { mp4 } = outFiles(slug);
   const f = films.get(slug);
   const rec = readJSON(pubFile(slug), {});
-  rec.vimeo = await vimeo.upload({ file: mp4, title: f.publish?.vimeoTitle || (f.product ? `${f.title} | ${f.product}` : f.title), description: f.publish?.vimeoDescription ?? '', privacy: f.publish?.vimeoPrivacy, prev: rec.vimeo ?? {}, log, signal });
+  rec.vimeo = await vimeo.upload({ file: mp4, title: f.publish?.vimeoTitle || (f.product ? `${f.title} | ${f.product}` : f.title), description: f.publish?.vimeoDescription ?? '', privacy: f.publish?.vimeoPrivacy, thumbnail: thumbOf(slug), prev: rec.vimeo ?? {}, log, signal });
   writeJSON(pubFile(slug), rec);
   return rec.vimeo;
+}
+const thumbOf = (slug) => (thumb.has(slug) ? thumb.thumbPath(slug) : null);
+/** YouTube không cho thay file video → mỗi lần đẩy là một video mới; bản ghi giữ cả các lần trước (để TW biết link cũ) */
+export async function publishYoutube(slug, { log, signal, step = noop }) {
+  step('Đẩy lên YouTube');
+  const { mp4 } = outFiles(slug);
+  const f = films.get(slug);
+  const p = f.publish ?? {};
+  const rec = readJSON(pubFile(slug), {});
+  const r = await youtube.upload({
+    file: mp4, title: p.youtubeTitle || p.vimeoTitle || (f.product ? `${f.title} | ${f.product}` : f.title),
+    description: p.youtubeDescription || p.vimeoDescription || '', privacy: p.youtubePrivacy, thumbnail: thumbOf(slug), log, signal,
+  });
+  rec.youtube = { ...r, previous: [...(rec.youtube ? [{ id: rec.youtube.id, link: rec.youtube.link, uploadedAt: rec.youtube.uploadedAt }] : []), ...(rec.youtube?.previous ?? [])].slice(0, 10) };
+  writeJSON(pubFile(slug), rec);
+  return rec.youtube;
+}
+/** chỉ đổi ảnh thumbnail cho video đã đẩy (Vimeo và/hoặc YouTube), không tải lại video */
+export async function pushThumbnail(slug, { log, signal, step = noop }) {
+  step('Cập nhật thumbnail');
+  const img = thumbOf(slug);
+  if (!img) throw Object.assign(new Error('Phim chưa có ảnh thumbnail.'), { status: 400 });
+  const rec = readJSON(pubFile(slug), {});
+  const out = [];
+  if (rec.vimeo?.uri && vimeo.status().connected) {
+    const w = await vimeo.setThumbnail(rec.vimeo.uri, img, { signal });
+    rec.vimeo = { ...rec.vimeo, thumbnail: !w, warning: w };
+    log(w ? `  ! Vimeo: ${w}` : 'Vimeo: đã đổi thumbnail.'); out.push(w ? `Vimeo lỗi: ${w}` : 'Vimeo: xong');
+  }
+  if (rec.youtube?.id && youtube.status().connected) {
+    const w = await youtube.setThumbnail(rec.youtube.id, img, { signal });
+    rec.youtube = { ...rec.youtube, thumbnail: !w, warning: w };
+    log(w ? `  ! YouTube: ${w}` : 'YouTube: đã đổi thumbnail.'); out.push(w ? `YouTube lỗi: ${w}` : 'YouTube: xong');
+  }
+  if (!out.length) throw Object.assign(new Error('Phim chưa được đẩy lên Vimeo/YouTube (hoặc chưa kết nối) — chưa có video để đổi thumbnail.'), { status: 409 });
+  writeJSON(pubFile(slug), rec);
+  return { result: out.join(' · ') };
 }
 export const publishInfo = (slug) => {
   const r = readJSON(pubFile(slug), {});
