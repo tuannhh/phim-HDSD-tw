@@ -1,7 +1,8 @@
 # Cai dat TW Film Agent tren Windows (chay qua setup.cmd hoac bo cai TWFilmAgent-Setup.exe).
 # Chay lai bao nhieu lan cung duoc: buoc nao da xong thi bo qua.
 # 0. Chon thu muc luu du lieu (phim, giong clone, model giong doc, phim thanh pham): tools/folders.mjs
-# 1. Phan mem: Node.js, ffmpeg (ban full, co rubberband), git, uv (cai bang winget), Claude Code (npm)
+# 1. Phan mem: bo cai .exe da kem Node.js (runtime\node), git (runtime\git), ffmpeg (bin), VieNeu + Python: khong can winget.
+#    Ban clone tu git (setup.cmd) thi cai Node.js, ffmpeg, git, uv bang winget. Claude Code: npm -> runtime\claude.
 # 2. Thu vien npm (Remotion, giao dien web); bo qua khi bo cai .exe da kem san (node_modules\.phim-bundled)
 # 3. tools/doctor.mjs --fix: trinh duyet render Remotion, VieNeu-TTS (clone + uv sync + model v3 Turbo),
 #    kho logo/intro/outro MISA. Logo san pham va font da co san trong repo.
@@ -27,10 +28,13 @@ function Refresh-Path {
   $extra = @(Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links')
   $extra += Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages\Gyan.FFmpeg*\*\bin') -Directory -ErrorAction SilentlyContinue | ForEach-Object FullName
   foreach ($d in $extra) { if ($d -and (Test-Path $d) -and ($env:Path -notlike "*$d*")) { $env:Path += ";$d" } }
-  # ffmpeg kem bo cai (<ung dung>\bin) dung dau, thang ban cai ngoai
-  $bin = Join-Path $Root 'bin'
-  if (Test-Path (Join-Path $bin 'ffmpeg.exe')) { $env:Path = "$bin;$env:Path" }
+  # phan mem kem bo cai dung dau, thang ban cai ngoai: ffmpeg (bin), Node.js (runtime\node), git (runtime\git\cmd), Claude Code (runtime\claude)
+  foreach ($p in @(@('runtime\claude', 'claude.cmd'), @('runtime\git\cmd', 'git.exe'), @('runtime\node', 'node.exe'), @('bin', 'ffmpeg.exe'))) {
+    $d = Join-Path $Root $p[0]
+    if (Test-Path (Join-Path $d $p[1])) { $env:Path = "$d;$env:Path" }
+  }
 }
+$ClaudeDir = Join-Path $Root 'runtime\claude'
 $BundledVieneu = Test-Path (Join-Path $Root 'VieNeu-TTS\.python')
 function Need-Winget($what) { if (-not (Have 'winget')) { throw "Chua co $what va may khong co winget. Cai $what thu cong roi chay lai setup.cmd" } }
 function Winget-Install($id) {
@@ -42,7 +46,8 @@ $ok = $false
 Refresh-Path  # bo cai mo tu Explorer co the mang PATH cu
 try {
   Say 'Kiem tra Node.js'
-  if (-not (Have 'node')) { Need-Winget 'Node.js'; Winget-Install 'OpenJS.NodeJS.LTS' }
+  if (Test-Path (Join-Path $Root 'runtime\node\node.exe')) { Write-Host 'Dung Node.js kem bo cai:' (Join-Path $Root 'runtime\node') }
+  elseif (-not (Have 'node')) { Need-Winget 'Node.js'; Winget-Install 'OpenJS.NodeJS.LTS' }
   if (-not (Have 'node')) { throw 'Chua cai duoc Node.js. Cai Node.js 20 LTS tro len tu https://nodejs.org roi chay lai setup.cmd' }
   node --version
 
@@ -70,7 +75,8 @@ try {
   if (-not (Have 'ffmpeg')) { throw 'Chua cai duoc ffmpeg. Cai thu cong: winget install Gyan.FFmpeg' }
 
   Say 'Kiem tra git'
-  if (-not (Have 'git')) { Need-Winget 'git'; Winget-Install 'Git.Git' }
+  if (Test-Path (Join-Path $Root 'runtime\git\cmd\git.exe')) { Write-Host 'Dung git kem bo cai:' (Join-Path $Root 'runtime\git') }
+  elseif (-not (Have 'git')) { Need-Winget 'git'; Winget-Install 'Git.Git' }
   if (-not (Have 'git')) { throw 'Chua cai duoc git. Cai thu cong: winget install Git.Git' }
 
   if ($BundledVieneu) { Say 'VieNeu-TTS kem bo cai (co san Python va thu vien): bo qua uv' }
@@ -81,7 +87,14 @@ try {
   }
 
   Say 'Kiem tra Claude Code'
-  if (-not (Have 'claude')) { npm install -g @anthropic-ai/claude-code; Refresh-Path }
+  if (-not (Have 'claude')) {
+    # cai rieng trong thu muc ung dung bang npm di kem (khong can quyen quan tri, khong can winget)
+    Write-Host 'Tai Claude Code (khoang 200 MB)...'
+    npm install -g --prefix "$ClaudeDir" --no-fund --no-audit @anthropic-ai/claude-code
+    Refresh-Path
+  }
+  # chua cai duoc (mat mang): van cai tiep cac phan khac; doctor bao thieu, chay lai setup.cmd khi co mang
+  if (Have 'claude') { claude --version } else { Write-Host 'Chua cai duoc Claude Code (kiem tra mang roi chay lai setup.cmd).' -ForegroundColor Yellow }
 
   # bo cai .exe kem san node_modules (Remotion + trinh duyet render) va web\dist: khong can tai lai
   $BundledNpm = (Test-Path (Join-Path $Root 'node_modules\.phim-bundled')) -and (Test-Path (Join-Path $Root 'web\dist\index.html'))

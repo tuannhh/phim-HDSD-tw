@@ -345,6 +345,18 @@ Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` v�
 
 **Cách xử lý:** `PUT /api/voices/defaults` gọi `films.pinVoice(gender, giọng cũ)`: phim đang theo giọng mặc định đó, không dùng voice thu sẵn và đã có `voice/manifest.json` được ghi giọng cụ thể cũ. Phim chưa sinh lời theo giọng mới. Giọng đang là mặc định không xoá được (409).
 
+## 37. Sửa cách đọc trong từ điển nhưng "Thử cách đọc" vẫn đọc cách cũ
+
+**Triệu chứng:** TW sửa "Menu" thành "Men nu", "Popup" thành "Póp ắp"; câu thử "Cho tôi 1 menu popup" vẫn ra "me nu póp áp".
+**Nguyên nhân:** Từ điển khớp từ PHÂN BIỆT hoa/thường. Từ điển có sẵn có cả `Menu` và `menu`, `Popup` và `popup`; TW chỉ sửa một biến thể (dòng viết hoa) nên câu viết thường vẫn khớp dòng mặc định.
+**Cách xử lý:** Trang Từ điển gom các biến thể chỉ khác hoa/thường thành một dòng ("menu · Menu"); sửa một lần thì ghi cho mọi biến thể, viết hoa chữ đầu theo biến thể (`caseLike`); trùng cách đọc mặc định (không phân biệt hoa/thường) thì bỏ khỏi từ điển. Ô thử đọc tính cả dòng đang sửa chưa lưu.
+
+## 38. Bộ cài báo "RAM 15 GB (nên có 16 GB)" trên máy 16 GB
+
+**Triệu chứng:** Máy lắp 16 GB vẫn bị hỏi thiếu RAM.
+**Nguyên nhân:** `GlobalMemoryStatusEx.ullTotalPhys` là RAM Windows dùng được (đã trừ phần dành cho phần cứng, card đồ hoạ tích hợp), khoảng 15,2 GB, làm tròn xuống thành 15.
+**Cách xử lý:** Đọc RAM lắp đặt bằng `GetPhysicallyInstalledSystemMemory` (KB), dự phòng `GlobalMemoryStatusEx` làm tròn lên. Theo yêu cầu người dùng chỉ so với mức tối thiểu 8 GB, bỏ câu hỏi 16 GB. Inno Pascal: `BOOL and (KB > 0)` báo "Type mismatch", tách thành hai `if` lồng nhau.
+
 ## 36. Menu ⋯ (MDropdownMenu) bấm mục nào cũng ra hộp "Xoá", mục "Xoá" không hiện
 
 **Triệu chứng:** Trang Giọng đọc bấm "Sửa thông tin giọng" (hay "Đặt làm giọng mặc định") lại mở hộp "Xoá giọng clone?"; menu ⋯ ở danh sách phim, chi tiết phim, menu tài khoản không làm gì; mục "Xoá"/"Xoá phim" không có trong menu, chỉ thấy một đường kẻ.

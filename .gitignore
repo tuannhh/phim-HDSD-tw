@@ -14,3 +14,8 @@ hf-cache/
 dist-installer/
 /bin/
 .cap-nhat/
+
+# Node.js, Git đi kèm bộ cài và Claude Code cài lúc setup (không đưa lên repo)
+runtime/
+# OAuth client Google đi kèm bộ cài (build-installer đặt vào lúc đóng gói, không đưa lên repo)
+config/google-oauth.json

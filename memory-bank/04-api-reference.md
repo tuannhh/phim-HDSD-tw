@@ -13,7 +13,7 @@
 | GET | /api/meta | sản phẩm, giọng, giọng mặc định, vùng miền, kích thước, quyền xem Vimeo, trạng thái kết nối |
 | GET / POST | /api/films | danh sách / tạo phim |
 | POST | /api/script-sheets | `{ slug?, sourcePath, scriptPath, scriptFile }` → `{ files: [{ name, sheets: [{ name, hidden }] \| null, error? }] }`: tên sheet của file Excel kịch bản, tìm như bước dựng phim (`ingest.listSheets`). Không gọi AI; link Drive chỉ tải file kịch bản vào `<dataDir>/cache/sheets/` |
-| GET / PUT / DELETE | /api/films/:slug | chi tiết (filmDetail, có `maskStale`: lựa chọn che đã đổi sau khi AI đặt vùng che) / sửa / chuyển vào thùng rác |
+| GET / PUT / DELETE | /api/films/:slug | chi tiết (filmDetail, có `maskStale`: lựa chọn che đã đổi sau khi AI đặt vùng che; `scriptSource`: `help` khi kịch bản do AI viết từ trang help) / sửa / chuyển vào thùng rác |
 | PUT | /api/films/:slug/script | `{ lines:[{id,text,say?}], pronounce? }` |
 | POST | /api/films/:slug/run | `{ action: make\|replan\|script\|voice\|fix\|remask\|render\|drive\|vimeo\|youtube\|thumb, note?, mode? }` (remask = AI che lại theo lựa chọn che mới, dùng `aiFix` với góp ý tự sinh; thumb = cập nhật ảnh thumbnail cho video đã đẩy Vimeo/YouTube) → job; 409 nếu phim đã có việc |
 | POST / PUT / DELETE | /api/films/:slug/voice-upload | voice thu sẵn: tải file lên (≤ 500 MB, tự cắt theo câu) / `{auto:true}` hoặc `{cuts}` / xoá và quay về VieNeu (`tools/steps/voice-upload.mjs`) |
@@ -47,7 +47,7 @@
 | PUT | /api/settings/ai | model/effort từng vai trò |
 | POST | /api/assets/sync | tải lại kho logo/intro/outro. Máy chủ còn tự hỏi commit mới của kho (lúc mở + 6 giờ một lần, `assets.checkRemote`, `status().behind`) và tự cập nhật trước mỗi lần dựng nếu kho cũ hơn (`assets.refresh`, lỗi không chặn dựng) |
 | GET | /api/assets/logo/:file | logo sản phẩm trong kho |
-| POST | /api/drive/client · connect · disconnect · forget; GET /api/drive/callback | OAuth Google Drive (loopback) |
+| POST | /api/drive/client · connect · disconnect · forget; GET /api/drive/callback | OAuth Google Drive (loopback). `status.builtin`: đang dùng OAuth client đi kèm bộ cài (`config/google-oauth.json`), TW chưa dán client riêng |
 | POST | /api/vimeo/token · disconnect; PUT /api/vimeo/defaults | Vimeo |
 | POST | /api/youtube/connect · disconnect; GET /api/youtube/callback; PUT /api/youtube/defaults | YouTube (OAuth loopback dùng chung OAuth client với Drive, quyền `youtube.upload` + `youtube.readonly`; `tools/web/youtube.mjs`) |
 | POST | /api/telegram/token · notify · test · unlink · forget | Telegram |

@@ -119,8 +119,8 @@ function seekKey(e) {
   pos.value = r2(Math.min(dur.value, Math.max(0, pos.value + d)));
   if (playing.value === 'full') audio.currentTime = pos.value;
 }
-// lấy đoạn bắt đầu từ chỗ đang nghe, giữ nguyên độ dài đoạn đang chọn
-function pickHere() { const t = playing.value === 'full' ? audio.currentTime : pos.value; place(t, t + len.value); }
+// dời / kéo đoạn chọn thì vạch đỏ về đầu đoạn: bấm "Nghe file từ vạch đỏ" là nghe đúng chỗ định cắt rồi nghe tiếp
+watch(() => sel.value.start, (s) => { if (playing.value !== 'full') pos.value = s; }, { immediate: true });
 const pv = ref(null); // tham số của bản nghe thử đã làm
 const making = ref(false);
 const same = (a, b) => a && b && a.start === b.start && a.end === b.end && a.denoise === b.denoise;
@@ -184,35 +184,33 @@ const HINT = {
       <div class="mt-2 flex flex-wrap items-center gap-3">
         <MButton variant="secondary" :disabled="disabled" @click="playFull">
           <template #icon><MIcon :name="playing === 'full' ? 'player-pause' : 'player-play'" :size="16" /></template>
-          {{ playing === 'full' ? 'Tạm dừng' : pos > 0 ? 'Nghe tiếp cả file' : 'Nghe cả file' }}
+          {{ playing === 'full' ? 'Tạm dừng' : 'Nghe file từ vạch đỏ' }}
         </MButton>
         <span class="tabular-nums text-[var(--mds-text-secondary)]">{{ fmt(playing === 'full' ? Math.max(0, head) : pos) }} / {{ fmt(dur) }}</span>
-        <MButton variant="secondary" :disabled="disabled || (!pos && playing !== 'full')" @click="pickHere">
-          <template #icon><MIcon name="scissors" :size="16" /></template>
-          Chọn đoạn từ đây
-        </MButton>
       </div>
-      <p class="field-hint">Nghe cả file để tìm đoạn ưng ý (bấm hoặc kéo thanh đỏ để tua), rồi bấm "Chọn đoạn từ đây". Ứng dụng đã chọn sẵn đoạn nhiều tiếng nói nhất. Trên dạng sóng: kéo vùng xanh để dời, kéo hai mép để đổi độ dài, bấm chỗ khác để chuyển vùng chọn tới đó (phím ←/→ dời 0,1 giây).</p>
+      <p class="field-hint">Ứng dụng đã chọn sẵn đoạn nhiều tiếng nói nhất. Trên dạng sóng: kéo vùng xanh để dời, kéo hai mép để đổi độ dài, bấm chỗ khác để chuyển vùng chọn tới đó (phím ←/→ dời 0,1 giây). Muốn nghe file để tìm đoạn: bấm hoặc kéo thanh đỏ để tua rồi bấm "Nghe file từ vạch đỏ".</p>
     </div>
 
     <div class="flex flex-wrap items-end gap-4">
       <div class="w-[120px]"><label class="field-label">Bắt đầu (giây)</label><MInput v-model="startText" type="number" :disabled="disabled" /></div>
       <div class="w-[120px]"><label class="field-label">Kết thúc (giây)</label><MInput v-model="endText" type="number" :disabled="disabled" /></div>
       <div class="pb-2" :class="lenError ? 'text-[var(--mds-danger)]' : 'text-[var(--mds-text-secondary)]'">Dài {{ len.toFixed(1) }} giây{{ lenError ? ` — ${lenError}` : '' }}</div>
-      <MButton class="ml-auto" variant="secondary" :disabled="disabled || !!lenError" @click="playSrc">
-        <template #icon><MIcon :name="playing === 'src' ? 'player-stop' : 'player-play'" :size="16" /></template>
-        {{ playing === 'src' ? 'Dừng' : 'Nghe đoạn gốc' }}
-      </MButton>
+      <div class="ml-auto flex flex-wrap gap-2">
+        <MButton variant="secondary" :disabled="disabled || !!lenError" @click="playSrc">
+          <template #icon><MIcon :name="playing === 'src' ? 'player-stop' : 'player-play'" :size="16" /></template>
+          {{ playing === 'src' ? 'Dừng' : 'Nghe đoạn gốc' }}
+        </MButton>
+        <MButton variant="secondary" :loading="making" :disabled="disabled || !!lenError" @click="playPreview">
+          <template #icon><MIcon :name="playing === 'preview' ? 'player-stop' : 'wave-sine'" :size="16" /></template>
+          {{ playing === 'preview' ? 'Dừng' : 'Nghe thử sau khi khử ồn' }}
+        </MButton>
+      </div>
     </div>
 
     <div>
       <label class="field-label">Khử tiếng ồn</label>
       <MRadioGroup :model-value="sel.denoise" :options="denoiseOptions" direction="vertical" :disabled="disabled" @update:model-value="(v) => set({ denoise: v })" />
-      <p class="field-hint">{{ HINT[sel.denoise] }}</p>
-      <MButton class="mt-2" variant="secondary" :loading="making" :disabled="disabled || !!lenError" @click="playPreview">
-        <template #icon><MIcon :name="playing === 'preview' ? 'player-stop' : 'wave-sine'" :size="16" /></template>
-        {{ playing === 'preview' ? 'Dừng' : 'Nghe thử sau khi khử ồn' }}
-      </MButton>
+      <p class="field-hint">{{ HINT[sel.denoise] }} Đổi mức khử ồn rồi bấm "Nghe thử sau khi khử ồn" ở trên để nghe lại.</p>
     </div>
   </div>
 </template>

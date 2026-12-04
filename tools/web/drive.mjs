@@ -4,12 +4,15 @@
 // - Quyền xin: drive.file — chỉ thấy/sửa file do ứng dụng tạo. Lấy nguồn từ thư mục Drive cần cấp thêm drive.readonly
 //   (chỉ đọc). Không có quyền đọc vẫn tải được FILE đã chia sẻ "bất kỳ ai có đường liên kết".
 // - OAuth client + token lưu NGOÀI repo: <thư mục cấu hình>/google.json (quyền 600). Không trả secret/token về trình duyệt.
+// - OAuth client có sẵn của ứng dụng: <ứng dụng>/config/google-oauth.json (bộ cài đặt vào lúc đóng gói, KHÔNG có trong repo —
+//   .gitignore). TW chưa dán client riêng thì dùng client này; dán client riêng thì client riêng thắng.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { CONF_DIR, dataDir } from '../config.mjs';
+import { ROOT } from '../platform.mjs';
 
 const BASE = process.env.PHIM_GOOGLE_BASE; // chỉ dùng khi kiểm thử với máy chủ giả lập
 const URLS = BASE
@@ -33,11 +36,26 @@ const save = (c) => {
   fs.renameSync(tmp, CONF);
 };
 
-export const googleClient = () => load().client ?? null;
+/** file JSON của Google Cloud ({"installed": {client_id, client_secret}}) → { id, secret }; lỗi thì ném DriveError */
+export function parseClientJson(j) {
+  const k = j?.installed ?? j?.web ?? j ?? {};
+  if (j?.web && !j.installed) throw new DriveError('Đây là client kiểu "Web application". Hãy tạo client kiểu "Desktop app" rồi dán file JSON của nó.');
+  return { id: String(k.client_id ?? '').trim(), secret: String(k.client_secret ?? '').trim() };
+}
+export const BUILTIN_CLIENT_FILE = path.join(ROOT, 'config', 'google-oauth.json');
+/** OAuth client đi kèm bộ cài; không có / hỏng → null */
+export function builtinClient() {
+  try {
+    const c = parseClientJson(JSON.parse(fs.readFileSync(BUILTIN_CLIENT_FILE, 'utf8')));
+    return /^[\w.-]+\.apps\.googleusercontent\.com$/.test(c.id) && c.secret ? c : null;
+  } catch { return null; }
+}
+/** client đang dùng: client TW tự dán (nếu có), không thì client có sẵn của ứng dụng */
+export const googleClient = () => load().client ?? builtinClient();
 
 export const status = () => {
   const c = load();
-  return { configured: !!c.client?.id, connected: !!c.token?.refresh_token, canRead: !!c.token?.refresh_token && (c.token.scope ?? '').split(' ').includes(SCOPE_READ), account: c.account ?? null, root: ROOT_FOLDER };
+  return { configured: !!googleClient()?.id, builtin: !c.client?.id && !!builtinClient(), connected: !!c.token?.refresh_token, canRead: !!c.token?.refresh_token && (c.token.scope ?? '').split(' ').includes(SCOPE_READ), account: c.account ?? null, root: ROOT_FOLDER };
 };
 
 // Nhận client id/secret: dán nguyên file JSON tải từ Google Cloud, hoặc nhập 2 ô.
@@ -46,9 +64,7 @@ export function saveClient(input) {
   if (input.json) {
     let j;
     try { j = JSON.parse(input.json); } catch { throw new DriveError('Nội dung không phải JSON hợp lệ — dán nguyên file client_secret_….json tải từ Google Cloud.'); }
-    const k = j.installed ?? j.web ?? j;
-    id = String(k.client_id ?? '').trim(); secret = String(k.client_secret ?? '').trim();
-    if (j.web && !j.installed) throw new DriveError('Đây là client kiểu "Web application". Hãy tạo client kiểu "Desktop app" rồi dán file JSON của nó.');
+    ({ id, secret } = parseClientJson(j));
   }
   if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(id) && !BASE) throw new DriveError('Client ID không đúng dạng …apps.googleusercontent.com');
   if (!secret || secret.length > 200) throw new DriveError('Thiếu client secret.');
@@ -61,15 +77,15 @@ export function saveClient(input) {
 const pending = new Map(); // state → { verifier, redirect, back, at }
 const b64url = (b) => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 export function authUrl(port, back = '#/settings', { read = false } = {}) {
-  const c = load();
-  if (!c.client?.id) throw new DriveError('Chưa có OAuth client — dán client ở trang Thiết lập › Google Drive trước.');
+  const client = googleClient();
+  if (!client?.id) throw new DriveError('Chưa có OAuth client — dán client ở trang Thiết lập › Google Drive trước.');
   for (const [k, v] of pending) if (Date.now() - v.at > 600000) pending.delete(k);
   const state = b64url(crypto.randomBytes(24));
   const verifier = b64url(crypto.randomBytes(48));
   const redirect = `http://127.0.0.1:${port}/api/drive/callback`;
   pending.set(state, { verifier, redirect, read, back: /^#\/[\w/?=&.-]*$/.test(back) ? back : '#/settings', at: Date.now() });
   const q = new URLSearchParams({
-    client_id: c.client.id, redirect_uri: redirect, response_type: 'code', scope: read ? `${SCOPE} ${SCOPE_READ}` : SCOPE, access_type: 'offline', prompt: 'consent',
+    client_id: client.id, redirect_uri: redirect, response_type: 'code', scope: read ? `${SCOPE} ${SCOPE_READ}` : SCOPE, access_type: 'offline', prompt: 'consent',
     include_granted_scopes: 'true', state, code_challenge: b64url(crypto.createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256',
   });
   return `${URLS.auth}?${q}`;
@@ -91,7 +107,8 @@ export async function handleCallback(query) {
   pending.delete(query.get('state'));
   if (query.get('error')) throw Object.assign(new DriveError(query.get('error') === 'access_denied' ? 'Bạn đã từ chối cấp quyền.' : `Google báo: ${query.get('error')}`), { back: p.back });
   const c = load();
-  const t = await tokenRequest({ code: query.get('code') ?? '', client_id: c.client.id, client_secret: c.client.secret, redirect_uri: p.redirect, grant_type: 'authorization_code', code_verifier: p.verifier });
+  const client = googleClient();
+  const t = await tokenRequest({ code: query.get('code') ?? '', client_id: client.id, client_secret: client.secret, redirect_uri: p.redirect, grant_type: 'authorization_code', code_verifier: p.verifier });
   if (!t.refresh_token) throw Object.assign(new DriveError('Google không trả refresh token — vào myaccount.google.com/permissions gỡ quyền của ứng dụng rồi kết nối lại.'), { back: p.back });
   if (t.scope && !t.scope.split(' ').includes(SCOPE)) throw Object.assign(new DriveError('Chưa tích quyền Google Drive trên màn hình đồng ý — kết nối lại và tích ô quyền Drive.'), { back: p.back });
   save({ ...c, token: { access_token: t.access_token, refresh_token: t.refresh_token, scope: t.scope ?? (p.read ? `${SCOPE} ${SCOPE_READ}` : SCOPE), expiry: Date.now() + (t.expires_in ?? 3600) * 1000 } });
@@ -115,7 +132,8 @@ async function accessToken() {
   if (!c.token?.refresh_token) throw new DriveError('Chưa kết nối Google Drive.');
   if (c.token.access_token && c.token.expiry > Date.now() + 60000) return c.token.access_token;
   try {
-    const t = await tokenRequest({ client_id: c.client.id, client_secret: c.client.secret, refresh_token: c.token.refresh_token, grant_type: 'refresh_token' });
+    const client = googleClient();
+    const t = await tokenRequest({ client_id: client.id, client_secret: client.secret, refresh_token: c.token.refresh_token, grant_type: 'refresh_token' });
     save({ ...c, token: { ...c.token, access_token: t.access_token, expiry: Date.now() + (t.expires_in ?? 3600) * 1000 } });
     return t.access_token;
   } catch (e) {

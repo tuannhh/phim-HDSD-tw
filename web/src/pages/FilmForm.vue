@@ -27,7 +27,9 @@ import MCheckbox from '../components/mds/MCheckbox.vue';
 
 const props = defineProps({ slug: { type: String, default: null } });
 const toast = useToast();
-const isNew = computed(() => !props.slug);
+const createdSlug = ref(null); // phim mới vừa được lưu khi bấm "Sinh kịch bản" — vẫn ở lại form
+const slugNow = computed(() => props.slug || createdSlug.value);
+const isNew = computed(() => !slugNow.value);
 const loading = ref(!isNew.value);
 const saving = ref('');
 // thumbMode: intro (khung tiêu đề ở intro) | frame (giây thumbAt) | upload | none — xem tools/thumb.mjs
@@ -149,8 +151,8 @@ async function loadSheets(force = false) {
       try { return { name: f.name, sheets: sheetNames(await f.arrayBuffer()) }; } catch { return { name: f.name, sheets: null, error: 'Không đọc được file Excel này.' }; }
     }));
     const okPath = (v) => !pathRule(v);
-    const ask = (form.scriptPath.trim() || form.sourcePath.trim() || props.slug) && okPath(form.scriptPath) && okPath(form.sourcePath);
-    const remote = ask ? (await post('/api/script-sheets', { slug: props.slug, sourcePath: form.sourcePath, scriptPath: form.scriptPath, scriptFile: form.scriptFile })).files : [];
+    const ask = (form.scriptPath.trim() || form.sourcePath.trim() || slugNow.value) && okPath(form.scriptPath) && okPath(form.sourcePath);
+    const remote = ask ? (await post('/api/script-sheets', { slug: slugNow.value, sourcePath: form.sourcePath, scriptPath: form.scriptPath, scriptFile: form.scriptFile })).files : [];
     sheetFiles.value = [...remote, ...local];
     sheetsKey = key;
   } catch (e) {
@@ -173,12 +175,13 @@ function fill(d) {
   else { voicePick.value = form.voice; voiceMode.value = 'other'; }
   if (form.scriptPath) scriptTab.value = 'path';
   else if (!form.scriptText && uploadedScripts.value.length) scriptTab.value = 'file';
+  else if (!form.scriptText && d.scriptSource === 'help') scriptTab.value = 'help';
 }
 
 onMounted(async () => {
   if (!meta.value) await loadMeta();
   if (!isNew.value) {
-    try { detail.value = await get(`/api/films/${props.slug}`); fill(detail.value); }
+    try { detail.value = await get(`/api/films/${slugNow.value}`); fill(detail.value); loadHelpDraft(detail.value); }
     catch (e) { toast.error(e.message); }
     finally { loading.value = false; }
   }
@@ -188,7 +191,7 @@ onMounted(async () => {
 const logoBust = ref(0);
 const logoPreview = computed(() => {
   if (pendingLogo.value) return URL.createObjectURL(pendingLogo.value);
-  if (!isNew.value && detail.value?.film?.hasLogo && !form.logoUrl && detail.value.film.product === form.product) return `/api/films/${props.slug}/file?p=logo&v=${logoBust.value}`;
+  if (!isNew.value && detail.value?.film?.hasLogo && !form.logoUrl && detail.value.film.product === form.product) return `/api/films/${slugNow.value}/file?p=logo&v=${logoBust.value}`;
   if (!form.logoUrl && productFile.value) return `/api/assets/logo/${encodeURIComponent(productFile.value)}`;
   return null;
 });
@@ -226,29 +229,99 @@ async function sendFiles(slug) {
 
 async function save(next = 'detail') {
   if (!validate(form)) return;
+  // kịch bản AI viết từ trang help đã sửa trên form: lưu cùng lúc (bấm sinh lại thì AI ghi đè, không cần lưu)
+  const saveDraft = next !== 'script' && helpDirty.value;
+  if (saveDraft && !helpLines.value.length) {
+    toast.error('Kịch bản cần ít nhất một câu. Nhập lại lời thoại hoặc bấm "Sinh lại kịch bản".');
+    scriptTab.value = 'help';
+    setTimeout(() => document.querySelector('[data-field="helpDraft"] textarea')?.focus(), 0);
+    return;
+  }
   saving.value = next;
   try {
-    let slug = props.slug;
-    if (isNew.value) { slug = (await post('/api/films', payload())).slug; }
+    let slug = slugNow.value;
+    const wasNew = isNew.value;
+    if (wasNew) { slug = (await post('/api/films', payload())).slug; }
     else await put(`/api/films/${slug}`, payload());
     await sendFiles(slug);
+    if (saveDraft) await put(`/api/films/${slug}/script`, { lines: draftLines() });
+    if (next === 'script') {
+      // ở lại form: AI viết xong thì lời thoại hiện ngay trong tab "Sinh từ trang help" để sửa
+      const job = await post(`/api/films/${slug}/run`, { action: 'script', mode: 'help' });
+      if (wasNew) { createdSlug.value = slug; history.replaceState(null, '', `#/phim/${slug}/sua`); }
+      genJob.value = job.id; genSeen = false; genError.value = '';
+      toast.info('AI đang đọc trang help để viết kịch bản. Viết xong lời thoại hiện ngay bên dưới để sửa.');
+      return;
+    }
     if (next === 'make') { await post(`/api/films/${slug}/run`, { action: 'make' }); toast.success('Đã lưu và đưa phim vào hàng đợi dựng.'); }
-    else if (next === 'script') { await post(`/api/films/${slug}/run`, { action: 'script', mode: 'help' }); toast.success('AI đang đọc trang help để viết kịch bản.'); }
     else toast.success('Đã lưu thông tin phim.');
-    location.hash = `#/phim/${slug}${next === 'script' ? '?tab=script' : ''}`;
+    location.hash = `#/phim/${slug}`;
   } catch (e) {
     toast.error(e.hint ? `${e.message} ${e.hint}` : e.message);
   } finally { saving.value = ''; }
 }
 function genFromHelp() {
-  if (!form.helpUrl) { errors.helpUrl = 'Nhập link trang help để AI đọc'; return; }
+  if (!form.helpUrl) { errors.helpUrl = 'Nhập link trang help để AI đọc'; document.querySelector('[data-field="helpUrl"] input')?.focus(); return; }
   save('script');
 }
+
+// ───── sinh kịch bản từ trang help ngay trên form: AI viết xong hiện lời thoại (mỗi dòng một câu) để TW sửa, bấm Lưu là ghi vào kịch bản phim
+const genJob = ref(null);   // id việc "Sinh kịch bản" của phim này đang chờ/chạy
+let genSeen = false;        // đã thấy việc trong hàng đợi (tránh kết luận "xong" trước lần hỏi máy chủ đầu tiên)
+const genError = ref('');
+const helpDraft = ref('');
+const helpBase = ref('');   // bản đang lưu trên máy chủ, để biết TW đã sửa chưa
+const helpLines = computed(() => helpDraft.value.split(/\r?\n/).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean));
+const helpDirty = computed(() => helpDraft.value.trim() !== helpBase.value.trim());
+const genStatus = computed(() => {
+  const j = store.job.current;
+  if (j?.id === genJob.value) return store.job.log.at(-1)?.l || j.step || 'AI đang viết kịch bản…';
+  return 'Đang chờ đến lượt trong hàng đợi…';
+});
+function loadHelpDraft(d) {
+  if (d?.scriptSource !== 'help' || !d.lines?.length) return false;
+  helpBase.value = helpDraft.value = d.lines.map((l) => l.text).join('\n');
+  return true;
+}
+/** câu trên form → dòng kịch bản: câu không đổi giữ nguyên id (và cách đọc riêng nếu có), câu mới được id mới */
+function draftLines() {
+  const pool = [...(detail.value?.lines ?? [])];
+  const stamp = Date.now().toString(36).slice(-5);
+  return helpLines.value.map((text, i) => {
+    const k = pool.findIndex((l) => l.text.replace(/\s+/g, ' ').trim() === text);
+    if (k < 0) return { id: `n${stamp}${i}`, text };
+    const [l] = pool.splice(k, 1);
+    return l.manual ? { id: l.id, text, say: l.say } : { id: l.id, text };
+  });
+}
+async function checkGen() {
+  const id = genJob.value;
+  if (!id || !store.job.loaded) return;
+  if (store.job.current?.id === id || store.job.queue.some((j) => j.id === id)) { genSeen = true; return; }
+  const last = store.job.last?.id === id ? store.job.last : null;
+  if (!last && !genSeen) return;
+  genJob.value = null;
+  if (last && last.state !== 'done') {
+    genError.value = last.state === 'stopped' ? 'Đã dừng sinh kịch bản.' : `AI chưa viết được kịch bản: ${last.error || 'lỗi không rõ'}${last.hint ? ` ${last.hint}` : ''}`;
+    return;
+  }
+  try {
+    detail.value = await get(`/api/films/${slugNow.value}`);
+    if (loadHelpDraft(detail.value)) toast.success(`AI đã viết ${detail.value.lines.length} câu. Sửa trực tiếp trong ô kịch bản rồi bấm Lưu.`);
+    else genError.value = 'AI chưa viết được kịch bản. Xem nhật ký ở dải việc dưới cùng rồi bấm sinh lại.';
+  } catch (e) { genError.value = e.message; }
+}
+watch(() => [store.job.current?.id, store.job.last?.id, store.job.queue.length, store.job.loaded], checkGen);
+onMounted(() => {
+  const s = slugNow.value;
+  const j = s && [store.job.current, ...store.job.queue].find((x) => x?.slug === s && x.kind === 'script');
+  if (j) { genJob.value = j.id; genSeen = true; }
+});
 const goVoices = () => { location.hash = '#/giong'; };
 function onKey(e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!saving.value && !loading.value) save('detail'); } }
 onMounted(() => window.addEventListener('keydown', onKey));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
-const cancel = () => { location.hash = isNew.value ? '#/' : `#/phim/${props.slug}`; };
+const cancel = () => { location.hash = isNew.value ? '#/' : `#/phim/${slugNow.value}`; };
 
 // ───── tệp
 async function removeUploaded(item, kind) {
@@ -258,7 +331,7 @@ async function removeUploaded(item, kind) {
     return;
   }
   if (!item.id.startsWith('u:')) return;
-  try { detail.value = await del(`/api/films/${props.slug}/upload?name=${encodeURIComponent(item.id.slice(2))}`); toast.success('Đã gỡ file.'); }
+  try { detail.value = await del(`/api/films/${slugNow.value}/upload?name=${encodeURIComponent(item.id.slice(2))}`); toast.success('Đã gỡ file.'); }
   catch (e) { toast.error(e.message); }
 }
 const tooBig = (files, mb) => toast.warning(`${files.map((f) => f.name).join(', ')} vượt quá ${mb} MB.`);
@@ -276,7 +349,7 @@ const thumbModes = [
 ];
 const thumbPreview = computed(() => {
   if (pendingThumb.value) return URL.createObjectURL(pendingThumb.value);
-  return !isNew.value && detail.value?.hasThumbnail && detail.value?.thumbMode === 'upload' ? `/api/films/${props.slug}/file?p=thumbnail&v=${detail.value.film.updatedAt}` : null;
+  return !isNew.value && detail.value?.hasThumbnail && detail.value?.thumbMode === 'upload' ? `/api/films/${slugNow.value}/file?p=thumbnail&v=${detail.value.film.updatedAt}` : null;
 });
 const pickThumb = (files) => { pendingThumb.value = files[0]; };
 const defaultTitle = computed(() => (form.title ? `${form.title}${form.product ? ` | ${form.product}` : ''}` : 'tên phim | tên sản phẩm'));
@@ -434,11 +507,25 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
                 <MInput v-model="form.helpUrl" placeholder="https://helpamis.misa.vn/…" clearable :error="errors.helpUrl" @blur="validateField('helpUrl', form.helpUrl)" />
               </div>
               <div class="flex items-center gap-3">
-                <MButton variant="ai" :loading="saving === 'script'" :disabled="!!saving" @click="genFromHelp">
+                <MButton variant="ai" :loading="saving === 'script' || !!genJob" :disabled="!!saving || !!genJob" @click="genFromHelp">
                   <template #icon><MIcon name="sparkles" :size="16" /></template>
-                  Sinh kịch bản hướng dẫn
+                  {{ helpBase ? 'Sinh lại kịch bản' : 'Sinh kịch bản hướng dẫn' }}
                 </MButton>
-                <span class="text-[var(--mds-text-secondary)]">Lưu phim, rồi AI đọc trang help + video để viết lời thoại. Xem và sửa lại ở tab Kịch bản.</span>
+                <span class="text-[var(--mds-text-secondary)]">{{ helpBase ? 'AI viết lại từ đầu, thay lời thoại bên dưới.' : 'Lưu phim, rồi AI đọc trang help + video để viết lời thoại ngay bên dưới.' }}</span>
+              </div>
+              <div v-if="genJob" class="flex items-center gap-2 rounded-lg bg-[var(--mds-brand-50)] px-3 py-2" role="status">
+                <MSpinner :size="16" />
+                <span class="min-w-0 flex-1 truncate">{{ genStatus }}</span>
+              </div>
+              <p v-if="genError" class="text-[var(--mds-text-danger)]" role="alert">{{ genError }}</p>
+              <div v-if="helpBase && !genJob" data-field="helpDraft">
+                <label class="field-label">Kịch bản AI viết <span class="font-normal text-[var(--mds-text-secondary)]">({{ helpLines.length }} câu, mỗi dòng một câu)</span></label>
+                <MTextarea v-model="helpDraft" :rows="Math.min(16, Math.max(6, helpLines.length + 1))" />
+                <p class="field-hint">
+                  Sửa trực tiếp, thêm hoặc xoá dòng; bấm Lưu để ghi vào kịch bản phim.
+                  <template v-if="detail?.hasStoryboard"> Phim đã dựng: sửa xong vào tab Kịch bản của phim để đọc lại giọng.</template>
+                  <template v-else> Cách đọc từng câu chỉnh ở tab Kịch bản của phim.</template>
+                </p>
               </div>
             </div>
           </div>

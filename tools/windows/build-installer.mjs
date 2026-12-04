@@ -7,9 +7,12 @@
 //   - kho logo/intro/outro MISA đã tải trên máy này (<dữ liệu>/assets);
 //   - ffmpeg + ffprobe bản release mới nhất của gyan.dev (bản full, có rubberband), kiểm SHA-256 → {app}\bin;
 //   - VieNeu-TTS VIENEU_TAG mang theo được: mã nguồn + Python 3.12 riêng + thư viện → {app}\VieNeu-TTS;
-//   - model giọng đọc (tải bằng chính VieNeu đó, đọc thử một câu) → {app}\hf-cache.
+//   - model giọng đọc (tải bằng chính VieNeu đó, đọc thử một câu) → {app}\hf-cache;
+//   - Node.js (zip chính thức, đúng bản đang chạy script, kiểm SHA-256) → {app}\runtime\node;
+//   - Git bản rút gọn MinGit (git-for-windows, kiểm SHA-256) → {app}\runtime\git.
 // Phần tải về được giữ ở <thư mục build>/cache, lần sau chỉ tải lại khi có bản mới.
-// KHÔNG gồm: phim đã làm, giọng clone, cấu hình/mã bí mật; Node.js, git, Claude Code (setup.ps1 cài bằng winget/npm).
+// KHÔNG gồm: phim đã làm, giọng clone, cấu hình/mã bí mật; Claude Code (phần mềm của Anthropic, không phát tán lại trong bộ
+// cài công khai — setup.ps1 cài bằng npm đi kèm vào {app}\runtime\claude). Máy cài không cần winget.
 // Cần: Inno Setup 6 (winget install JRSoftware.InnoSetup), git, uv.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -81,6 +84,64 @@ async function ffmpeg() {
   return { dir, ver };
 }
 
+/** giải nén zip (tar.exe của Windows) vào thư mục tạm, trả thư mục chứa file `probe` */
+function unzipTo(zip, x, probe) {
+  fs.rmSync(x, { recursive: true, force: true });
+  fs.mkdirSync(x, { recursive: true });
+  if (spawnSync(TAR, ['-xf', zip, '-C', x], { stdio: 'inherit' }).status !== 0) throw new Error(`Giải nén ${path.basename(zip)} lỗi`);
+  if (fs.existsSync(path.join(x, probe))) return x;
+  const top = fs.readdirSync(x).map((d) => path.join(x, d)).find((d) => fs.existsSync(path.join(d, probe)));
+  if (!top) throw new Error(`Không thấy ${probe} trong ${path.basename(zip)}`);
+  return top;
+}
+
+/** Node.js mang theo được (zip chính thức, đúng bản đang chạy script này — bản đã thử với ứng dụng), kiểm SHA-256 → cache/node-<bản>/ */
+async function nodeRuntime() {
+  const ver = process.version;
+  const dir = path.join(CACHE, `node-${ver}`);
+  if (fs.existsSync(path.join(dir, 'node.exe')) && fs.existsSync(path.join(dir, 'npm.cmd'))) { log(`Node.js ${ver}: đã có trong cache`); return { dir, ver }; }
+  const name = `node-${ver}-win-x64.zip`;
+  const base = `https://nodejs.org/dist/${ver}`;
+  const tmp = path.join(CACHE, `node-${ver}-tai`);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  log(`Tải Node.js ${ver}…`);
+  await download(`${base}/${name}`, path.join(tmp, name));
+  const sums = await (await fetch(`${base}/SHASUMS256.txt`)).text();
+  const want = (sums.split('\n').find((l) => l.trim().endsWith(`  ${name}`)) ?? '').split(/\s+/)[0].toLowerCase();
+  const got = await sha256(path.join(tmp, name));
+  if (!/^[0-9a-f]{64}$/.test(want) || got !== want) throw new Error(`SHA-256 của Node.js không khớp (cần ${want || '?'}, được ${got})`);
+  log('  SHA-256 khớp. Giải nén…');
+  const top = unzipTo(path.join(tmp, name), path.join(tmp, 'x'), 'node.exe');
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.cpSync(top, dir, { recursive: true });
+  fs.rmSync(tmp, { recursive: true, force: true });
+  return { dir, ver };
+}
+
+/** Git cho Windows bản rút gọn MinGit (release mới nhất của git-for-windows, kiểm digest SHA-256 của GitHub) → cache/mingit-<bản>/ */
+async function minGit() {
+  const rel = await (await fetch('https://api.github.com/repos/git-for-windows/git/releases/latest', { headers: { accept: 'application/vnd.github+json' } })).json();
+  const a = (rel.assets ?? []).find((x) => /^MinGit-[\d.]+-64-bit\.zip$/.test(x.name));
+  if (!a) throw new Error('Không thấy gói MinGit 64-bit trong bản phát hành mới nhất của git-for-windows');
+  const ver = a.name.replace(/^MinGit-|-64-bit\.zip$/g, '');
+  const dir = path.join(CACHE, `mingit-${ver}`);
+  if (fs.existsSync(path.join(dir, 'cmd', 'git.exe'))) { log(`MinGit ${ver}: đã có trong cache`); return { dir, ver }; }
+  const want = String(a.digest ?? '').replace(/^sha256:/, '').toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(want)) throw new Error('GitHub không trả SHA-256 của gói MinGit — không dùng gói chưa kiểm được');
+  const tmp = path.join(CACHE, `mingit-${ver}-tai`);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  log(`Tải MinGit ${ver}…`);
+  await download(a.browser_download_url, path.join(tmp, a.name));
+  const got = await sha256(path.join(tmp, a.name));
+  if (got !== want) throw new Error(`SHA-256 của MinGit không khớp (cần ${want}, được ${got})`);
+  log('  SHA-256 khớp. Giải nén…');
+  const top = unzipTo(path.join(tmp, a.name), path.join(tmp, 'x'), path.join('cmd', 'git.exe'));
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.cpSync(top, dir, { recursive: true });
+  fs.rmSync(tmp, { recursive: true, force: true });
+  return { dir, ver };
+}
+
 /** VieNeu-TTS VIENEU_TAG mang theo được → cache/vieneu-<tag>/ */
 async function vieneu() {
   const dir = path.join(CACHE, `vieneu-${vn.VIENEU_TAG}`);
@@ -146,6 +207,13 @@ async function npmBundle(app) {
   return rv;
 }
 
+// chỉ tải/kiểm Node.js + MinGit vào cache rồi dừng (thử nhanh, hoặc tải trước khi đóng gói)
+if (process.argv.includes('--chi-runtime')) {
+  fs.mkdirSync(CACHE, { recursive: true });
+  try { const a = await nodeRuntime(), b = await minGit(); log(`Node.js ${a.ver}: ${a.dir}\nMinGit ${b.ver}: ${b.dir}`); } catch (e) { die(e.message); }
+  process.exit(0);
+}
+
 const iscc = findIscc();
 if (!iscc) die('Chưa có Inno Setup 6. Cài: winget install JRSoftware.InnoSetup rồi chạy lại.');
 fs.mkdirSync(CACHE, { recursive: true });
@@ -164,6 +232,23 @@ for (const f of git.stdout.split('\0').filter(Boolean)) {
   n++;
 }
 log(`Mã nguồn: ${n} file`);
+// OAuth client Google (Desktop app) đi kèm bộ cài: đọc từ file trên máy đóng gói (biến PHIM_GOOGLE_OAUTH), không có trong repo.
+// File có thể là JSON tải từ Google Cloud, hoặc ghi chú có một dòng JSON {"installed":…}. Chỉ giữ client_id + client_secret.
+{
+  const src = process.env.PHIM_GOOGLE_OAUTH;
+  if (!src) log('Chưa đặt PHIM_GOOGLE_OAUTH: bộ cài không kèm OAuth client Google (TW tự dán ở Thiết lập).');
+  else {
+    const text = fs.readFileSync(src, 'utf8');
+    const line = [text, ...text.split(/\r?\n/)].map((l) => l.trim()).find((l) => { try { return !!JSON.parse(l).installed; } catch { return false; } });
+    if (!line) die(`Không thấy JSON {"installed": …} trong ${src}`);
+    const k = JSON.parse(line).installed;
+    if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(k.client_id ?? '') || !k.client_secret) die(`OAuth client trong ${src} thiếu client_id/client_secret`);
+    const dst = path.join(STAGE, 'app', 'config', 'google-oauth.json');
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.writeFileSync(dst, `${JSON.stringify({ installed: { client_id: k.client_id, client_secret: k.client_secret } })}\n`);
+    log('OAuth client Google: đã kèm vào bộ cài (config/google-oauth.json).');
+  }
+}
 const assets = assetsDir();
 if (fs.existsSync(path.join(assets, 'repo'))) {
   fs.cpSync(assets, path.join(STAGE, 'data', 'assets'), { recursive: true });
@@ -171,9 +256,11 @@ if (fs.existsSync(path.join(assets, 'repo'))) {
 } else log('Máy này chưa tải kho logo/intro/outro: bộ cài sẽ tải khi cài.');
 
 // 2. Remotion + thư viện npm, ffmpeg, VieNeu, model
-let rv, ff, vdir, hf;
+let rv, ff, vdir, hf, nd, mg;
 try {
   rv = await npmBundle(path.join(STAGE, 'app'));
+  nd = await nodeRuntime();
+  mg = await minGit();
   ff = await ffmpeg();
   vdir = await vieneu();
   hf = await model(vdir);
@@ -211,9 +298,9 @@ fs.writeFileSync(path.join(OUT, 'update.json'), `${JSON.stringify(manifest, null
 log(`Gói cập nhật: ${manifest.app.name} (${(manifest.app.size / 2 ** 20).toFixed(1)} MB), ${manifest.modules.name} (${Math.round(manifest.modules.size / 2 ** 20)} MB), update.json`);
 
 // 4. Inno Setup
-const r = spawnSync(iscc, ['/Qp', `/DAppVersion=${version}`, `/DStage=${STAGE}`, `/DOutDir=${OUT}`, `/DFfmpegSrc=${ff.dir}`, `/DFfmpegVer=${ff.ver}`, `/DVieneuSrc=${vdir}`, `/DVieneuTag=${vn.VIENEU_TAG}`, `/DRemotionVer=${rv}`,`/DHfSrc=${path.join(hf, 'hub')}`, path.join(ROOT, 'installer', 'phim-hdsd-tw.iss')], { stdio: 'inherit' });
+const r = spawnSync(iscc, ['/Qp', `/DAppVersion=${version}`, `/DStage=${STAGE}`, `/DOutDir=${OUT}`, `/DFfmpegSrc=${ff.dir}`, `/DFfmpegVer=${ff.ver}`, `/DVieneuSrc=${vdir}`, `/DVieneuTag=${vn.VIENEU_TAG}`, `/DRemotionVer=${rv}`, `/DNodeSrc=${nd.dir}`, `/DNodeVer=${nd.ver}`, `/DGitSrc=${mg.dir}`, `/DGitVer=${mg.ver}`, `/DHfSrc=${path.join(hf, 'hub')}`, path.join(ROOT, 'installer', 'phim-hdsd-tw.iss')], { stdio: 'inherit' });
 if (r.status !== 0) die('ISCC lỗi.');
 fs.rmSync(STAGE, { recursive: true, force: true });
 const exe = path.join(OUT, `TWFilmAgent-Setup-${version}.exe`);
-log(`Xong: ${exe} (${Math.round(fs.statSync(exe).size / 2 ** 20)} MB) — Remotion ${rv}, ffmpeg ${ff.ver}, VieNeu ${vn.VIENEU_TAG}`);
+log(`Xong: ${exe} (${Math.round(fs.statSync(exe).size / 2 ** 20)} MB) — Remotion ${rv}, ffmpeg ${ff.ver}, VieNeu ${vn.VIENEU_TAG}, Node.js ${nd.ver}, MinGit ${mg.ver}`);
 log('Phát hành: gh release create v<bản> kèm bộ cài .exe, update.json, gói app-<bản>.tar.gz và gói modules-<lock>.tar.gz (xem memory-bank/07-deployment.md).');

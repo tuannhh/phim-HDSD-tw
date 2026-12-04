@@ -23,9 +23,10 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
 | Hash | Màn hình |
 |---|---|
 | `#/` | `pages/FilmList.vue` |
-| `#/phim/moi`, `#/phim/<mã>/sua` | `pages/FilmForm.vue` — mục Kịch bản (tab Tải file / Đường dẫn) có ô "Sheet kịch bản trong file Excel": MCombobox nhiều giá trị + gõ thêm; nút "Lấy danh sách sheet" (và khi bấm vào ô) gọi `/api/script-sheets`, file chọn để tải lên mà chưa lưu thì đọc ngay trên trình duyệt bằng `tools/xlsx.mjs` (dùng chung với máy chủ, chỉ phụ thuộc fflate) |
+| `#/phim/moi`, `#/phim/<mã>/sua` | `pages/FilmForm.vue` — mục Kịch bản (tab Tải file / Đường dẫn) có ô "Sheet kịch bản trong file Excel": MCombobox nhiều giá trị + gõ thêm; nút "Lấy danh sách sheet" (và khi bấm vào ô) gọi `/api/script-sheets`, file chọn để tải lên mà chưa lưu thì đọc ngay trên trình duyệt bằng `tools/xlsx.mjs` (dùng chung với máy chủ, chỉ phụ thuộc fflate). Tab "Sinh từ trang help": bấm "Sinh kịch bản hướng dẫn" thì lưu phim (phim mới: tạo rồi `history.replaceState` sang `#/phim/<mã>/sua`, `createdSlug`, không rời form), chạy việc `script` mode help, theo dõi id việc qua `store.job` (current/queue/last), xong thì hiện lời thoại trong ô sửa (mỗi dòng một câu). Lưu form thì `PUT /script`: câu không đổi giữ id (và cách đọc riêng), câu mới id `n…` |
 | `#/phim/<mã>[?tab=script]` | `pages/FilmDetail.vue` (tab: Phim · Kịch bản và giọng · Góp ý cho AI · Xuất bản) |
 | `#/giong` | `pages/Voices.vue` |
+| `#/tu-dien` | `pages/Dictionary.vue` — một danh sách: từ có sẵn (gom biến thể hoa/thường, sửa một lần ghi mọi biến thể) + từ đội thêm; sửa tại dòng, Lưu/Enter lưu ngay `PUT /api/dictionary`; ô "Thử cách đọc" gọi `/api/dictionary/preview` với từ điển + dòng đang sửa |
 | `#/thong-ke` | `pages/Usage.vue` — thống kê token AI: KPI (trung bình mỗi lần dựng phim, tổng token, quy đổi USD, theo bước), khối "Hạn mức gói Claude" (gói + % hiện tại, nút Đo lại, % mỗi phim, số phim mỗi 5 giờ / tuần cho Pro, Max 5x, Max 20x), bảng theo lần dựng (có cột % khung 5 giờ, % khung tuần) / theo phim, lọc 7/30/90 ngày, Tải CSV |
 | `#/settings[?tab=connect&loi=…]` | `pages/Settings.vue` (AI · Kết nối · Tự khởi động · Máy và hiệu năng · Thư mục và kho logo) |
 

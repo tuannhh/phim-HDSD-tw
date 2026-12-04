@@ -67,7 +67,8 @@ const askForget = ref(false);
 const dv = computed(() => s.value?.drive ?? {});
 const driveJson = ref('');
 const driveClient = reactive({ clientId: '', clientSecret: '' });
-const saveClient = () => act('dc', () => post('/api/drive/client', driveJson.value.trim() ? { json: driveJson.value } : { ...driveClient }), 'Đã lưu thông tin ứng dụng Google.').then((r) => r && (driveJson.value = '', driveClient.clientId = '', driveClient.clientSecret = ''));
+const ownClient = ref(false); // đang dùng OAuth client có sẵn của ứng dụng mà TW muốn dán client riêng
+const saveClient = () => act('dc', () => post('/api/drive/client', driveJson.value.trim() ? { json: driveJson.value } : { ...driveClient }), 'Đã lưu thông tin ứng dụng Google.').then((r) => r && (driveJson.value = '', driveClient.clientId = '', driveClient.clientSecret = '', ownClient.value = false));
 async function connectDrive(read = false) {
   busy.value = 'dconn';
   try { const { url } = await post('/api/drive/connect', { read }); location.href = url; }
@@ -219,23 +220,29 @@ const recommend = computed(() => {
               <MTag v-if="dv.connected" size="sm" color="success">Đã kết nối</MTag>
             </div>
             <p class="mb-4 text-[var(--mds-text-secondary)]">Đồng bộ phim thành phẩm lên thư mục "{{ dv.root }}" (mỗi sản phẩm một thư mục con) và tải nguồn quay từ link Drive.</p>
-            <div v-if="!dv.configured" class="flex flex-col gap-3">
+            <div v-if="!dv.configured || ownClient" class="flex flex-col gap-3">
               <p class="text-[var(--mds-text-secondary)]">Cần một OAuth client (loại Desktop app) trên Google Cloud Console, bật Google Drive API. Dán nguyên nội dung file JSON tải về, hoặc nhập Client ID và Client secret.</p>
               <MTextarea v-model="driveJson" :rows="3" placeholder='{"installed":{"client_id":"…","client_secret":"…"}}' />
               <div class="grid grid-cols-2 gap-3">
                 <MInput v-model="driveClient.clientId" placeholder="Client ID" />
                 <MInput v-model="driveClient.clientSecret" type="password" placeholder="Client secret" />
               </div>
-              <div class="flex justify-end"><MButton variant="primary" :loading="busy === 'dc'" @click="saveClient">Lưu</MButton></div>
+              <div class="flex justify-end gap-2">
+                <MButton v-if="ownClient" variant="secondary" @click="ownClient = false">Hủy</MButton>
+                <MButton variant="primary" :loading="busy === 'dc'" @click="saveClient">Lưu</MButton>
+              </div>
             </div>
             <div v-else class="flex items-center justify-between gap-3">
               <div>
                 <template v-if="dv.connected">Tài khoản: <b>{{ dv.account?.email || dv.account?.name || 'Google' }}</b><span v-if="!dv.canRead" class="text-[var(--mds-text-secondary)]"> · chưa cấp quyền đọc file nguồn trên Drive</span></template>
+                <template v-else-if="dv.builtin">Ứng dụng có sẵn OAuth client. Bấm Kết nối để đăng nhập Google.</template>
                 <template v-else>Đã có OAuth client. Bấm Kết nối để đăng nhập Google.</template>
               </div>
               <div class="flex shrink-0 gap-2">
                 <MButton v-if="dv.connected && !dv.canRead" variant="secondary" :loading="busy === 'dconn'" @click="connectDrive(true)">Cho phép đọc nguồn từ Drive</MButton>
                 <MButton v-if="dv.connected" variant="secondary" :loading="busy === 'dd'" @click="act('dd', () => post('/api/drive/disconnect'), 'Đã ngắt kết nối Drive.')">Ngắt kết nối</MButton>
+                <!-- đang dùng client có sẵn: mở ô dán client riêng; đang dùng client riêng: bỏ client riêng (về client có sẵn nếu có) -->
+                <MButton v-else-if="dv.builtin" variant="secondary" @click="ownClient = true">Dùng OAuth client khác</MButton>
                 <MButton v-else variant="secondary" :loading="busy === 'df'" @click="act('df', () => post('/api/drive/forget'))">Đổi OAuth client</MButton>
                 <MButton v-if="!dv.connected" variant="primary" :loading="busy === 'dconn'" @click="connectDrive(true)">Kết nối Google Drive</MButton>
               </div>

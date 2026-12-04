@@ -147,9 +147,18 @@ export function fixWinPath() {
 }
 if (IS_WIN && process.env.PHIM_NO_PATH_FIX !== '1') fixWinPath();
 
-/** Công cụ đi kèm bộ cài (<ứng dụng>/bin: ffmpeg.exe, ffprobe.exe) đứng ĐẦU PATH, thắng bản cài ngoài (kể cả link winget hỏng) */
+/** Công cụ đi kèm bộ cài đứng ĐẦU PATH, thắng bản cài ngoài (kể cả link winget hỏng):
+ *  <ứng dụng>/bin (ffmpeg, ffprobe), runtime/node (Node.js + npm), runtime/git/cmd (MinGit), runtime/claude (Claude Code cài bằng npm đi kèm) */
 export const BUNDLED_BIN = path.join(ROOT, 'bin');
-if (isFile(path.join(BUNDLED_BIN, IS_WIN ? 'ffmpeg.exe' : 'ffmpeg'))) {
-  const cur = (process.env.PATH ?? '').split(path.delimiter).filter((p) => p && p.toLowerCase() !== BUNDLED_BIN.toLowerCase());
-  process.env.PATH = [BUNDLED_BIN, ...cur].join(path.delimiter);
+const RUNTIME = path.join(ROOT, 'runtime');
+const bundled = [
+  [BUNDLED_BIN, IS_WIN ? 'ffmpeg.exe' : 'ffmpeg'],
+  [path.join(RUNTIME, 'node'), 'node.exe'],
+  [path.join(RUNTIME, 'git', 'cmd'), 'git.exe'],
+  [path.join(RUNTIME, 'claude'), 'claude.cmd'],
+].filter(([d, f]) => isFile(path.join(d, f))).map(([d]) => d);
+if (bundled.length) {
+  const low = new Set(bundled.map((d) => d.toLowerCase()));
+  const cur = (process.env.PATH ?? '').split(path.delimiter).filter((p) => p && !low.has(p.toLowerCase()));
+  process.env.PATH = [...bundled, ...cur].join(path.delimiter);
 }

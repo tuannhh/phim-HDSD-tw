@@ -144,3 +144,13 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - Sửa lỗi menu ⋯ (bẫy #36): mọi mục rơi vào nhánh xoá, mục Xoá bị ẩn.
 
 **Test:** thêm 2 test giọng (bỏ Adam, phong cách). Tổng 71/71 test qua. Thử trên trình duyệt: hộp sửa giọng, lưu phong cách (đã trả lại), menu ⋯ danh sách phim; từ điển và clone thử trên bản chép cổng 4741 với dữ liệu tạm (không đụng từ điển thật).
+
+**Phản hồi TW lần 9 (04/12), đã làm (chưa đóng gói bản phát hành — chờ người dùng chốt):**
+- **Bộ cài báo thiếu RAM trên máy 16 GB**: đọc RAM lắp đặt, chỉ chặn dưới 8 GB (bẫy #38).
+- **Đóng gói đủ thành phần**: bộ cài kèm Node.js (cùng bản máy đóng gói) và MinGit ở `runtime`, cùng ffmpeg, VieNeu (Python riêng), thư viện npm, trình duyệt render đã có. Máy TW không cần winget. Claude Code vẫn cài lúc setup bằng npm kèm bộ cài (giấy phép không cho phát hành lại), khoảng 200 MB.
+- **OAuth client Google đi kèm bộ cài** (`PHIM_GOOGLE_OAUTH` lúc đóng gói → `config/google-oauth.json`): TW chỉ cần bấm Kết nối; vẫn dùng được client riêng ("Dùng OAuth client khác").
+- **Clone giọng**: bỏ nút "Chọn đoạn từ đây"; vạch đỏ đi theo điểm bắt đầu đoạn chọn; "Nghe thử sau khi khử ồn" đưa lên cạnh "Nghe đoạn gốc"; nút nghe cả file đổi thành "Nghe file từ vạch đỏ".
+- **Từ điển**: một danh sách duy nhất (bỏ phần "Từ điển chung" riêng), gom biến thể hoa/thường, thử cách đọc theo cả dòng đang sửa (bẫy #37). Tab "Đã thêm hoặc sửa", "Lấy từ các phim" hỏi trước khi thêm.
+- **Sinh kịch bản từ trang help ngay trên form**: bấm là AI chạy, tiến độ hiện tại chỗ, xong lời thoại hiện trong ô sửa được; Lưu là ghi vào kịch bản phim.
+
+**Test:** thêm `tests/drive-client.test.mjs`. Tổng 72/72 test qua. Thử trên bản chép cổng 4741 với dữ liệu tạm: sửa kịch bản trên form và lưu (giữ id câu cũ), sinh kịch bản cho phim mới (ở lại form, dừng việc thì báo "Đã dừng sinh kịch bản"), từ điển gom hoa/thường, vạch đỏ clone theo đoạn chọn. Chưa chạy trọn một bộ đóng gói (chỉ thử `--chi-runtime`: tải Node.js, MinGit, kiểm SHA, chạy được node/npm/git).

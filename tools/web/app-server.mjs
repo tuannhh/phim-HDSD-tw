@@ -123,6 +123,8 @@ function filmDetail(slug) {
     film: { ...form, scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', hasLogo: !!(f.logoPath && exists(f.logoPath)), hasMusic: !!(f.musicPath && exists(f.musicPath)), musicName: f.musicPath ? path.basename(f.musicPath) : '' },
     status: { ...st, file: undefined, output: st.output ?? null, hasVideo: !!(st.file && exists(st.file)) },
     lines: lines.map((l) => ({ ...l, duration: vd[l.id] ?? null, at: at[l.id] ?? null })),
+    scriptSource: readJSON(p.script, {}).source ?? null, // help: AI viết từ trang help (form hiện lại để sửa) | tw
+
     hasStoryboard: exists(p.storyboard),
     maskStale: planStep.maskStale(slug),
     scriptNotes: readJSON(path.join(p.dir, 'script-notes.json'), { notes: [] }).notes,

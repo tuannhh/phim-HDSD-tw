@@ -4,8 +4,9 @@
 ; Bộ cài:
 ;   1. Kiểm tra máy trước khi cài: Windows 10 1809+ 64-bit, RAM, số luồng CPU, dung lượng ổ trống ở thư mục chọn.
 ;   2. Chép mã nguồn, giao diện đã build (web\dist), thư viện npm gồm Remotion + trình duyệt render (node_modules\),
-;      kho logo/intro/outro MISA, ffmpeg (bin\), VieNeu-TTS mang theo được (VieNeu-TTS\) và model (hf-cache\).
-;   3. Chạy tools/windows/setup.ps1 -Yes -DataDir <thư mục cài> -FromInstaller: cài Node.js, git, Claude Code (cần mạng);
+;      kho logo/intro/outro MISA, ffmpeg (bin\), VieNeu-TTS mang theo được (VieNeu-TTS\) và model (hf-cache\),
+;      Node.js (runtime\node\, kèm npm) và Git (runtime\git\, MinGit) — không cần winget.
+;   3. Chạy tools/windows/setup.ps1 -Yes -DataDir <thư mục cài> -FromInstaller: cài Claude Code bằng npm đi kèm (cần mạng);
 ;      sửa đường dẫn Python của VieNeu theo thư mục cài, kiểm tra lại và đọc thử một câu.
 
 #ifndef AppVersion
@@ -23,6 +24,12 @@
 #ifndef VieneuTag
   #define VieneuTag "?"
 #endif
+#ifndef NodeVer
+  #define NodeVer "?"
+#endif
+#ifndef GitVer
+  #define GitVer "?"
+#endif
 #ifndef RemotionVer
   #define RemotionVer "?"
 #endif
@@ -36,13 +43,13 @@ AppPublisher=MISA - Technical Writer
 DefaultDirName={code:DefaultDir}
 DefaultGroupName=TW Film Agent
 DisableProgramGroupPage=yes
-; không cần quyền quản trị; winget tự hỏi quyền khi cài Node.js
+; không cần quyền quản trị: Node.js, Git, ffmpeg, VieNeu đi kèm trong thư mục ứng dụng
 PrivilegesRequired=lowest
-; Windows 10 1809 trở lên (winget), chỉ máy 64-bit
+; Windows 10 1809 trở lên, chỉ máy 64-bit
 MinVersion=10.0.17763
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; chỗ cho Node.js, git, Claude Code cài sau khi chép file
+; chỗ cho Claude Code cài sau khi chép file
 ExtraDiskSpaceRequired=536870912
 OutputDir={#OutDir}
 OutputBaseFilename=TWFilmAgent-Setup-{#AppVersion}
@@ -79,7 +86,7 @@ DiskSpaceWarningTitle=Không đủ dung lượng
 DiskSpaceWarning=Cần ít nhất %1 KB trống để cài, ổ đã chọn chỉ còn %2 KB.%n%nVẫn tiếp tục?
 SetupWindowTitle=Cài đặt %1
 WelcomeLabel1=Cài đặt [name]
-WelcomeLabel2=Bộ cài sẽ cài [name/ver], kèm sẵn Remotion {#RemotionVer} (thư viện dựng phim và trình duyệt render), ffmpeg {#FfmpegVer}, VieNeu-TTS {#VieneuTag} và model giọng đọc. Node.js, git và Claude Code được tải khi cài.%n%nMáy cần có mạng. Lần đầu mất khoảng 10 phút.
+WelcomeLabel2=Bộ cài sẽ cài [name/ver], kèm sẵn Remotion {#RemotionVer} (thư viện dựng phim và trình duyệt render), ffmpeg {#FfmpegVer}, VieNeu-TTS {#VieneuTag}, model giọng đọc, Node.js {#NodeVer} và Git {#GitVer}. Chỉ Claude Code được tải khi cài (khoảng 200 MB).%n%nMáy cần có mạng. Lần đầu mất khoảng 5–10 phút.
 SelectDirLabel3=Ứng dụng, phim đang làm, phim thành phẩm, VieNeu-TTS và model giọng đọc đều nằm trong thư mục này. Cần tối thiểu 15 GB trống, nên có 30 GB.
 SelectDirBrowseLabel=Bấm Tiếp để dùng thư mục này, hoặc bấm Chọn… để chọn thư mục khác.
 SelectDirDesc=Chọn nơi cài TW Film Agent
@@ -103,6 +110,8 @@ Type: filesandordirs; Name: "{app}\VieNeu-TTS"
 Type: filesandordirs; Name: "{app}\bin"
 Type: filesandordirs; Name: "{app}\node_modules"
 Type: filesandordirs; Name: "{app}\web\dist"
+Type: filesandordirs; Name: "{app}\runtime\node"
+Type: filesandordirs; Name: "{app}\runtime\git"
 ; biểu tượng mang tên cũ "Phim HDSD TW" (bản ≤ 1.1.1) — nay là TW Film Agent
 Type: files; Name: "{autodesktop}\Phim HDSD TW.lnk"
 Type: files; Name: "{autoprograms}\Phim HDSD TW.lnk"
@@ -114,6 +123,12 @@ Source: "{#Stage}\app\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdi
 Source: "{#Stage}\data\*"; DestDir: "{app}\data"; Flags: recursesubdirs createallsubdirs onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 #ifdef FfmpegSrc
 Source: "{#FfmpegSrc}\*"; DestDir: "{app}\bin"; Flags: ignoreversion
+#endif
+#ifdef NodeSrc
+Source: "{#NodeSrc}\*"; DestDir: "{app}\runtime\node"; Flags: recursesubdirs createallsubdirs ignoreversion
+#endif
+#ifdef GitSrc
+Source: "{#GitSrc}\*"; DestDir: "{app}\runtime\git"; Flags: recursesubdirs createallsubdirs ignoreversion
 #endif
 #ifdef VieneuSrc
 Source: "{#VieneuSrc}\*"; DestDir: "{app}\VieNeu-TTS"; Excludes: "\.git\*"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -135,7 +150,7 @@ Filename: "{app}\start.cmd"; WorkingDir: "{app}"; Description: "Mở TW Film Age
 
 [UninstallRun]
 ; tắt tự mở khi đăng nhập nếu đó là của bản này. Chế độ chạy khi bật máy (cần quyền quản trị) thì TW tắt ở Thiết lập trước khi gỡ.
-Filename: "{cmd}"; Parameters: "/c node tools\autostart.mjs off-mine"; WorkingDir: "{app}"; Flags: runhidden; RunOnceId: "autostart-off"
+Filename: "{cmd}"; Parameters: "/c if exist runtime\node\node.exe (runtime\node\node.exe tools\autostart.mjs off-mine) else (node tools\autostart.mjs off-mine)"; WorkingDir: "{app}"; Flags: runhidden; RunOnceId: "autostart-off"
 
 [UninstallDelete]
 ; phần cài thêm sinh lại được; GIỮ data\, output\, hf-cache\ (phim và model của TW)
@@ -143,6 +158,8 @@ Type: filesandordirs; Name: "{app}\node_modules"
 Type: filesandordirs; Name: "{app}\web\dist"
 Type: filesandordirs; Name: "{app}\VieNeu-TTS"
 Type: filesandordirs; Name: "{app}\bin"
+; Node.js, Git đi kèm và Claude Code cài lúc setup
+Type: filesandordirs; Name: "{app}\runtime"
 ; thư mục tạm của tính năng tự cập nhật (gói tải về, bản sao lưu)
 Type: filesandordirs; Name: "{app}\.cap-nhat"
 
@@ -150,7 +167,6 @@ Type: filesandordirs; Name: "{app}\.cap-nhat"
 const
   GB = 1073741824;
   MIN_RAM_GB = 8;
-  REC_RAM_GB = 16;
   MIN_CPU = 4;
   REC_CPU = 8;
   MIN_DISK_GB = 15;
@@ -172,15 +188,26 @@ type
 
 function GlobalMemoryStatusEx(var lpBuffer: TMemoryStatusEx): BOOL;
   external 'GlobalMemoryStatusEx@kernel32.dll stdcall';
+function GetPhysicallyInstalledSystemMemory(var TotalKB: Int64): BOOL;
+  external 'GetPhysicallyInstalledSystemMemory@kernel32.dll stdcall';
 
-// RAM (GB, làm tròn: máy 16 GB báo ~15,8). 0 = không đọc được.
+// RAM lắp trên máy (GB). Đọc dung lượng thanh RAM; Windows "dùng được" ít hơn (GPU tích hợp, phần cứng giữ 0,5–1 GB:
+// máy 16 GB chỉ báo ~15,2 GB — bộ cài 1.1.1 làm tròn thành 15 rồi cảnh báo nhầm). 0 = không đọc được.
 function RamGB(): Integer;
 var
   M: TMemoryStatusEx;
+  KB: Int64;
 begin
   Result := 0;
+  KB := 0;
+  if GetPhysicallyInstalledSystemMemory(KB) then
+    if KB > 0 then
+    begin
+      Result := Round(KB / 1048576);
+      Exit;
+    end;
   M.dwLength := 64;
-  if GlobalMemoryStatusEx(M) then Result := Round(M.ullTotalPhys / GB);
+  if GlobalMemoryStatusEx(M) then Result := Trunc(M.ullTotalPhys / GB + 0.9);
 end;
 
 function CpuThreads(): Integer;
@@ -230,8 +257,8 @@ begin
   Cpu := CpuThreads();
   if (Ram > 0) and (Ram < MIN_RAM_GB) then
   begin
-    SuppressibleMsgBox('Máy có ' + IntToStr(Ram) + ' GB RAM. TW Film Agent cần tối thiểu ' + IntToStr(MIN_RAM_GB) + ' GB (nên có ' + IntToStr(REC_RAM_GB) +
-      ' GB) để sinh giọng và render phim.' + NL + NL + 'Không cài được trên máy này.', mbCriticalError, MB_OK, IDOK);
+    SuppressibleMsgBox('Máy có ' + IntToStr(Ram) + ' GB RAM. TW Film Agent cần tối thiểu ' + IntToStr(MIN_RAM_GB) +
+      ' GB để sinh giọng và render phim.' + NL + NL + 'Không cài được trên máy này.', mbCriticalError, MB_OK, IDOK);
     Result := False;
     Exit;
   end;
@@ -242,8 +269,8 @@ begin
     Result := False;
     Exit;
   end;
+  // RAM chỉ đối chiếu mức tối thiểu (đã chặn ở trên), không hỏi lại khi dưới mức khuyến nghị
   Warn := '';
-  if (Ram > 0) and (Ram < REC_RAM_GB) then Warn := Warn + '- RAM ' + IntToStr(Ram) + ' GB (nên có ' + IntToStr(REC_RAM_GB) + ' GB)' + NL;
   if (Cpu > 0) and (Cpu < REC_CPU) then Warn := Warn + '- CPU ' + IntToStr(Cpu) + ' luồng (nên có ' + IntToStr(REC_CPU) + ')' + NL;
   if Warn <> '' then
     if SuppressibleMsgBox('Máy đủ để cài nhưng thấp hơn cấu hình khuyến nghị:' + NL + NL + Warn + NL +

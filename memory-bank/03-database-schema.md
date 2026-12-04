@@ -9,7 +9,7 @@ data/
   projects/<mã phim>/            P(slug) trong tools/lib.mjs
     film.json                    form của TW (nguồn sự thật)
     status.json                  { state: draft|queued|running|done|error|stopped, step, error, hint (gợi ý sửa lỗi, vd danh sách file đang có), output, file, renderedAt, duration, renderSeconds }
-    script.json                  { lines: [{ id, text, say? }], source }
+    script.json                  { lines: [{ id, text, say? }], source: tw|help, at }   help = AI viết từ trang help (form phim hiện lại để sửa)
     script-notes.json            { notes: [] }       ghi chú AI cho TW khi viết kịch bản
     script.ai.json               bản AI trả về (trước khi kiểm tra)
     storyboard.json              kế hoạch hình (schema ở skill/SKILL.md mục 4)
@@ -36,6 +36,12 @@ data/
   drive-folders.json             cache id thư mục Drive theo sản phẩm
   .thung-rac/                    phim đã xoá (chuyển vào đây, không xoá hẳn)
 ```
+
+## Thư mục ứng dụng (ngoài dữ liệu, đều gitignore)
+
+- `bin/`: ffmpeg.exe, ffprobe.exe kèm bộ cài.
+- `runtime/node/` (Node.js bản zip chính thức, cùng bản với máy đóng gói), `runtime/git/` (MinGit), `runtime/claude/` (Claude Code, setup cài bằng npm của `runtime/node` với `--prefix`). `platform.mjs` đưa các thư mục có file chạy được lên đầu PATH.
+- `config/google-oauth.json`: OAuth client Google (Desktop app) đi kèm bộ cài `{ installed: { client_id, client_secret } }`. Client TW tự dán ở Thiết lập (lưu ở `PHIM_CONFIG_DIR`) thắng; bỏ client riêng thì quay về client này (`drive.googleClient()`).
 
 ## film.json
 
