@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Chọn nơi lưu dữ liệu của Phim HDSD TW trên máy này (setup.cmd gọi khi cài; cũng đổi được ở Thiết lập › Thư mục).
+// Chọn nơi lưu dữ liệu của TW Film Agent trên máy này (setup.cmd gọi khi cài; cũng đổi được ở Thiết lập › Thư mục).
 //   node tools/folders.mjs                 xem các thư mục đang dùng
 //   node tools/folders.mjs "E:\PhimHDSD"   đặt dữ liệu làm việc, phim thành phẩm, model giọng đọc vào thư mục này
 //   node tools/folders.mjs --is-set        mã thoát 0 nếu máy này đã chọn thư mục dữ liệu

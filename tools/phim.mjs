@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// CLI của Phim HDSD TW — phần "chạy ngầm" bên dưới trang web. Trang web, Telegram và AI (Claude Code) đều gọi cùng các bước này.
+// CLI của TW Film Agent — phần "chạy ngầm" bên dưới trang web. Trang web, Telegram và AI (Claude Code) đều gọi cùng các bước này.
 //
 //   node tools/phim.mjs list
 //   node tools/phim.mjs new --product "AMIS Lịch" --title "Kết nối Zimbra" --source "D:\Quay\zimbra" [--source-file "a.mp4; b.mp4"]

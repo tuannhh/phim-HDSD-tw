@@ -70,8 +70,9 @@ const endText = computed({ get: () => String(sel.value.end), set: (v) => { const
 
 // ───── nghe thử
 const audio = new Audio();
-const playing = ref(''); // 'src' | 'preview'
+const playing = ref(''); // 'full' (cả file) | 'src' (đoạn chọn, bản gốc) | 'preview' (đoạn chọn sau khử ồn)
 const head = ref(-1);
+const pos = ref(0); // vị trí nghe cả file (giây): giữ lại khi tạm dừng, tua bằng thanh dưới dạng sóng
 let raf = 0;
 function stop() { cancelAnimationFrame(raf); audio.pause(); playing.value = ''; head.value = -1; }
 async function playFrom(which, url, from, to) {
@@ -84,14 +85,42 @@ async function playFrom(which, url, from, to) {
   } catch { toast.error('Không phát được âm thanh.'); return; }
   playing.value = which;
   const tick = () => {
-    if (audio.paused || audio.currentTime >= to) { stop(); return; }
-    head.value = which === 'src' ? audio.currentTime : sel.value.start + audio.currentTime;
+    if (audio.paused || audio.currentTime >= to) {
+      if (which === 'full' && (audio.ended || audio.currentTime >= to - 0.05)) pos.value = 0; // nghe hết file → lần sau nghe lại từ đầu
+      stop(); return;
+    }
+    head.value = which === 'preview' ? sel.value.start + audio.currentTime : audio.currentTime;
+    if (which === 'full') pos.value = audio.currentTime;
     raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
 }
 const base = computed(() => `/api/voices/draft/${props.draft.token}/audio`);
 function playSrc() { if (playing.value === 'src') return stop(); playFrom('src', `${base.value}?p=src`, sel.value.start, sel.value.end); }
+// nghe cả file trước khi chọn đoạn: phát / tạm dừng, tiếp tục từ chỗ dừng
+function playFull() { if (playing.value === 'full') return stop(); playFrom('full', `${base.value}?p=src`, pos.value, dur.value); }
+// vạch đỏ: đang phát thì theo tiếng; đang dừng thì ở vị trí nghe cả file (nếu đã nghe/tua)
+const headShown = computed(() => (playing.value ? head.value : pos.value > 0 ? pos.value : -1));
+const seekBox = ref(null);
+let seeking = false;
+function seekTo(e) {
+  const r = seekBox.value.getBoundingClientRect();
+  pos.value = r2(Math.min(dur.value, Math.max(0, ((e.clientX - r.left) / r.width) * dur.value)));
+  if (playing.value === 'full') audio.currentTime = pos.value;
+  else if (playing.value) stop();
+}
+function seekDown(e) { if (props.disabled) return; seeking = true; seekBox.value.setPointerCapture(e.pointerId); seekTo(e); }
+function seekMove(e) { if (seeking) seekTo(e); }
+function seekKey(e) {
+  const d = (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0) * (e.shiftKey ? 10 : 2);
+  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); return playFull(); }
+  if (!d) return;
+  e.preventDefault();
+  pos.value = r2(Math.min(dur.value, Math.max(0, pos.value + d)));
+  if (playing.value === 'full') audio.currentTime = pos.value;
+}
+// lấy đoạn bắt đầu từ chỗ đang nghe, giữ nguyên độ dài đoạn đang chọn
+function pickHere() { const t = playing.value === 'full' ? audio.currentTime : pos.value; place(t, t + len.value); }
 const pv = ref(null); // tham số của bản nghe thử đã làm
 const making = ref(false);
 const same = (a, b) => a && b && a.start === b.start && a.end === b.end && a.denoise === b.denoise;
@@ -142,9 +171,28 @@ const HINT = {
             <span class="absolute inset-y-0 left-[3px] w-[4px] rounded bg-[var(--mds-brand-600)]" />
           </span>
         </div>
-        <div v-if="head >= 0" class="pointer-events-none absolute inset-y-0 w-[2px] bg-[var(--mds-danger)]" :style="{ left: pct(head) }" />
+        <div v-if="headShown >= 0" class="pointer-events-none absolute inset-y-0 w-[2px] bg-[var(--mds-danger)]" :style="{ left: pct(headShown) }" />
       </div>
-      <p class="field-hint">Ứng dụng đã chọn sẵn đoạn nhiều tiếng nói nhất. Kéo vùng xanh để dời, kéo hai mép để đổi độ dài, bấm chỗ khác trên dạng sóng để chuyển tới đó (phím ←/→ dời 0,1 giây).</p>
+      <!-- thanh tua để nghe cả file: bấm / kéo để tới chỗ muốn nghe -->
+      <div ref="seekBox" class="group relative mt-1 h-[16px] cursor-pointer touch-none select-none" :class="disabled ? 'pointer-events-none opacity-60' : ''"
+        role="slider" tabindex="0" aria-label="Vị trí nghe cả file" :aria-valuenow="pos" :aria-valuemin="0" :aria-valuemax="dur" :aria-valuetext="fmt(pos)"
+        @pointerdown="seekDown" @pointermove="seekMove" @pointerup="seeking = false" @pointercancel="seeking = false" @keydown="seekKey">
+        <div class="absolute inset-x-0 top-[6px] h-[4px] rounded-full bg-[var(--mds-bg-disabled)]" />
+        <div class="absolute left-0 top-[6px] h-[4px] rounded-full bg-[var(--mds-danger)]" :style="{ width: pct(pos) }" />
+        <div class="absolute top-[2px] h-[12px] w-[12px] -translate-x-1/2 rounded-full border-2 border-white bg-[var(--mds-danger)] shadow" :style="{ left: pct(pos) }" />
+      </div>
+      <div class="mt-2 flex flex-wrap items-center gap-3">
+        <MButton variant="secondary" :disabled="disabled" @click="playFull">
+          <template #icon><MIcon :name="playing === 'full' ? 'player-pause' : 'player-play'" :size="16" /></template>
+          {{ playing === 'full' ? 'Tạm dừng' : pos > 0 ? 'Nghe tiếp cả file' : 'Nghe cả file' }}
+        </MButton>
+        <span class="tabular-nums text-[var(--mds-text-secondary)]">{{ fmt(playing === 'full' ? Math.max(0, head) : pos) }} / {{ fmt(dur) }}</span>
+        <MButton variant="secondary" :disabled="disabled || (!pos && playing !== 'full')" @click="pickHere">
+          <template #icon><MIcon name="scissors" :size="16" /></template>
+          Chọn đoạn từ đây
+        </MButton>
+      </div>
+      <p class="field-hint">Nghe cả file để tìm đoạn ưng ý (bấm hoặc kéo thanh đỏ để tua), rồi bấm "Chọn đoạn từ đây". Ứng dụng đã chọn sẵn đoạn nhiều tiếng nói nhất. Trên dạng sóng: kéo vùng xanh để dời, kéo hai mép để đổi độ dài, bấm chỗ khác để chuyển vùng chọn tới đó (phím ←/→ dời 0,1 giây).</p>
     </div>
 
     <div class="flex flex-wrap items-end gap-4">

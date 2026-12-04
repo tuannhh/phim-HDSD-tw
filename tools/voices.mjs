@@ -1,4 +1,4 @@
-// Danh sách giọng: 25 giọng có sẵn của VieNeu v3 Turbo + giọng clone của đội (lưu ở <dữ liệu>/voices/<id>/).
+// Danh sách giọng: 23 giọng có sẵn của VieNeu v3 Turbo (đã bỏ 2 giọng Adam) + giọng clone của đội (lưu ở <dữ liệu>/voices/<id>/).
 // Mỗi giọng clone: meta.json { id, name, gender, region, note, createdAt }, original.*, ref.wav, sample.wav.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,13 +13,22 @@ import * as sample from './voice-sample.mjs';
 export const PRESETS = [
   ['Thanh Bình', 'nam', 'bac', 'kể chuyện'], ['Thiện Minh', 'nam', 'bac', 'kể chuyện'], ['Thiền Tâm Đức', 'nam', 'bac', 'kể chuyện'],
   ['Minh Đức', 'nam', 'bac', 'tin tức'], ['Hải Đăng', 'nam', 'bac', ''], ['Phạm Tuyên', 'nam', 'bac', ''], ['Xuân Vĩnh', 'nam', 'bac', ''],
-  ['Quốc Tuấn', 'nam', 'bac', ''], ['Adam bựa', 'nam', 'bac', 'hài hước'],
+  ['Quốc Tuấn', 'nam', 'bac', ''],
   ['Mai Anh', 'nu', 'bac', 'tin tức'], ['Ngọc Linh', 'nu', 'bac', 'kể chuyện'], ['Quỳnh Anh', 'nu', 'bac', 'đọc truyện'], ['Trúc Ly', 'nu', 'bac', 'trẻ trung'],
   ['Ngọc Huyền', 'nu', 'bac', ''], ['Đoan Trang', 'nu', 'bac', ''],
   ['Quang Sơn', 'nam', 'trung', ''], ['Ngọc Trân', 'nu', 'trung', ''],
-  ['Thái Sơn', 'nam', 'nam', 'kể chuyện'], ['Minh Triết', 'nam', 'nam', 'tin tức'], ['Đức Trí', 'nam', 'nam', 'đọc truyện'], ['Adam', 'nam', 'nam', ''],
+  ['Thái Sơn', 'nam', 'nam', 'kể chuyện'], ['Minh Triết', 'nam', 'nam', 'tin tức'], ['Đức Trí', 'nam', 'nam', 'đọc truyện'],
   ['Thùy Dung', 'nu', 'nam', 'tin tức'], ['Thục Đoan', 'nu', 'nam', 'kể chuyện'], ['Mỹ Duyên', 'nu', 'nam', 'đọc truyện'], ['Kim Thanh', 'nu', 'nam', ''],
 ].map(([name, gender, region, style]) => ({ id: `preset:${name}`, name, gender, region, style, kind: 'preset' }));
+// giọng có sẵn của VieNeu đã bỏ khỏi danh sách (TW thấy mất thiện cảm, 12/2026). Phim cũ đang dùng → đọc bằng giọng nam mặc định.
+export const REMOVED = new Set(['preset:Adam bựa', 'preset:Adam']);
+/** id giọng của phim → id còn dùng được (giọng đã bỏ → 'nam') */
+export const migrate = (id) => (REMOVED.has(id) ? 'nam' : id);
+
+// phong cách của giọng có sẵn do TW sửa (trang Giọng đọc): <dữ liệu>/voices/phong-cach.json = { "preset:<tên>": "phong cách" }
+const styleFile = () => path.join(voicesDir(), 'phong-cach.json');
+const styleOverrides = () => readJSON(styleFile(), {});
+export const presets = () => { const o = styleOverrides(); return PRESETS.map((v) => (o[v.id] !== undefined ? { ...v, style: o[v.id] } : v)); };
 
 // mặc định theo giới tính khi máy chưa chọn (đã duyệt với TW: Trúc Ly nữ miền Bắc trẻ trung; nam chọn Hải Đăng giọng tự nhiên).
 // TW đổi được ở trang Giọng đọc (settings.json → voiceDefaults); giọng đã chọn bị xoá thì quay về bản này.
@@ -56,11 +65,12 @@ export function clones() {
     return m && exists(path.join(d, id, 'ref.wav')) ? { ...m, id: `clone:${id}`, kind: 'clone' } : null;
   }).filter(Boolean).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
-export const all = () => [...PRESETS, ...clones()];
+export const all = () => [...presets(), ...clones()];
 
 /** id giọng ("preset:Trúc Ly" | "clone:<id>" | "nam" | "nu") → giá trị truyền cho VieNeu (tên giọng hoặc đường dẫn ref.wav) */
 export function resolve(id) {
   const d = defaults();
+  id = migrate(id);
   const v = d[id] ?? id ?? d.nu;
   if (v.startsWith('preset:')) {
     const p = PRESETS.find((x) => x.id === v);
@@ -74,7 +84,7 @@ export function resolve(id) {
   }
   throw new Error(`Giọng không hợp lệ: ${id}`);
 }
-export const labelOf = (id) => all().find((x) => x.id === (defaults()[id] ?? id))?.name ?? id;
+export const labelOf = (id) => { id = migrate(id); return all().find((x) => x.id === (defaults()[id] ?? id))?.name ?? id; };
 
 const AUDIO = /\.(wav|mp3|m4a|flac|ogg|webm|aac)$/i;
 export const SAMPLE_TEXT = 'Chào anh chị, em là giọng đọc mới của phim hướng dẫn sử dụng phần mềm MISA.';
@@ -141,13 +151,38 @@ async function cloneFromDraft({ draft, name, gender, region, note }, { log, sign
   return finishClone({ id, dir, input: path.join(dir, 'input.wav'), name, gender, region, note, py, clean: true, extra: { cut: { start: p.start, end: p.end }, denoise: p.denoise } }, { log, signal });
 }
 
+const cleanStyle = (s) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+
+/** sửa thông tin giọng. Giọng có sẵn: chỉ phong cách. Giọng clone: tên, giới tính, vùng miền, phong cách (lưu ở note). */
+export function updateVoice(id, patch = {}) {
+  id = String(id);
+  if (id.startsWith('preset:')) {
+    if (!PRESETS.some((v) => v.id === id)) throw Object.assign(new Error('Không có giọng này.'), { status: 404 });
+    if (patch.style === undefined) return presets().find((v) => v.id === id);
+    const o = styleOverrides();
+    const base = PRESETS.find((v) => v.id === id).style;
+    const s = cleanStyle(patch.style);
+    if (s === base) delete o[id]; else o[id] = s;
+    fs.mkdirSync(voicesDir(), { recursive: true });
+    writeJSON(styleFile(), o);
+    return presets().find((v) => v.id === id);
+  }
+  return renameClone(id, patch);
+}
+
 export function renameClone(id, patch) {
   const dir = path.join(voicesDir(), String(id).replace(/^clone:/, '').replace(/[^\w-]/g, ''));
   const m = readJSON(path.join(dir, 'meta.json'), null);
   if (!m) throw Object.assign(new Error('Không thấy giọng.'), { status: 404 });
-  if (patch.name) m.name = String(patch.name).trim().slice(0, 60);
+  if (patch.name !== undefined) {
+    const name = String(patch.name).trim().slice(0, 60);
+    if (!name) throw Object.assign(new Error('Tên giọng không được để trống.'), { status: 400 });
+    if (all().some((v) => v.id !== `clone:${path.basename(dir)}` && v.name.toLowerCase() === name.toLowerCase())) throw Object.assign(new Error(`Đã có giọng tên "${name}".`), { status: 409 });
+    m.name = name;
+  }
   if (patch.gender) m.gender = patch.gender === 'nam' ? 'nam' : 'nu';
   if (patch.region && ['bac', 'trung', 'nam'].includes(patch.region)) m.region = patch.region;
+  if (patch.style !== undefined) m.note = cleanStyle(patch.style);
   writeJSON(path.join(dir, 'meta.json'), m);
   return m;
 }

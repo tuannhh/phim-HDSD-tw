@@ -73,14 +73,15 @@ const moreItems = computed(() => [
   { key: 'replan', label: 'AI lập lại kế hoạch hình và dựng', icon: 'sparkles', disabled: !d.value?.hasStoryboard },
   { key: 'reveal', label: 'Mở thư mục chứa phim', icon: 'folder-open', disabled: !st.value.output },
   { key: 'download', label: 'Tải file phim về', icon: 'download', disabled: !st.value.hasVideo },
-  { key: 'delete', label: 'Xoá phim', icon: 'trash', danger: true, divider: true },
+  { key: 'sep', divider: true },
+  { key: 'delete', label: 'Xoá phim', icon: 'trash', danger: true },
 ]);
 const confirmDel = ref(false);
-async function onMore(it) {
-  if (it.key === 'render' || it.key === 'replan') run(it.key);
-  else if (it.key === 'reveal') { try { await post(`/api/films/${props.slug}/reveal`); } catch (e) { toast.error(e.message); } }
-  else if (it.key === 'download') window.open(videoUrl(true), '_blank');
-  else if (it.key === 'delete') confirmDel.value = true;
+async function onMore(key) { // MDropdownMenu phát key của mục
+  if (key === 'render' || key === 'replan') run(key);
+  else if (key === 'reveal') { try { await post(`/api/films/${props.slug}/reveal`); } catch (e) { toast.error(e.message); } }
+  else if (key === 'download') window.open(videoUrl(true), '_blank');
+  else if (key === 'delete') confirmDel.value = true;
 }
 async function removeFilm() {
   try { await del(`/api/films/${props.slug}`); toast.success('Đã chuyển phim vào thùng rác của ứng dụng.'); location.hash = '#/'; }

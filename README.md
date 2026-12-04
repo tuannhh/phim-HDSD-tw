@@ -1,4 +1,4 @@
-# Phim HDSD TW
+# TW Film Agent
 
 Ứng dụng chạy trên máy tính để đội Technical Writer (TW) của MISA dựng phim hướng dẫn sử dụng từ bản quay màn hình, không cần biết kỹ thuật.
 
@@ -14,7 +14,7 @@ Máy mới chỉ cần mạng và quyền cài phần mềm (winget có sẵn tr
 
 ### Cách 1: bộ cài .exe (dễ nhất)
 
-1. Tải file **`PhimHDSD-TW-Setup-<phiên bản>.exe`** ở [Releases](https://github.com/tuannhh/phim-HDSD-tw/releases/latest) (repo riêng tư: cần tài khoản GitHub có quyền), hoặc chép file từ máy khác, rồi bấm đúp.
+1. Tải file **`TWFilmAgent-Setup-<phiên bản>.exe`** ở [Releases](https://github.com/tuannhh/phim-HDSD-tw/releases/latest) (repo riêng tư: cần tài khoản GitHub có quyền), hoặc chép file từ máy khác, rồi bấm đúp.
 2. Bộ cài kiểm tra máy trước. Máy dưới mức tối thiểu thì báo không cài được; dưới mức khuyến nghị thì hỏi có cài tiếp không.
 
    | | Tối thiểu | Khuyến nghị |
@@ -24,11 +24,11 @@ Máy mới chỉ cần mạng và quyền cài phần mềm (winget có sẵn tr
    | CPU | 4 luồng | 8 luồng |
    | Ổ trống ở thư mục cài | 15 GB | 30 GB |
 
-3. Chọn **thư mục cài**. Mặc định là `PhimHDSD` ở ổ (không phải ổ C) còn nhiều chỗ trống nhất, ví dụ `E:\PhimHDSD`; đổi được sang chỗ khác. Ứng dụng, phim đang làm, phim thành phẩm, VieNeu-TTS và model giọng đọc đều nằm trong thư mục này.
+3. Chọn **thư mục cài**. Mặc định là `TWFilmAgent` ở ổ (không phải ổ C) còn nhiều chỗ trống nhất, ví dụ `E:\PhimHDSD`; đổi được sang chỗ khác. Ứng dụng, phim đang làm, phim thành phẩm, VieNeu-TTS và model giọng đọc đều nằm trong thư mục này.
 4. Bấm **Cài đặt**. Sau khi chép file, một cửa sổ lệnh mở ra để cài phần còn lại (bảng dưới) và đọc thử một câu bằng VieNeu. Đừng đóng cửa sổ đó.
-5. Mở ứng dụng bằng biểu tượng **Phim HDSD TW** (menu Start hoặc màn hình nền). Lần đầu bấm **Đăng nhập Claude Code**.
+5. Mở ứng dụng bằng biểu tượng **TW Film Agent** (menu Start hoặc màn hình nền). Lần đầu bấm **Đăng nhập Claude Code**.
 
-Bộ cài có sẵn: mã nguồn, logo sản phẩm, font, mẫu 25 giọng, kho intro/outro/tag "Dữ liệu mẫu" của MISA, **Remotion** (thư viện npm đã cài, giao diện web đã build, trình duyệt render chrome-headless-shell), **ffmpeg** (bản release mới nhất lúc đóng gói, bản full của gyan.dev), **VieNeu-TTS** (Python 3.12 riêng và thư viện, không cần uv hay git để cài) và **model giọng đọc**. Khi cài chỉ còn tải Node.js, git và Claude Code. Cài bản mới: chạy bộ cài mới vào đúng thư mục cũ; phim và model được giữ, VieNeu, ffmpeg, thư viện npm và giao diện web được thay bằng bản kèm bộ cài. Gỡ cài đặt (Settings › Apps) giữ lại `data\`, `output\`, `hf-cache\`.
+Bộ cài có sẵn: mã nguồn, logo sản phẩm, font, mẫu 23 giọng, kho intro/outro/tag "Dữ liệu mẫu" của MISA, **Remotion** (thư viện npm đã cài, giao diện web đã build, trình duyệt render chrome-headless-shell), **ffmpeg** (bản release mới nhất lúc đóng gói, bản full của gyan.dev), **VieNeu-TTS** (Python 3.12 riêng và thư viện, không cần uv hay git để cài) và **model giọng đọc**. Khi cài chỉ còn tải Node.js, git và Claude Code. Cài bản mới: chạy bộ cài mới vào đúng thư mục cũ; phim và model được giữ, VieNeu, ffmpeg, thư viện npm và giao diện web được thay bằng bản kèm bộ cài. Gỡ cài đặt (Settings › Apps) giữ lại `data\`, `output\`, `hf-cache\`.
 
 Đóng gói bộ cài (trên máy có mã nguồn, Inno Setup 6, git và uv):
 
@@ -42,7 +42,7 @@ Script cài thư viện npm theo `package-lock.json` (`npm ci`, gồm Remotion),
 Phát hành bản mới: tăng `version` trong `package.json`, commit, push, đóng gói, rồi đưa lên Releases:
 
 ```powershell
-gh release create v1.1.1 D:\phim-hdsd-build\PhimHDSD-TW-Setup-1.1.1.exe --title "Phim HDSD TW 1.1.1" --notes "Thay đổi chính…"
+gh release create v1.1.1 D:\phim-hdsd-build\TWFilmAgent-Setup-1.1.1.exe --title "TW Film Agent 1.1.1" --notes "Thay đổi chính…"
 ```
 
 ### Cách 2: clone từ GitHub
@@ -69,7 +69,7 @@ gh release create v1.1.1 D:\phim-hdsd-build\PhimHDSD-TW-Setup-1.1.1.exe --title 
 | Trình duyệt render của Remotion (~100 MB) | có sẵn (`node_modules\.remotion\`) | `doctor --fix` |
 | VieNeu-TTS (Python 3.12, thư viện), model v3 Turbo | có sẵn (`VieNeu-TTS\`, `hf-cache\`) | `tools/vieneu-setup.mjs`: git clone đúng `VIENEU_REF`, `uv sync`, tải model |
 | Intro/outro mẫu MISA, tag "Dữ liệu mẫu" | có sẵn | tải từ kho misa-video-assets |
-| Logo sản phẩm, font Inter, mẫu 25 giọng nghe thử | có sẵn trong repo | có sẵn trong repo |
+| Logo sản phẩm, font Inter, mẫu 23 giọng nghe thử | có sẵn trong repo | có sẵn trong repo |
 
 Cuối cùng setup đọc thử một câu bằng VieNeu (`node tools/vieneu-setup.mjs --test`) để chắc giọng đọc và ffmpeg chạy được. Bộ cài .exe mất khoảng 10 phút; cách 2 lâu hơn vì phải tải VieNeu và model (~1,6 GB). Kiểm tra máy bất cứ lúc nào:
 
@@ -117,7 +117,7 @@ Không đi kèm (là dữ liệu riêng của từng máy): phim đã làm, gi�
    - **Kịch bản và giọng**: sửa lời, nghe từng câu, sửa cách đọc, đổi giọng rồi bấm "Lưu và sinh lại giọng". Ứng dụng chỉ sinh lại câu đã đổi. Nếu hình không đổi thì chỉ render lại phần tiếng.
    - **Góp ý cho AI**: viết góp ý như góp ý cho người dựng; AI sửa và dựng lại.
    - **Xuất bản**: đẩy lên Google Drive hoặc Vimeo (đặt tiêu đề, mô tả, quyền xem). Đẩy lại sẽ giữ nguyên link.
-4. **Nghe thử giọng**: câu mẫu của 25 giọng VieNeu có sẵn trong repo (`assets/voice-samples`), bấm là nghe ngay; bấm lần nữa để dừng. Nút hiện giây đang phát; nếu giây chạy mà không nghe tiếng, kiểm tra tab có bị tắt tiếng và âm lượng Windows.
+4. **Nghe thử giọng**: câu mẫu của 23 giọng VieNeu có sẵn trong repo (`assets/voice-samples`), bấm là nghe ngay; bấm lần nữa để dừng. Nút hiện giây đang phát; nếu giây chạy mà không nghe tiếng, kiểm tra tab có bị tắt tiếng và âm lượng Windows.
 5. **Thống kê token**: menu trái › Thống kê token cho biết mỗi lần dựng phim tốn bao nhiêu token Claude (và quy đổi theo giá API), theo bước và theo phim; bấm "Tải CSV" để gửi số liệu. Dùng để ước lượng gói tài khoản Claude cho từng TW. Khối "Hạn mức gói Claude" cho biết mỗi phim dùng mấy % khung 5 giờ và khung tuần, và dựng được khoảng bao nhiêu phim với gói Pro (20 USD), Max 5x (100 USD), Max 20x (200 USD). Số quy đổi chỉ có sau khi đã dựng phim trên máy đăng nhập gói Pro hoặc Max; khi đo, để máy chỉ dựng phim.
 6. **Giọng đọc › Clone giọng mới**: tải file ghi âm 3–8 giây của một người nói, đặt tên để dùng cho các phim sau.
 
@@ -142,7 +142,7 @@ Các lệnh trên bot:
 
 **Thiết lập › Tự khởi động**:
 
-- **Chạy ngay khi bật máy**: dùng tác vụ Task Scheduler "Phim HDSD TW" kiểu S4U, không lưu mật khẩu. Windows hỏi quyền quản trị một lần. Sau đó chỉ cần bật nguồn máy là điều khiển được từ Telegram.
+- **Chạy ngay khi bật máy**: dùng tác vụ Task Scheduler "Phim HDSD TW" (tên cũ, giữ nguyên để máy đã cài không mất chế độ này) kiểu S4U, không lưu mật khẩu. Windows hỏi quyền quản trị một lần. Sau đó chỉ cần bật nguồn máy là điều khiển được từ Telegram.
 - **Tự mở khi đăng nhập Windows**: phương án dự phòng.
 
 ## Cấu hình máy và tốc độ

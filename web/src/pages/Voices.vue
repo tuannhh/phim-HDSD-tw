@@ -102,18 +102,24 @@ async function submitClone() {
   finally { sending.value = false; }
 }
 
-// ───── đổi tên / xoá giọng clone
+// ───── sửa thông tin giọng (giọng có sẵn: chỉ phong cách; giọng clone: tên, giới tính, vùng miền, phong cách) / xoá giọng clone
 const editing = ref(null);
-const editForm = reactive({ name: '', gender: 'nu', region: 'bac' });
+const editForm = reactive({ name: '', gender: 'nu', region: 'bac', style: '' });
+const editError = ref('');
+const editSaving = ref(false);
+const nameInput = ref(null);
+const styleOf = (v) => (v.kind === 'clone' ? v.note : v.style) || '';
 const removing = ref(null);
 const menuOf = (v) => [
+  { key: 'edit', label: 'Sửa thông tin giọng', icon: 'pencil' },
   { key: 'default', label: `Đặt làm giọng ${GENDER[v.gender]?.toLowerCase() ?? ''} mặc định`, icon: 'star', disabled: defaults.value[v.gender] === v.id },
-  ...(v.kind === 'clone' ? [{ key: 'edit', label: 'Đổi tên', icon: 'pencil', divider: true }, { key: 'delete', label: 'Xoá giọng', icon: 'trash', danger: true }] : []),
+  ...(v.kind === 'clone' ? [{ key: 'sep', divider: true }, { key: 'delete', label: 'Xoá giọng', icon: 'trash', danger: true }] : []),
 ];
-function onMenu(it, v) {
-  if (it.key === 'default') setDefault(v);
-  else if (it.key === 'edit') { editing.value = v; Object.assign(editForm, { name: v.name, gender: v.gender, region: v.region }); }
-  else removing.value = v;
+// MDropdownMenu phát 'select' với key của mục (chuỗi), không phải cả mục
+function onMenu(key, v) {
+  if (key === 'default') setDefault(v);
+  else if (key === 'edit') { editing.value = v; editError.value = ''; Object.assign(editForm, { name: v.name, gender: v.gender, region: v.region, style: styleOf(v) }); }
+  else if (key === 'delete' && v.kind === 'clone') removing.value = v;
 }
 // giọng mặc định nữ/nam: dùng cho phim mới chọn "Giọng nữ/nam" trên form; phim đã có lời đọc giữ giọng cũ
 async function setDefault(v) {
@@ -124,9 +130,20 @@ async function setDefault(v) {
   } catch (e) { toast.error(e.message); }
 }
 async function saveEdit() {
-  if (!editForm.name.trim()) return toast.warning('Tên giọng không được để trống.');
-  try { await put(`/api/voices/${encodeURIComponent(editing.value.id)}`, { ...editForm }); editing.value = null; toast.success('Đã lưu.'); load(); loadMeta(); }
-  catch (e) { toast.error(e.message); }
+  const v = editing.value;
+  const clone = v.kind === 'clone';
+  editError.value = clone && !editForm.name.trim() ? 'Tên giọng không được để trống' : '';
+  if (editError.value) return nameInput.value?.$el?.querySelector('input')?.focus();
+  editSaving.value = true;
+  try {
+    await put(`/api/voices/${encodeURIComponent(v.id)}`, clone ? { ...editForm, name: editForm.name.trim() } : { style: editForm.style });
+    editing.value = null;
+    toast.success('Đã lưu thông tin giọng.');
+    load(); loadMeta();
+  } catch (e) {
+    if (e.status === 409 || /tên/i.test(e.message)) { editError.value = e.message; nameInput.value?.$el?.querySelector('input')?.focus(); }
+    else toast.error(e.message);
+  } finally { editSaving.value = false; }
 }
 async function confirmRemove() {
   try { await del(`/api/voices/${encodeURIComponent(removing.value.id)}`); toast.success('Đã xoá giọng.'); removing.value = null; load(); loadMeta(); }
@@ -164,7 +181,7 @@ async function confirmRemove() {
       </template>
       <template #cell-gender="{ row }">{{ GENDER[row.gender] }}</template>
       <template #cell-region="{ row }">{{ data.regions[row.region] ?? row.region }}</template>
-      <template #cell-style="{ row }">{{ row.kind === 'clone' ? (row.note || '—') : (row.style || '—') }}</template>
+      <template #cell-style="{ row }">{{ styleOf(row) || '—' }}</template>
       <template #cell-kind="{ row }">
         <MTag v-if="row.kind === 'clone'" size="sm" color="success">Clone · {{ fmtDate(row.createdAt).slice(0, 10) }}</MTag>
         <span v-else class="text-[var(--mds-text-secondary)]">VieNeu có sẵn</span>
@@ -206,8 +223,8 @@ async function confirmRemove() {
           </div>
         </div>
         <div>
-          <label class="field-label">Ghi chú</label>
-          <MInput v-model="form.note" placeholder="Ví dụ: giọng nhẹ nhàng, hợp phim kế toán" />
+          <label class="field-label">Phong cách</label>
+          <MInput v-model="form.note" placeholder="Ví dụ: nhẹ nhàng, hợp phim kế toán" />
         </div>
         <div>
           <label class="field-label">File ghi âm mẫu <span class="req">*</span></label>
@@ -225,14 +242,24 @@ async function confirmRemove() {
       </template>
     </MDialog>
 
-    <MDialog :model-value="!!editing" title="Đổi tên giọng" type="confirm" confirm-text="Lưu" @update:model-value="(v) => !v && (editing = null)" @confirm="saveEdit">
-      <div class="flex flex-col gap-4">
-        <div><label class="field-label">Tên giọng</label><MInput v-model="editForm.name" /></div>
+    <MDialog :model-value="!!editing" title="Sửa thông tin giọng" width="520px" @update:model-value="(v) => !v && !editSaving && (editing = null)">
+      <div v-if="editing" class="flex flex-col gap-4">
+        <p v-if="editing.kind !== 'clone'" class="text-[var(--mds-text-secondary)]">Giọng VieNeu có sẵn: tên, giới tính và vùng miền cố định, chỉ sửa được phong cách.</p>
+        <div><label class="field-label">Tên giọng <span v-if="editing.kind === 'clone'" class="req">*</span></label><MInput ref="nameInput" v-model="editForm.name" :disabled="editing.kind !== 'clone'" :error="editError" /></div>
         <div class="grid grid-cols-2 gap-4">
-          <div><label class="field-label">Giới tính</label><MRadioGroup v-model="editForm.gender" :options="genderOptions" /></div>
-          <div><label class="field-label">Vùng miền</label><MSelect v-model="editForm.region" :options="regionOptions" /></div>
+          <div><label class="field-label">Giới tính</label><MRadioGroup v-model="editForm.gender" :options="genderOptions" :disabled="editing.kind !== 'clone'" /></div>
+          <div><label class="field-label">Vùng miền</label><MSelect v-model="editForm.region" :options="regionOptions" :disabled="editing.kind !== 'clone'" /></div>
+        </div>
+        <div>
+          <label class="field-label">Phong cách</label>
+          <MInput v-model="editForm.style" placeholder="Ví dụ: kể chuyện, tin tức, trẻ trung, nhẹ nhàng hợp phim kế toán" clearable @keydown.enter="saveEdit" />
+          <p class="mt-1 text-[12px] text-[var(--mds-text-secondary)]">Chỉ để đội dễ chọn giọng, không làm đổi cách đọc.</p>
         </div>
       </div>
+      <template #footer>
+        <MButton variant="secondary" :disabled="editSaving" @click="editing = null">Hủy</MButton>
+        <MButton variant="primary" :loading="editSaving" @click="saveEdit">Lưu</MButton>
+      </template>
     </MDialog>
 
     <MDialog :model-value="!!removing" type="danger" title="Xoá giọng clone?" confirm-text="Xoá" @update:model-value="(v) => !v && (removing = null)" @confirm="confirmRemove">

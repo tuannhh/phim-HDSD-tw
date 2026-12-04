@@ -27,8 +27,9 @@ data/
     out/                         render tạm, rendered.json { visual } (khoá để biết chỉ cần render lại tiếng)
   voices/.mau/<giọng>/final/sample.wav   mẫu giọng có sẵn sinh trên máy (chỉ dùng khi repo thiếu file mp3)
   voices/<id>/                   giọng clone: meta.json, original.*, ref.wav (≤ 8 giây), sample.wav, clone.json
-  voices/.mau/<giọng>/           câu mẫu của giọng VieNeu có sẵn (sinh một lần cho cả 25 giọng, thư mục tạm `.mau/_lo/`)
+  voices/.mau/<giọng>/           câu mẫu của giọng VieNeu có sẵn (sinh một lần cho cả 23 giọng, thư mục tạm `.mau/_lo/`)
   assets/                        kho logo/intro/outro tải từ github sdctw-bot/misa-video-assets, sync.json { at, mode, commit }
+  voices/phong-cach.json         phong cách TW sửa cho giọng có sẵn { "preset:<tên>": "…" }; trùng phong cách gốc thì bỏ khỏi file
   tu-dien.json                   từ điển cách đọc dùng chung { entries: [{ src, say }], updatedAt } (`tools/dictionary.mjs`, ≤ 2000 từ)
   jobs.json                      lịch sử 50 việc gần nhất
   usage.jsonl                    token AI: mỗi lần gọi `claude -p` một dòng (xem mục usage.jsonl)

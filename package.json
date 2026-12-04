@@ -2,7 +2,7 @@
   "name": "phim-hdsd-tw",
   "version": "1.1.1",
   "private": true,
-  "description": "Phim HDSD TW: ứng dụng chạy trên máy để đội Technical Writer MISA dựng phim hướng dẫn sử dụng từ bản quay màn hình + kịch bản",
+  "description": "TW Film Agent: ứng dụng chạy trên máy để đội Technical Writer MISA dựng phim hướng dẫn sử dụng từ bản quay màn hình + kịch bản",
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {

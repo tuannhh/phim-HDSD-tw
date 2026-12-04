@@ -1,4 +1,4 @@
-﻿; Bộ cài Windows của Phim HDSD TW (Inno Setup 6). Không dịch tay: chạy `npm run build:installer`
+﻿; Bộ cài Windows của TW Film Agent (Inno Setup 6). Không dịch tay: chạy `npm run build:installer`
 ; (tools/windows/build-installer.mjs chuẩn bị mã nguồn, ffmpeg, VieNeu-TTS, model rồi gọi ISCC với các /D bên dưới).
 ;
 ; Bộ cài:
@@ -29,12 +29,12 @@
 
 [Setup]
 AppId={{94115128-44C9-498C-9A61-E7A392A68EC9}
-AppName=Phim HDSD TW
+AppName=TW Film Agent
 AppVersion={#AppVersion}
-AppVerName=Phim HDSD TW {#AppVersion}
+AppVerName=TW Film Agent {#AppVersion}
 AppPublisher=MISA - Technical Writer
 DefaultDirName={code:DefaultDir}
-DefaultGroupName=Phim HDSD TW
+DefaultGroupName=TW Film Agent
 DisableProgramGroupPage=yes
 ; không cần quyền quản trị; winget tự hỏi quyền khi cài Node.js
 PrivilegesRequired=lowest
@@ -45,7 +45,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ; chỗ cho Node.js, git, Claude Code cài sau khi chép file
 ExtraDiskSpaceRequired=536870912
 OutputDir={#OutDir}
-OutputBaseFilename=PhimHDSD-TW-Setup-{#AppVersion}
+OutputBaseFilename=TWFilmAgent-Setup-{#AppVersion}
 SetupIconFile={#Stage}\app\assets\app.ico
 UninstallDisplayIcon={app}\assets\app.ico
 Compression=lzma2/max
@@ -73,8 +73,8 @@ ButtonNo=&Không
 ButtonOK=OK
 ExitSetupTitle=Thoát cài đặt
 ExitSetupMessage=Chưa cài xong. Thoát bây giờ thì ứng dụng chưa dùng được.%n%nVẫn thoát?
-WinVersionTooLowError=Phim HDSD TW cần %1 bản %2 trở lên. Không cài được trên máy này.
-OnlyOnTheseArchitectures=Phim HDSD TW chỉ cài được trên Windows 64-bit. Không cài được trên máy này.
+WinVersionTooLowError=TW Film Agent cần %1 bản %2 trở lên. Không cài được trên máy này.
+OnlyOnTheseArchitectures=TW Film Agent chỉ cài được trên Windows 64-bit. Không cài được trên máy này.
 DiskSpaceWarningTitle=Không đủ dung lượng
 DiskSpaceWarning=Cần ít nhất %1 KB trống để cài, ổ đã chọn chỉ còn %2 KB.%n%nVẫn tiếp tục?
 SetupWindowTitle=Cài đặt %1
@@ -82,7 +82,7 @@ WelcomeLabel1=Cài đặt [name]
 WelcomeLabel2=Bộ cài sẽ cài [name/ver], kèm sẵn Remotion {#RemotionVer} (thư viện dựng phim và trình duyệt render), ffmpeg {#FfmpegVer}, VieNeu-TTS {#VieneuTag} và model giọng đọc. Node.js, git và Claude Code được tải khi cài.%n%nMáy cần có mạng. Lần đầu mất khoảng 10 phút.
 SelectDirLabel3=Ứng dụng, phim đang làm, phim thành phẩm, VieNeu-TTS và model giọng đọc đều nằm trong thư mục này. Cần tối thiểu 15 GB trống, nên có 30 GB.
 SelectDirBrowseLabel=Bấm Tiếp để dùng thư mục này, hoặc bấm Chọn… để chọn thư mục khác.
-SelectDirDesc=Chọn nơi cài Phim HDSD TW
+SelectDirDesc=Chọn nơi cài TW Film Agent
 SelectDirLabel1=Cài [name] vào thư mục:
 SelectTasksDesc=Tuỳ chọn thêm
 SelectTasksLabel2=Chọn những việc bộ cài làm thêm, rồi bấm Tiếp.
@@ -90,7 +90,7 @@ ReadyLabel1=Sẵn sàng cài [name].
 ReadyLabel2a=Bấm Cài đặt. Sau khi chép file, một cửa sổ lệnh sẽ mở để cài phần mềm và thư viện; đừng đóng cửa sổ đó.
 InstallingLabel=Đang cài [name]…
 FinishedHeadingLabel=Đã cài xong [name]
-FinishedLabel=Đã cài [name]. Mở ứng dụng bằng biểu tượng Phim HDSD TW. Lần đầu bấm "Đăng nhập Claude Code".%n%nNếu cửa sổ cài đặt báo còn mục chưa xong: chạy "Phim HDSD TW - cài lại thành phần" trong menu Start.
+FinishedLabel=Đã cài [name]. Mở ứng dụng bằng biểu tượng TW Film Agent. Lần đầu bấm "Đăng nhập Claude Code".%n%nNếu cửa sổ cài đặt báo còn mục chưa xong: chạy "TW Film Agent - cài lại thành phần" trong menu Start.
 ClickFinish=Bấm Hoàn tất để đóng.
 
 [Tasks]
@@ -103,6 +103,10 @@ Type: filesandordirs; Name: "{app}\VieNeu-TTS"
 Type: filesandordirs; Name: "{app}\bin"
 Type: filesandordirs; Name: "{app}\node_modules"
 Type: filesandordirs; Name: "{app}\web\dist"
+; biểu tượng mang tên cũ "Phim HDSD TW" (bản ≤ 1.1.1) — nay là TW Film Agent
+Type: files; Name: "{autodesktop}\Phim HDSD TW.lnk"
+Type: files; Name: "{autoprograms}\Phim HDSD TW.lnk"
+Type: files; Name: "{autoprograms}\Phim HDSD TW - cài lại thành phần.lnk"
 
 [Files]
 Source: "{#Stage}\app\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -120,14 +124,14 @@ Source: "{#HfSrc}\*"; DestDir: "{app}\hf-cache\hub"; Excludes: "\.locks\*"; Flag
 #endif
 
 [Icons]
-Name: "{autoprograms}\Phim HDSD TW"; Filename: "{app}\start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"; Flags: runminimized
-Name: "{autoprograms}\Phim HDSD TW - cài lại thành phần"; Filename: "{app}\setup.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"
-Name: "{autodesktop}\Phim HDSD TW"; Filename: "{app}\start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"; Flags: runminimized; Tasks: desktopicon
+Name: "{autoprograms}\TW Film Agent"; Filename: "{app}\start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"; Flags: runminimized
+Name: "{autoprograms}\TW Film Agent - cài lại thành phần"; Filename: "{app}\setup.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"
+Name: "{autodesktop}\TW Film Agent"; Filename: "{app}\start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"; Flags: runminimized; Tasks: desktopicon
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\windows\setup.ps1"" -Yes -FromInstaller -DataDir ""{app}"""; WorkingDir: "{app}"; StatusMsg: "Đang cài phần mềm và thư viện (xem cửa sổ lệnh)…"; Flags: waituntilterminated; Tasks: not autostart
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\windows\setup.ps1"" -Yes -FromInstaller -Autostart -DataDir ""{app}"""; WorkingDir: "{app}"; StatusMsg: "Đang cài phần mềm và thư viện (xem cửa sổ lệnh)…"; Flags: waituntilterminated; Tasks: autostart
-Filename: "{app}\start.cmd"; WorkingDir: "{app}"; Description: "Mở Phim HDSD TW"; Flags: postinstall nowait skipifsilent runminimized
+Filename: "{app}\start.cmd"; WorkingDir: "{app}"; Description: "Mở TW Film Agent"; Flags: postinstall nowait skipifsilent runminimized
 
 [UninstallRun]
 ; tắt tự mở khi đăng nhập nếu đó là của bản này. Chế độ chạy khi bật máy (cần quyền quản trị) thì TW tắt ở Thiết lập trước khi gỡ.
@@ -211,7 +215,7 @@ begin
   Result := '';
   F := FreeGB(Dir);
   if (F >= 0) and (F < NeedGB(Dir)) then
-    Result := 'Ổ ' + ExtractFileDrive(Dir) + ' chỉ còn ' + IntToStr(F) + ' GB trống. Phim HDSD TW cần tối thiểu ' + IntToStr(NeedGB(Dir)) +
+    Result := 'Ổ ' + ExtractFileDrive(Dir) + ' chỉ còn ' + IntToStr(F) + ' GB trống. TW Film Agent cần tối thiểu ' + IntToStr(NeedGB(Dir)) +
       ' GB (ứng dụng, VieNeu, model, thư viện và chỗ để dựng phim), nên có ' + IntToStr(REC_DISK_GB) + ' GB.' + NL + NL +
       'Chọn thư mục ở ổ khác, hoặc dọn bớt ổ này rồi chạy lại bộ cài.';
 end;
@@ -226,14 +230,14 @@ begin
   Cpu := CpuThreads();
   if (Ram > 0) and (Ram < MIN_RAM_GB) then
   begin
-    SuppressibleMsgBox('Máy có ' + IntToStr(Ram) + ' GB RAM. Phim HDSD TW cần tối thiểu ' + IntToStr(MIN_RAM_GB) + ' GB (nên có ' + IntToStr(REC_RAM_GB) +
+    SuppressibleMsgBox('Máy có ' + IntToStr(Ram) + ' GB RAM. TW Film Agent cần tối thiểu ' + IntToStr(MIN_RAM_GB) + ' GB (nên có ' + IntToStr(REC_RAM_GB) +
       ' GB) để sinh giọng và render phim.' + NL + NL + 'Không cài được trên máy này.', mbCriticalError, MB_OK, IDOK);
     Result := False;
     Exit;
   end;
   if (Cpu > 0) and (Cpu < MIN_CPU) then
   begin
-    SuppressibleMsgBox('CPU của máy có ' + IntToStr(Cpu) + ' luồng. Phim HDSD TW cần tối thiểu ' + IntToStr(MIN_CPU) + ' luồng (nên có ' + IntToStr(REC_CPU) +
+    SuppressibleMsgBox('CPU của máy có ' + IntToStr(Cpu) + ' luồng. TW Film Agent cần tối thiểu ' + IntToStr(MIN_CPU) + ' luồng (nên có ' + IntToStr(REC_CPU) +
       ').' + NL + NL + 'Không cài được trên máy này.', mbCriticalError, MB_OK, IDOK);
     Result := False;
     Exit;
@@ -282,7 +286,7 @@ var
   Free, Total, Best: Int64;
 begin
   Sys := Uppercase(Copy(ExpandConstant('{sd}'), 1, 1));
-  Result := ExpandConstant('{sd}') + '\PhimHDSD';
+  Result := ExpandConstant('{sd}') + '\TWFilmAgent';
   Best := MIN_DISK_GB * Int64(GB);
   for I := Ord('C') to Ord('Z') do
   begin
@@ -291,7 +295,7 @@ begin
       if GetSpaceOnDisk64(Drive + ':\', Free, Total) and (Free > Best) then
       begin
         Best := Free;
-        Result := Drive + ':\PhimHDSD';
+        Result := Drive + ':\TWFilmAgent';
       end;
   end;
 end;

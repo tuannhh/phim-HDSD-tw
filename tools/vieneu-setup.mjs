@@ -76,7 +76,7 @@ export async function setupVieneu({ log = console.log } = {}) {
     if (relocate(dir)) log(`Đã chỉnh đường dẫn Python của VieNeu theo thư mục ${dir}`);
     if (!works(dir)) {
       // bản kèm bộ cài (không có .git): không tự xoá rồi clone lại, báo cài lại bằng bộ cài
-      if (fs.existsSync(path.join(dir, '.python')) && !fs.existsSync(path.join(dir, '.git'))) throw new Error(`VieNeu kèm bộ cài ở ${dir} không chạy được. Chạy lại bộ cài PhimHDSD-TW-Setup.exe vào đúng thư mục ứng dụng.`);
+      if (fs.existsSync(path.join(dir, '.python')) && !fs.existsSync(path.join(dir, '.git'))) throw new Error(`VieNeu kèm bộ cài ở ${dir} không chạy được. Chạy lại bộ cài TWFilmAgent-Setup.exe vào đúng thư mục ứng dụng.`);
       log(`VieNeu ở ${dir} không chạy được, cài lại vào thư mục ứng dụng…`); dir = '';
     }
   } else dir = '';
@@ -122,7 +122,7 @@ export async function smokeTest({ dir = settings().vieneuDir, log = console.log 
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'phim-tts-'));
   try {
     const job = path.join(out, 'job.json');
-    fs.writeFileSync(job, JSON.stringify({ voice: resolve('nu'), temperature: 0.5, gap_scale: 1.62, tempo: 0.964, lufs: -15, out, lines: [{ id: 's1', say: 'Xin chào, đây là câu đọc thử của Phim HDSD TW.' }] }));
+    fs.writeFileSync(job, JSON.stringify({ voice: resolve('nu'), temperature: 0.5, gap_scale: 1.62, tempo: 0.964, lufs: -15, out, lines: [{ id: 's1', say: 'Xin chào, đây là câu đọc thử của TW Film Agent.' }] }));
     let err = '';
     const code = await run(venvPy(dir), ['-X', 'utf8', path.join(ROOT, 'tools/py/tts_lines.py'), job], { cwd: dir, env: pyEnv(), onLine: (l) => { if (/Error|Traceback|LỖI/.test(l)) err = l; } });
     const man = (() => { try { return JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')); } catch { return null; } })();

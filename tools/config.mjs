@@ -1,4 +1,4 @@
-// Cấu hình theo MÁY của Phim HDSD TW (ngoài repo, không commit):
+// Cấu hình theo MÁY của TW Film Agent (ngoài repo, không commit):
 //   ~/.config/phim-hdsd-tw/  (hoặc PHIM_CONFIG_DIR)
 //     settings.json  — thư mục dữ liệu/đầu ra, VieNeu, hiệu năng render (không có bí mật)
 //     telegram.json · google.json · vimeo.json — token (quyền 600, không bao giờ trả về trình duyệt)

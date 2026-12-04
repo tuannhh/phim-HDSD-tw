@@ -59,7 +59,7 @@ function clean(input, partial = false) {
   if (has('scriptText')) o.scriptText = String(input.scriptText ?? '').slice(0, 100000);
   if (has('logoUrl')) { o.logoUrl = str(input.logoUrl, 1000); if (o.logoUrl && !/^https?:\/\//i.test(o.logoUrl) && !path.isAbsolute(o.logoUrl)) throw bad('Logo: nhập link ảnh (https://…) hoặc đường dẫn file trên máy.'); }
   if (has('voice')) {
-    o.voice = str(input.voice || 'nu', 120);
+    o.voice = voices.migrate(str(input.voice || 'nu', 120));
     if (!['nu', 'nam'].includes(o.voice) && !voices.all().some((v) => v.id === o.voice)) throw bad('Giọng đọc không có trong danh sách.');
   }
   // nguồn lời đọc: 'vieneu' (mặc định, máy đọc) hoặc 'upload' (cắt từ voice TW thu sẵn — steps/voice-upload.mjs)
@@ -118,6 +118,7 @@ export function get(slug) {
   const p = P(slug);
   const f = readJSON(p.film, null);
   if (!f) throw Object.assign(new Error('Không thấy phim.'), { status: 404 });
+  if (f.voice && voices.REMOVED.has(f.voice)) f.voice = voices.migrate(f.voice); // giọng đã bỏ khỏi danh sách → giọng nam mặc định
   return f;
 }
 

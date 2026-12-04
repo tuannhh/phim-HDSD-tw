@@ -139,7 +139,7 @@
 - Bấm Nghe thử thì việc được xếp lên đầu hàng đợi (`front`), và không xếp trùng (`jobs.findActive`).
 - Trang báo rõ đang chờ việc gì, và chờ tối đa 30 phút rồi báo lỗi.
 - **Bổ sung 01/12 (TW báo vẫn "bấm không có động tĩnh"):** trước đây trang chờ POST xong mới gọi `audio.play()`. Trình duyệt chỉ cho phát âm thanh trong lúc xử lý cú bấm, nên chờ máy chủ xong mới phát thì bị chặn im lặng (`NotAllowedError`), và nút cũng không đổi trạng thái gì. Cách xử lý:
-  - 25 giọng có sẵn có file mẫu đóng gói trong repo (`assets/voice-samples/<giọng>.mp3`, tổng khoảng 1,7 MB), sinh bằng `node tools/build-voice-samples.mjs [--force]`.
+  - 23 giọng có sẵn có file mẫu đóng gói trong repo (`assets/voice-samples/<giọng>.mp3`, tổng khoảng 1,7 MB), sinh bằng `node tools/build-voice-samples.mjs [--force]`.
   - `lib/sample.js` tạo `Audio` và gọi `play()` ngay trong cú bấm. Chỉ khi không có file (404, ra `NotSupportedError`) mới nhờ máy chủ đọc câu mẫu.
   - Nút đổi thành "Đang phát… (bấm để dừng)". Lỗi nào cũng báo bằng toast.
 
@@ -344,3 +344,9 @@ Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` v�
 **Triệu chứng (thiết kế trước):** Phim chọn "Giọng nữ (mặc định)" (`voice: 'nu'`). Đổi giọng nữ mặc định thì lần "Sửa lời/giọng" sau, mọi câu bị sinh lại bằng giọng mới vì mã băm câu (`tts_lines.py`) gồm cả giọng.
 
 **Cách xử lý:** `PUT /api/voices/defaults` gọi `films.pinVoice(gender, giọng cũ)`: phim đang theo giọng mặc định đó, không dùng voice thu sẵn và đã có `voice/manifest.json` được ghi giọng cụ thể cũ. Phim chưa sinh lời theo giọng mới. Giọng đang là mặc định không xoá được (409).
+
+## 36. Menu ⋯ (MDropdownMenu) bấm mục nào cũng ra hộp "Xoá", mục "Xoá" không hiện
+
+**Triệu chứng:** Trang Giọng đọc bấm "Sửa thông tin giọng" (hay "Đặt làm giọng mặc định") lại mở hộp "Xoá giọng clone?"; menu ⋯ ở danh sách phim, chi tiết phim, menu tài khoản không làm gì; mục "Xoá"/"Xoá phim" không có trong menu, chỉ thấy một đường kẻ.
+**Nguyên nhân:** `MDropdownMenu` (bộ MDS) phát `select` với **key của mục (chuỗi)**, không phải cả mục, nên `it.key` luôn `undefined` và rơi vào nhánh `else`. Mục có `divider: true` được vẽ THAY bằng đường kẻ (không phải kẻ trên mục đó) và không chọn được.
+**Cách xử lý:** handler nhận `key` (chuỗi). Muốn kẻ phân nhóm thì thêm mục riêng `{ key: 'sep', divider: true }` trước mục cần ngăn. Nhánh xoá phải so đúng `key === 'delete'`, không dùng `else` cho thao tác nguy hiểm. Đã sửa ở App.vue, FilmList.vue, FilmDetail.vue, Voices.vue (12/2026).

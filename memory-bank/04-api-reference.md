@@ -41,7 +41,7 @@
 | POST | /api/voices/draft/:token/preview | `{ start, end, denoise: off\|ai\|strong }` → cắt + khử ồn thành bản nghe thử (chạy ngay, không qua hàng đợi; 409 nếu nháp đang xử lý) |
 | GET / DELETE | /api/voices/draft/:token[/audio?p=src\|preview] | nghe file gốc / bản nghe thử (Range) · xoá nháp |
 | PUT | /api/voices/defaults | `{ nu?, nam? }` (null = về mặc định ứng dụng) → `{ defaults, pinned }`; phim đang theo giọng mặc định và đã sinh lời được ghim giọng cũ (`films.pinVoice`) để không bị đọc lại bằng giọng khác. Đặt TRƯỚC route `/api/voices/:id` |
-| PUT / DELETE | /api/voices/:id | đổi tên / xoá giọng clone (409 nếu phim đang dùng hoặc đang là giọng mặc định) |
+| PUT / DELETE | /api/voices/:id | sửa thông tin giọng (`voices.updateVoice`): giọng có sẵn chỉ nhận `{ style }` (lưu `voices/phong-cach.json`), giọng clone nhận `{ name, gender, region, style }` (style lưu ở `note`; 409 trùng tên) / xoá giọng clone (409 nếu phim đang dùng hoặc đang là giọng mặc định) |
 | GET / POST | /api/voices/:id/sample | nghe câu mẫu / yêu cầu đọc câu mẫu (POST trả `{ready}` hoặc job + `behind`: tên việc đang chạy phải chờ) |
 | GET / PUT | /api/settings | thiết lập + thông tin máy (CPU, RAM, GPU, ổ trống) |
 | PUT | /api/settings/ai | model/effort từng vai trò |

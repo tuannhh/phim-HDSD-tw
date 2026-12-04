@@ -1,5 +1,5 @@
 // Nghe thử giọng.
-// - File mẫu của 25 giọng VieNeu có sẵn đóng gói trong repo (assets/voice-samples); giọng clone có mẫu từ lúc clone.
+// - File mẫu của 23 giọng VieNeu có sẵn đóng gói trong repo (assets/voice-samples); giọng clone có mẫu từ lúc clone.
 //   → phát thẳng bằng GET, KHÔNG hỏi máy chủ trước: Audio được tạo và play() ngay trong cú bấm, trình duyệt không
 //   chặn vì "không phải do người dùng bấm" (trước đây chờ POST xong mới play → máy chủ bận thì bị chặn im lặng).
 // - Thiếu mẫu (giọng mới thêm, file repo bị xoá): nhờ máy chủ đọc câu mẫu rồi phát.

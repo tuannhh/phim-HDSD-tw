@@ -1,5 +1,5 @@
 @echo off
-rem Mo Phim HDSD TW: chay may chu nen (neu chua chay) roi mo trinh duyet o dia chi co dinh http://localhost:4720
+rem Mo TW Film Agent: chay may chu nen (neu chua chay) roi mo trinh duyet o dia chi co dinh http://localhost:4720
 cd /d "%~dp0"
 rem vua cai Node bang bo cai ma PATH chua cap nhat: dung thang ban trong Program Files
 set "NODE=node"

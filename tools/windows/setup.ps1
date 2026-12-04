@@ -1,4 +1,4 @@
-# Cai dat Phim HDSD TW tren Windows (chay qua setup.cmd hoac bo cai PhimHDSD-TW-Setup.exe).
+# Cai dat TW Film Agent tren Windows (chay qua setup.cmd hoac bo cai TWFilmAgent-Setup.exe).
 # Chay lai bao nhieu lan cung duoc: buoc nao da xong thi bo qua.
 # 0. Chon thu muc luu du lieu (phim, giong clone, model giong doc, phim thanh pham): tools/folders.mjs
 # 1. Phan mem: Node.js, ffmpeg (ban full, co rubberband), git, uv (cai bang winget), Claude Code (npm)
@@ -16,7 +16,7 @@ param([switch]$Yes, [string]$DataDir = '', [switch]$Autostart, [switch]$FromInst
 $ErrorActionPreference = 'Stop'
 $Root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 Set-Location $Root
-$Host.UI.RawUI.WindowTitle = 'Cai dat Phim HDSD TW'
+$Host.UI.RawUI.WindowTitle = 'Cai dat TW Film Agent'
 # font mac dinh cua cua so lenh thieu u, e, dau tick...: cac lenh node trong luc cai in chu khong dau (tools/platform.mjs)
 $env:PHIM_ASCII = '1'
 function Say($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
@@ -124,7 +124,7 @@ try {
   $ok = $false
 }
 
-if ($ok) { Write-Host "`nXong. Mo ung dung: bieu tuong Phim HDSD TW, start.cmd (hoac http://localhost:4720). Lan dau bam 'Dang nhap Claude Code'." -ForegroundColor Green }
+if ($ok) { Write-Host "`nXong. Mo ung dung: bieu tuong TW Film Agent, start.cmd (hoac http://localhost:4720). Lan dau bam 'Dang nhap Claude Code'." -ForegroundColor Green }
 else { Write-Host "`nCon muc chua xong (xem dau X hoac dong Loi o tren). Sua roi chay lai setup.cmd trong thu muc ung dung." -ForegroundColor Yellow }
 if ($FromInstaller) {
   if ($ok) { Write-Host 'Cua so tu dong sau 10 giay...'; Start-Sleep -Seconds 10 } else { Read-Host 'Nhan Enter de dong' | Out-Null }

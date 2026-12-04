@@ -134,3 +134,13 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - **Kho logo** tự hỏi GitHub (lúc mở + 6 giờ một lần), tự cập nhật trước mỗi lần dựng nếu kho có bản mới; form phim và Thiết lập báo "Kho trên GitHub có bản mới" + nút cập nhật.
 
 **Test:** thêm `tests/dictionary.test.mjs`, `tests/voice-thumb.test.mjs`, `tests/update.test.mjs`. Tổng 69/69 test qua. Thử tự cập nhật trên bản chép (PHIM_UPDATE_FEED, cổng 4741): cập nhật thành công, bản hỏng tự trả lại, luồng giao diện đầy đủ.
+
+**Phản hồi TW lần 8 (04/12), đã làm (chưa đóng gói bản phát hành — chờ người dùng chốt):**
+- **Đổi tên ứng dụng thành TW Film Agent** (sau này có nhiều loại phim, HDSD chỉ là một loại). Bộ cài `TWFilmAgent-Setup-<phiên bản>.exe`, thư mục cài mặc định `TWFilmAgent`, bộ cài xoá shortcut tên cũ. Định danh nội bộ giữ nguyên (xem 07).
+- **Bỏ giọng "Adam bựa" và "Adam"** khỏi danh sách (còn 23 giọng có sẵn), xoá 2 file mẫu. Phim cũ đang dùng hai giọng này tự chuyển sang giọng nam mặc định (`voices.migrate`).
+- **Clone giọng: nghe cả file trước khi cắt**: nút Nghe cả file / Tạm dừng / Nghe tiếp, thanh tua dưới dạng sóng (bấm/kéo, phím ←/→ 2 giây, Shift 10 giây), vạch đỏ giữ chỗ đang nghe, nút "Chọn đoạn từ đây" lấy đoạn bắt đầu từ chỗ đang nghe (giữ độ dài đoạn).
+- **Sửa phong cách giọng**: menu ⋯ › Sửa thông tin giọng, cho mọi giọng. Giọng có sẵn chỉ sửa phong cách (lưu riêng trên máy), giọng clone sửa tên, giới tính, vùng miền, phong cách. Ô "Ghi chú" lúc clone đổi thành "Phong cách".
+- **Từ điển, từ có sẵn**: danh sách hiện cách đọc đang dùng (kèm cách đọc mặc định nếu đã sửa, thẻ "Đã sửa"); bấm Sửa → sửa ngay tại dòng, Lưu/Enter là lưu luôn vào từ điển chung, sửa lại được nhiều lần; "Khôi phục" về cách đọc mặc định. Sửa ở danh sách trên cũng hiện ngay ở danh sách dưới. Dòng đang sửa dở ở trên được giữ nguyên.
+- Sửa lỗi menu ⋯ (bẫy #36): mọi mục rơi vào nhánh xoá, mục Xoá bị ẩn.
+
+**Test:** thêm 2 test giọng (bỏ Adam, phong cách). Tổng 71/71 test qua. Thử trên trình duyệt: hộp sửa giọng, lưu phong cách (đã trả lại), menu ⋯ danh sách phim; từ điển và clone thử trên bản chép cổng 4741 với dữ liệu tạm (không đụng từ điển thật).

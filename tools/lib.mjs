@@ -76,7 +76,7 @@ export function spawnError(cmd, e) {
   if (!/^spawn\b/.test(e?.syscall ?? '') && !/^spawn /.test(e?.message ?? '')) return e;
   const name = path.basename(String(cmd));
   const why = e.code === 'ENOENT' ? 'chưa cài hoặc không có trong PATH' : e.code === 'EACCES' ? 'không có quyền chạy' : `Windows không mở được file chạy (${e.code ?? e.message})`;
-  return Object.assign(new Error(`Không chạy được ${name}: ${why}. Mở Thiết lập › Máy và hiệu năng xem công cụ nào còn đỏ, rồi chạy "Phim HDSD TW - cài lại thành phần" (hoặc setup.cmd).`), { code: e.code, cause: e });
+  return Object.assign(new Error(`Không chạy được ${name}: ${why}. Mở Thiết lập › Máy và hiệu năng xem công cụ nào còn đỏ, rồi chạy "TW Film Agent - cài lại thành phần" (hoặc setup.cmd).`), { code: e.code, cause: e });
 }
 export async function mustRun(cmd, args, opts) {
   const code = await run(cmd, args, opts);

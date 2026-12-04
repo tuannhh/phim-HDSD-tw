@@ -1,4 +1,4 @@
-"""Clone giọng cho Phim HDSD TW bằng VieNeu-TTS v3 Turbo.
+"""Clone giọng cho TW Film Agent bằng VieNeu-TTS v3 Turbo.
 
   <python> -X utf8 tools/py/clone_voice.py <file mẫu> <thư mục giọng> "<câu đọc thử>" [--da-khu-on]
 

@@ -8,7 +8,7 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
 - Token màu, font, khoảng cách import trong `web/src/style.css`. Theme `blue` (`data-mds-theme="blue"`), font Inter tự host.
 - Khung app khoá một viewport: `html, body, #app { height:100%; overflow:hidden }`. Vùng cuộn dùng `relative min-h-0 flex-1 overflow-y-auto`.
 - **Header** `MHeaderBar`, biến thể brand:
-  - logo MISA (`web/public/logo-misa-header.png`, cắt từ `D:\Logo`), tên app "Phim HDSD TW", ô tìm phim (Ctrl+K);
+  - logo MISA (`web/public/logo-misa-header.png`, cắt từ `D:\Logo`), tên app "TW Film Agent" (trước 12/2026 là "Phim HDSD TW"), ô tìm phim (Ctrl+K);
   - cụm tiện ích chỉ giữ Trợ giúp → Thiết lập → avatar tài khoản Claude, các mục khác ẩn, thứ tự giữ nguyên.
 - **Sidebar** `MSidebar`: Phim · Giọng đọc · Thiết lập.
 - **Danh sách**: nền xám `--mds-bg-page`, `MDataTable`. Primary (Thêm phim / Clone giọng mới) ở ngoài cùng bên phải toolbar.
@@ -43,7 +43,7 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
 - `pages/JobBar.vue`: dải trạng thái dưới cùng với việc đang chạy, dòng log mới nhất, nút Dừng và drawer nhật ký.
 - `lib/sample.js`: nghe thử giọng.
   - Tạo `Audio` và gọi `play()` NGAY trong cú bấm (GET `/api/voices/:id/sample`). Không chờ máy chủ trước, vì trình duyệt chặn phát âm thanh ngoài cú bấm.
-  - File mẫu 25 giọng có sẵn đóng gói trong `assets/voice-samples`.
+  - File mẫu 23 giọng có sẵn đóng gói trong `assets/voice-samples`.
   - Chỉ khi chưa có file (404, ra `NotSupportedError`) mới POST để máy chủ xếp việc đọc câu mẫu lên đầu hàng đợi. Trang chờ xong rồi phát, tối đa 30 phút rồi báo lỗi.
   - Trạng thái dùng chung `sample = reactive({id, state: ''|'wait'|'playing', pos, dur})`. Nút hiện loading hoặc "Đang phát 0:02 / 0:04 · bấm để dừng"; bấm lại thì dừng; rời trang thì `stopSample()`.
   - Thời gian không chạy 6 giây → dừng và báo lỗi (trình duyệt kẹt).

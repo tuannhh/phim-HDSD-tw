@@ -1,5 +1,7 @@
 # 07 — Cài đặt và vận hành
 
+> **Tên ứng dụng (12/2026): TW Film Agent** (HDSD chỉ là một loại phim). Tên hiển thị, shortcut, bộ cài `TWFilmAgent-Setup-<phiên bản>.exe`, thư mục cài mặc định `TWFilmAgent` đã đổi. GIỮ NGUYÊN các định danh nội bộ để máy đã cài chạy tiếp: tác vụ Task Scheduler "Phim HDSD TW", `~/.config/phim-hdsd-tw`, `phim-hdsd-tw.vbs`, tên package, thư mục Drive "Phim HDSD TW", AppId của bộ cài. Bộ cài xoá shortcut tên cũ ([InstallDelete]); cập nhật qua trình tự cập nhật thì shortcut cũ vẫn giữ tên cũ tới lần cài bằng bộ cài.
+
 ## Cài đặt trên Windows
 
 - `setup.cmd` → `tools/windows/setup.ps1`. Tham số: `-Yes` (không hỏi), `-DataDir <thư mục>` (chỉ áp dụng khi máy chưa chọn thư mục dữ liệu), `-Autostart` (bật tự mở khi đăng nhập), `-FromInstaller` (bộ cài gọi: dừng cho đọc thông báo; lỗi thì chờ Enter). Clone repo về rồi chạy là đủ:
@@ -12,7 +14,7 @@
      - kho intro/outro/tag "Dữ liệu mẫu" (misa-video-assets).
   4. Đọc thử một câu (`node tools/vieneu-setup.mjs --test` → `smokeTest()`: đúng đường đi `tts_lines.py`, dùng cả ffmpeg). Lỗi thì setup báo chưa xong.
   5. Hỏi có bật tự khởi động không.
-- Có sẵn trong repo: logo sản phẩm (`assets/logos`), font (`remotion/fonts-inline.json`, Inter của giao diện), mẫu nghe thử 25 giọng (`assets/voice-samples`), hiệu ứng âm (`assets/sfx`).
+- Có sẵn trong repo: logo sản phẩm (`assets/logos`), font (`remotion/fonts-inline.json`, Inter của giao diện), mẫu nghe thử 23 giọng (`assets/voice-samples`), hiệu ứng âm (`assets/sfx`).
 - Không đi kèm repo: `data/` (phim, giọng clone, kho tải về), cấu hình và mã bí mật ở `PHIM_CONFIG_DIR`.
 - VieNeu-TTS: ứng dụng tìm ở `VIENEU_DIR`, `./VieNeu-TTS`, `D:/MISA-project/vieneu-tts/VieNeu-TTS`, `../VieNeu-TTS` (thư mục có `.venv`). Đổi bản VieNeu: sửa `VIENEU_TAG` + `VIENEU_REF` (`tools/vieneu-setup.mjs`), đóng gói lại (bước đóng gói tự đọc thử một câu).
 - ffmpeg kèm bộ cài ở `<ứng dụng>/bin` (gitignore `/bin/`): `platform.mjs` đưa thư mục này lên ĐẦU PATH khi có `ffmpeg.exe`, thắng bản cài ngoài.

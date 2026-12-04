@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Đóng gói bộ cài Windows: <thư mục build>/PhimHDSD-TW-Setup-<phiên bản>.exe (không commit, không để trong thư mục Drive đồng bộ).
+// Đóng gói bộ cài Windows: <thư mục build>/TWFilmAgent-Setup-<phiên bản>.exe (không commit, không để trong thư mục Drive đồng bộ).
 //   npm run build:installer            (thư mục build: biến PHIM_BUILD_DIR, mặc định <ứng dụng>/dist-installer)
 // Gồm:
-//   - mã nguồn ứng dụng (file git theo dõi + file mới chưa bị .gitignore), logo sản phẩm, font, mẫu 25 giọng;
+//   - mã nguồn ứng dụng (file git theo dõi + file mới chưa bị .gitignore), logo sản phẩm, font, mẫu 23 giọng;
 //   - thư viện npm theo package-lock (`npm ci`, gồm Remotion), giao diện web đã build, trình duyệt render của Remotion;
 //   - kho logo/intro/outro MISA đã tải trên máy này (<dữ liệu>/assets);
 //   - ffmpeg + ffprobe bản release mới nhất của gyan.dev (bản full, có rubberband), kiểm SHA-256 → {app}\bin;
@@ -193,8 +193,8 @@ const appFiles = [];
 appFiles.push('.app-files.txt');
 fs.writeFileSync(path.join(appDir, '.app-files.txt'), `${appFiles.sort().join('\n')}\n`);
 const lock = lockHash(path.join(appDir, 'package-lock.json'));
-const appTar = path.join(OUT, `PhimHDSD-TW-app-${version}.tar.gz`);
-const modTar = path.join(OUT, `PhimHDSD-TW-modules-${lock.slice(0, 12)}.tar.gz`);
+const appTar = path.join(OUT, `TWFilmAgent-app-${version}.tar.gz`);
+const modTar = path.join(OUT, `TWFilmAgent-modules-${lock.slice(0, 12)}.tar.gz`);
 const tar = (args, what) => { const x = spawnSync(TAR, args, { stdio: 'inherit', windowsHide: true }); if (x.status !== 0) die(`Nén ${what} lỗi.`); };
 log('Gói cập nhật: mã nguồn…');
 fs.rmSync(appTar, { force: true });
@@ -214,6 +214,6 @@ log(`Gói cập nhật: ${manifest.app.name} (${(manifest.app.size / 2 ** 20).to
 const r = spawnSync(iscc, ['/Qp', `/DAppVersion=${version}`, `/DStage=${STAGE}`, `/DOutDir=${OUT}`, `/DFfmpegSrc=${ff.dir}`, `/DFfmpegVer=${ff.ver}`, `/DVieneuSrc=${vdir}`, `/DVieneuTag=${vn.VIENEU_TAG}`, `/DRemotionVer=${rv}`,`/DHfSrc=${path.join(hf, 'hub')}`, path.join(ROOT, 'installer', 'phim-hdsd-tw.iss')], { stdio: 'inherit' });
 if (r.status !== 0) die('ISCC lỗi.');
 fs.rmSync(STAGE, { recursive: true, force: true });
-const exe = path.join(OUT, `PhimHDSD-TW-Setup-${version}.exe`);
+const exe = path.join(OUT, `TWFilmAgent-Setup-${version}.exe`);
 log(`Xong: ${exe} (${Math.round(fs.statSync(exe).size / 2 ** 20)} MB) — Remotion ${rv}, ffmpeg ${ff.ver}, VieNeu ${vn.VIENEU_TAG}`);
 log('Phát hành: gh release create v<bản> kèm bộ cài .exe, update.json, gói app-<bản>.tar.gz và gói modules-<lock>.tar.gz (xem memory-bank/07-deployment.md).');

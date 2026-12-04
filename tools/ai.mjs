@@ -64,7 +64,7 @@ export function authStatus({ fresh = false } = {}) {
 }
 
 /** dòng lệnh cmd.exe mở cửa sổ console riêng chạy `cmd`, giữ cửa sổ lại để người dùng đọc kết quả */
-export const loginLine = (cmd) => `/d /c start "Dang nhap Claude Code" cmd /k "${cmd} & echo. & echo Xong thi dong cua so nay, quay lai trang Phim HDSD TW va bam Kiem tra lai."`;
+export const loginLine = (cmd) => `/d /c start "Dang nhap Claude Code" cmd /k "${cmd} & echo. & echo Xong thi dong cua so nay, quay lai trang TW Film Agent va bam Kiem tra lai."`;
 
 // Mở cửa sổ đăng nhập Claude Code cho người ngồi tại máy (trình duyệt mở trang đăng nhập Anthropic).
 // Chạy trong cửa sổ console riêng vì quy trình đăng nhập có thể cần dán mã.

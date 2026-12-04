@@ -1,4 +1,4 @@
-// Bot Telegram của Phim HDSD TW: điều khiển từ xa + báo xong/lỗi lên điện thoại (cách làm giống Xưởng phim).
+// Bot Telegram của TW Film Agent: điều khiển từ xa + báo xong/lỗi lên điện thoại (cách làm giống Xưởng phim).
 // - Máy chủ tự hỏi Telegram có tin mới không (getUpdates, long polling) → không mở cổng, không cần IP tĩnh.
 // - Cấu hình theo MÁY: <thư mục cấu hình>/telegram.json (quyền 600, chứa mã bot — không đưa lên GitHub):
 //     { token, botName, chatId, chatName, code, notify: { done, error, boot }, offset }
@@ -93,7 +93,7 @@ export function forget() { gen++; abort?.abort(); polling = false; lastError = '
 export async function sendTest() {
   const c = read();
   if (!c.chatId) throw new TgError('Chưa liên kết — mở bot trên Telegram và gửi mã liên kết trước.', 400);
-  await call('sendMessage', { chat_id: c.chatId, text: `✓ Phim HDSD TW trên máy ${os.hostname()} gửi thử. Gõ /giup để xem các lệnh.` });
+  await call('sendMessage', { chat_id: c.chatId, text: `✓ TW Film Agent trên máy ${os.hostname()} gửi thử. Gõ /giup để xem các lệnh.` });
   return status();
 }
 
@@ -320,9 +320,9 @@ async function handle(u) {
     const code = /(\d{6})/.exec(msg.text ?? '')?.[1];
     if (code && code === c.code) {
       update({ chatId, chatName: [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || msg.from?.username || '', code: '' });
-      return say(chatId, `✓ Đã liên kết với Phim HDSD TW trên máy ${os.hostname()}. Phim dựng xong hoặc lỗi sẽ báo vào đây.\n\n${HELP}`);
+      return say(chatId, `✓ Đã liên kết với TW Film Agent trên máy ${os.hostname()}. Phim dựng xong hoặc lỗi sẽ báo vào đây.\n\n${HELP}`);
     }
-    return say(chatId, 'Gửi mã liên kết 6 số hiện ở trang Thiết lập › Telegram của Phim HDSD TW (ví dụ: /start 123456).');
+    return say(chatId, 'Gửi mã liên kết 6 số hiện ở trang Thiết lập › Telegram của TW Film Agent (ví dụ: /start 123456).');
   }
   if (chatId !== c.chatId) return msg?.chat?.type === 'private' ? say(chatId, 'Đây là bot riêng — không nhận lệnh từ tài khoản này.') : undefined;
   try {
@@ -367,7 +367,7 @@ async function loop(my) {
 function restart() { gen++; abort?.abort(); if (read().token) loop(gen); }
 
 // ───────── thông báo
-export function bootNotice() { notify('boot', `🟢 Phim HDSD TW đã chạy trên máy ${os.hostname()} (${new Date().toLocaleString('vi-VN')}). Trang: http://localhost:${PORT}`); }
+export function bootNotice() { notify('boot', `🟢 TW Film Agent đã chạy trên máy ${os.hostname()} (${new Date().toLocaleString('vi-VN')}). Trang: http://localhost:${PORT}`); }
 
 export function jobFinished(j, log = []) {
   const dur = j.startedAt && j.endedAt ? Math.round((Date.parse(j.endedAt) - Date.parse(j.startedAt)) / 1000) : 0;

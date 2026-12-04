@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Kiểm tra máy có đủ thứ để chạy Phim HDSD TW. `node tools/doctor.mjs --fix` tự sửa những gì sửa được
+// Kiểm tra máy có đủ thứ để chạy TW Film Agent. `node tools/doctor.mjs --fix` tự sửa những gì sửa được
 // (tải trình duyệt render của Remotion, cài VieNeu-TTS + model giọng đọc, build giao diện, tải kho logo MISA).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -41,11 +41,11 @@ async function ensureHeadless(fix) {
 
 export async function doctor({ fix = false } = {}) {
   let fails = 0;
-  console.log(`Phim HDSD TW — kiểm tra máy (${os.hostname()})\n`);
+  console.log(`TW Film Agent — kiểm tra máy (${os.hostname()})\n`);
   const [maj] = process.versions.node.split('.').map(Number);
   fails += maj >= 20 ? (ok(`Node.js ${process.versions.node}`), 0) : bad(`Node.js ${process.versions.node} quá cũ`, 'Cài Node.js 20 LTS trở lên: https://nodejs.org');
   const ff = which('ffmpeg');
-  fails += ff ? (ok(`ffmpeg${ff.toLowerCase().startsWith(path.join(ROOT, 'bin').toLowerCase()) ? ' (kèm bộ cài)' : ''}`), 0) : bad('Chưa có ffmpeg', IS_WIN ? 'Chạy "Phim HDSD TW - cài lại thành phần", hoặc: winget install Gyan.FFmpeg (rồi mở lại cửa sổ)' : 'Cài ffmpeg bằng trình quản lý gói');
+  fails += ff ? (ok(`ffmpeg${ff.toLowerCase().startsWith(path.join(ROOT, 'bin').toLowerCase()) ? ' (kèm bộ cài)' : ''}`), 0) : bad('Chưa có ffmpeg', IS_WIN ? 'Chạy "TW Film Agent - cài lại thành phần", hoặc: winget install Gyan.FFmpeg (rồi mở lại cửa sổ)' : 'Cài ffmpeg bằng trình quản lý gói');
   if (!which('ffprobe')) fails += bad('Chưa có ffprobe (đi kèm ffmpeg)');
   const claude = which('claude');
   fails += claude ? (ok('Claude Code'), 0) : bad('Chưa cài Claude Code', 'npm install -g @anthropic-ai/claude-code');
@@ -67,7 +67,7 @@ export async function doctor({ fix = false } = {}) {
     vOk = vn.works(settings().vieneuDir);
   }
   const vieneuOk = () => vOk;
-  fails += vieneuOk() ? (ok(`VieNeu-TTS: ${settings().vieneuDir}`), 0) : bad('Chưa có VieNeu-TTS (giọng đọc tiếng Việt) hoặc chưa chạy được', 'Chạy: node tools/doctor.mjs --fix (hoặc "Phim HDSD TW - cài lại thành phần")');
+  fails += vieneuOk() ? (ok(`VieNeu-TTS: ${settings().vieneuDir}`), 0) : bad('Chưa có VieNeu-TTS (giọng đọc tiếng Việt) hoặc chưa chạy được', 'Chạy: node tools/doctor.mjs --fix (hoặc "TW Film Agent - cài lại thành phần")');
   if (vieneuOk()) fails += vn.modelReady() ? (ok(`Model VieNeu v3 Turbo (${vn.hfHome()})`), 0) : bad('Chưa tải model VieNeu v3 Turbo', 'Chạy: node tools/doctor.mjs --fix');
 
   const dist = path.join(ROOT, 'web', 'dist', 'index.html');

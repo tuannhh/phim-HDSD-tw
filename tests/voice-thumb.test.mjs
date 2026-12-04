@@ -66,3 +66,24 @@ test('form phim: thumbMode, thumbAt, autoDescribe được làm sạch', () => {
   assert.equal(g.publish.thumbAt, 0);
   assert.equal(g.publish.autoDescribe, true);
 });
+
+test('giọng Adam đã bỏ: không còn trong danh sách, phim cũ đang dùng đọc bằng giọng nam mặc định', () => {
+  assert.ok(!voices.all().some((v) => /Adam/.test(v.name)));
+  assert.equal(voices.PRESETS.length, 23);
+  assert.equal(voices.resolve('preset:Adam bựa'), voices.resolve('nam'));
+  assert.equal(voices.labelOf('preset:Adam'), voices.labelOf('nam'));
+  const f = films.create({ product: '', title: 'Dùng giọng Adam', voice: 'preset:Adam' });
+  assert.equal(f.voice, 'nam');
+  fs.writeFileSync(lib.P(f.slug).film, JSON.stringify({ ...f, voice: 'preset:Adam bựa' })); // phim lưu từ bản cũ
+  assert.equal(films.get(f.slug).voice, 'nam');
+});
+
+test('sửa phong cách giọng có sẵn: lưu riêng trên máy, trùng mặc định thì bỏ; tên giọng có sẵn không đổi được', () => {
+  assert.equal(voices.updateVoice('preset:Hải Đăng', { style: '  trầm   ấm ' }).style, 'trầm ấm');
+  assert.equal(voices.all().find((v) => v.id === 'preset:Hải Đăng').style, 'trầm ấm');
+  assert.equal(voices.updateVoice('preset:Hải Đăng', { style: '', name: 'Đổi tên' }).name, 'Hải Đăng');
+  assert.equal(voices.all().find((v) => v.id === 'preset:Hải Đăng').style, '');
+  voices.updateVoice('preset:Minh Đức', { style: 'tin tức' }); // trùng mặc định → không ghi đè
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(tmp, 'voices', 'phong-cach.json'), 'utf8')), {}); // Hải Đăng vốn không có phong cách → xoá trắng là về mặc định
+  assert.throws(() => voices.updateVoice('preset:Adam', { style: 'x' }), (e) => e.status === 404);
+});

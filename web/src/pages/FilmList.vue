@@ -52,14 +52,15 @@ const open = (r) => { location.hash = `#/phim/${r.slug}`; };
 const menu = [
   { key: 'make', label: 'Dựng phim', icon: 'player-play' },
   { key: 'edit', label: 'Sửa thông tin', icon: 'pencil' },
-  { key: 'delete', label: 'Xoá', icon: 'trash', danger: true, divider: true },
+  { key: 'sep', divider: true },
+  { key: 'delete', label: 'Xoá', icon: 'trash', danger: true },
 ];
 const removing = ref(null);
 const deleting = ref(false);
-async function onMenu(item, r) {
-  if (item.key === 'edit') location.hash = `#/phim/${r.slug}/sua`;
-  else if (item.key === 'delete') removing.value = r;
-  else if (item.key === 'make') {
+async function onMenu(key, r) { // MDropdownMenu phát key của mục
+  if (key === 'edit') location.hash = `#/phim/${r.slug}/sua`;
+  else if (key === 'delete') removing.value = r;
+  else if (key === 'make') {
     try { await post(`/api/films/${r.slug}/run`, { action: 'make' }); toast.success(`Đã thêm vào hàng đợi: dựng "${r.title}".`); load(); }
     catch (e) { toast.error(e.message); }
   }

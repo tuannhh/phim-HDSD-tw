@@ -1,4 +1,4 @@
-// Máy chủ web của Phim HDSD TW — http://localhost:4720 (cố định).
+// Máy chủ web của TW Film Agent — http://localhost:4720 (cố định).
 // - Chỉ nghe trên 127.0.0.1: trang web dùng trên chính máy này; điều khiển từ xa đi qua bot Telegram (không mở cổng).
 // - Chống trang web lạ gọi API (CSRF/DNS rebinding): kiểm Host, kiểm Origin, và mọi lệnh ghi phải có header "x-phim: 1".
 // - Việc nặng vào hàng đợi (tools/jobs.mjs), mỗi lúc chạy một việc.
@@ -418,7 +418,8 @@ on('PUT', '/api/voices/defaults', async (req) => {
   const pinned = ['nu', 'nam'].reduce((n, g) => n + (old[g] !== next[g] ? films.pinVoice(g, old[g]) : 0), 0);
   return { defaults: next, pinned };
 });
-on('PUT', '/api/voices/:id', async (req, q, m) => voices.renameClone(decodeURIComponent(m.id), await body(req)));
+// sửa thông tin giọng: giọng có sẵn chỉ sửa phong cách; giọng clone sửa tên, giới tính, vùng miền, phong cách
+on('PUT', '/api/voices/:id', async (req, q, m) => voices.updateVoice(decodeURIComponent(m.id), await body(req)));
 on('DELETE', '/api/voices/:id', (req, q, m) => {
   const id = decodeURIComponent(m.id);
   const d = voices.defaults();
@@ -559,11 +560,11 @@ export function main() {
   const server = http.createServer((req, res) => { handle(req, res); });
   server.requestTimeout = 0; // tải video nguồn lớn
   server.on('error', (e) => {
-    if (e.code === 'EADDRINUSE') { console.error(`Cổng ${PORT} đang bận — Phim HDSD TW đã chạy rồi? Mở http://localhost:${PORT}`); process.exit(2); }
+    if (e.code === 'EADDRINUSE') { console.error(`Cổng ${PORT} đang bận — TW Film Agent đã chạy rồi? Mở http://localhost:${PORT}`); process.exit(2); }
     throw e;
   });
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(`Phim HDSD TW ${VERSION}: http://localhost:${PORT}`);
+    console.log(`TW Film Agent ${VERSION}: http://localhost:${PORT}`);
     telegram.init({ port: PORT, runFilm, filmDetail });
     if (process.env.PHIM_AUTOSTART === '1') telegram.bootNotice();
     // máy mới cài: sinh sẵn câu mẫu các giọng để "Nghe thử" phát ngay, không phải chờ việc dựng phim

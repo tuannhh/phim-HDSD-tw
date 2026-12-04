@@ -1,4 +1,4 @@
-# 🧠 Memory Bank — Phim HDSD TW
+# 🧠 Memory Bank — TW Film Agent (trước đây: Phim HDSD TW)
 
 Thư mục này chứa toàn bộ tri thức về dự án. Người hoặc AI đọc hết các tệp ở đây sẽ làm tiếp được mà không cần hỏi lại.
 

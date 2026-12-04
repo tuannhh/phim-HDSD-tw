@@ -116,11 +116,45 @@ async function runTest() {
 }
 watch([testText, rows], () => { clearTimeout(testTimer); testTimer = setTimeout(runTest, 400); }, { deep: true });
 
-// từ có sẵn của ứng dụng (chỉ xem)
+// từ có sẵn của ứng dụng: hiện cách đọc đang dùng (theo từ điển chung trên trang); bấm Sửa → sửa cách đọc ngay tại dòng,
+// Lưu là ghi luôn vào từ điển chung (không đợi nút Lưu cuối trang). Sửa được nhiều lần; Khôi phục = bỏ cách đọc riêng.
 const showBuiltin = ref(false);
 const bq = ref('');
-const builtinShown = computed(() => builtin.value.filter((e) => !bq.value.trim() || fold(e.src).includes(fold(bq.value)) || fold(e.say).includes(fold(bq.value))));
-const overridden = computed(() => new Set(rows.value.map((r) => r.src.trim())));
+const current = computed(() => new Map(pack(rows.value).filter((r) => r.src && r.say).map((r) => [r.src, r.say])));
+const sayOf = (e) => current.value.get(e.src) ?? e.say;
+const changed = (e) => sayOf(e) !== e.say;
+const builtinShown = computed(() => builtin.value.filter((e) => !bq.value.trim() || fold(e.src).includes(fold(bq.value)) || fold(e.say).includes(fold(bq.value)) || fold(sayOf(e)).includes(fold(bq.value))));
+const bEdit = ref(null); // { src, say } dòng đang sửa
+const bError = ref('');
+const bSaving = ref(false);
+const bInput = () => document.querySelector('[data-bedit] input');
+function editBuiltin(e) { bEdit.value = { src: e.src, say: sayOf(e) }; bError.value = ''; nextTick(() => { bInput()?.focus(); bInput()?.select(); }); }
+/** ghi cách đọc mới của một từ có sẵn vào từ điển chung; say trùng cách đọc mặc định → bỏ khỏi từ điển chung */
+async function saveBuiltin(e, say) {
+  say = String(say ?? '').replace(/\s+/g, ' ').trim();
+  if (!say) { bError.value = 'Nhập cách đọc'; return nextTick(() => bInput()?.focus()); }
+  const restore = say === e.say;
+  const list = saved.value.entries;
+  const next = restore ? list.filter((x) => x.src !== e.src)
+    : list.some((x) => x.src === e.src) ? list.map((x) => (x.src === e.src ? { src: e.src, say } : x))
+    : [{ src: e.src, say }, ...list];
+  const wasClean = !dirty.value;
+  bSaving.value = true;
+  try {
+    const d = await put('/api/dictionary', { entries: next });
+    saved.value = { ...saved.value, ...d };
+    if (wasClean) rows.value = d.entries.map(row);
+    else { // còn sửa dở ở trên: chỉ cập nhật đúng từ này, giữ nguyên các dòng khác đang sửa
+      const i = rows.value.findIndex((r) => r.src.trim() === e.src);
+      if (restore) rows.value = rows.value.filter((r) => r.src.trim() !== e.src);
+      else if (i >= 0) rows.value[i].say = say;
+      else rows.value.unshift(row({ src: e.src, say }));
+    }
+    bEdit.value = null;
+    toast.success(restore ? `"${e.src}" đọc lại theo mặc định: ${e.say}.` : `Đã lưu: "${e.src}" đọc là "${say}".`);
+  } catch (err) { bError.value = err.message; nextTick(() => bInput()?.focus()); }
+  finally { bSaving.value = false; }
+}
 </script>
 
 <template>
@@ -182,19 +216,32 @@ const overridden = computed(() => new Set(rows.value.map((r) => r.src.trim())));
           <div class="flex items-center justify-between gap-3">
             <div>
               <h2 class="text-[16px] font-semibold">Từ có sẵn của ứng dụng ({{ builtin.length }} từ)</h2>
-              <p class="mt-1 text-[var(--mds-text-secondary)]">Cách đọc đã duyệt theo quy chuẩn TW, đi kèm ứng dụng. Muốn đọc khác: bấm "Sửa" để chép sang từ điển chung rồi sửa.</p>
+              <p class="mt-1 text-[var(--mds-text-secondary)]">Cách đọc đã duyệt theo quy chuẩn TW, đi kèm ứng dụng. Muốn đọc khác: bấm "Sửa", nhập cách đọc mới rồi bấm Lưu (lưu ngay, sửa lại được nhiều lần). "Khôi phục" để về cách đọc mặc định.</p>
             </div>
             <MButton variant="secondary" @click="showBuiltin = !showBuiltin">{{ showBuiltin ? 'Ẩn danh sách' : 'Xem danh sách' }}</MButton>
           </div>
           <div v-if="showBuiltin" class="mt-4">
             <div class="mb-2 w-[260px]"><MInput v-model="bq" placeholder="Tìm từ có sẵn" clearable /></div>
             <div class="max-h-[420px] overflow-y-auto rounded-lg border border-[var(--mds-border-light)]">
-              <div v-for="e in builtinShown" :key="e.src" class="flex items-center gap-3 border-b border-[var(--mds-border-light)] px-3 py-2 last:border-b-0">
-                <span class="w-[220px] shrink-0 font-medium">{{ e.src }}</span>
+              <div v-for="e in builtinShown" :key="e.src" class="flex min-h-[48px] items-center gap-3 border-b border-[var(--mds-border-light)] px-3 py-2 last:border-b-0">
+                <span class="w-[200px] shrink-0 font-medium">{{ e.src }}</span>
                 <MIcon name="arrow-right" :size="14" class="shrink-0 text-[var(--mds-text-muted)]" />
-                <span class="min-w-0 flex-1">{{ e.say }}</span>
-                <MTag v-if="overridden.has(e.src)" size="sm" color="brand">Đã ghi đè</MTag>
-                <MButton v-else variant="link" @click="add(e)">Sửa</MButton>
+                <template v-if="bEdit?.src === e.src">
+                  <div class="min-w-0 flex-1" data-bedit>
+                    <MInput v-model="bEdit.say" placeholder="Đọc là" :error="bError" :disabled="bSaving" @keydown.enter="saveBuiltin(e, bEdit.say)" @keydown.esc="bEdit = null" />
+                  </div>
+                  <MButton variant="secondary" :disabled="bSaving" @click="bEdit = null">Hủy</MButton>
+                  <MButton variant="primary" :loading="bSaving" @click="saveBuiltin(e, bEdit.say)">Lưu</MButton>
+                </template>
+                <template v-else>
+                  <span class="min-w-0 flex-1">
+                    {{ sayOf(e) }}
+                    <span v-if="changed(e)" class="ml-1 text-[12px] text-[var(--mds-text-muted)]">(mặc định: {{ e.say }})</span>
+                  </span>
+                  <MTag v-if="changed(e)" size="sm" color="brand">Đã sửa</MTag>
+                  <MButton variant="link" :disabled="bSaving" @click="editBuiltin(e)">Sửa</MButton>
+                  <MButton v-if="changed(e)" variant="link" :disabled="bSaving" @click="saveBuiltin(e, e.say)">Khôi phục</MButton>
+                </template>
               </div>
             </div>
           </div>

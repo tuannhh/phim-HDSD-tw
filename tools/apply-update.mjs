@@ -141,7 +141,7 @@ function registry(plan, log) {
     const norm = (p) => path.resolve(p).replace(/[\\/]+$/, '').toLowerCase();
     if (q.status !== 0 || !loc || norm(loc) !== norm(plan.root)) continue; // bộ cài khác thư mục (hoặc bản thử) — không ghi
     spawnSync('reg.exe', ['add', key, '/v', 'DisplayVersion', '/d', plan.to, '/f'], { windowsHide: true });
-    spawnSync('reg.exe', ['add', key, '/v', 'DisplayName', '/d', `Phim HDSD TW ${plan.to}`, '/f'], { windowsHide: true });
+    spawnSync('reg.exe', ['add', key, '/v', 'DisplayName', '/d', `TW Film Agent ${plan.to}`, '/f'], { windowsHide: true });
     log(`  ghi phiên bản ${plan.to} vào ${hive} (Cài đặt › Ứng dụng)`);
   }
 }
@@ -181,7 +181,7 @@ export async function main(planFile) {
   try { done.rollback(); log('  đã trả lại file cũ'); } catch (e) { log(`  trả lại file cũ lỗi: ${e.message}`); }
   result({ ok: false, error: `Bản ${plan.to} không mở được nên đã trả lại bản ${plan.from}. Chi tiết: ${logFile}` });
   run = start(plan, log);
-  log((await health(plan.port, plan.from, 60000, run?.dead)) ? `  bản ${plan.from} đã chạy lại.` : `  ! bản ${plan.from} chưa lên — mở lại ứng dụng bằng biểu tượng Phim HDSD TW.`);
+  log((await health(plan.port, plan.from, 60000, run?.dead)) ? `  bản ${plan.from} đã chạy lại.` : `  ! bản ${plan.from} chưa lên — mở lại ứng dụng bằng biểu tượng TW Film Agent.`);
   return 1;
 }
 

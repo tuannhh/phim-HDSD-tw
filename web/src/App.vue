@@ -55,10 +55,10 @@ const collapsed = ref(false);
 const go = (h) => { location.hash = h; };
 const search = ref('');
 
-// Tiêu đề tab trình duyệt: "<màn hình> - Phim HDSD TW" (quy ước MDS)
+// Tiêu đề tab trình duyệt: "<màn hình> - TW Film Agent" (quy ước MDS)
 watch(route, (r) => {
   const t = { list: 'Danh sách phim', form: r.slug ? 'Sửa thông tin phim' : 'Thêm phim', detail: 'Chi tiết phim', voices: 'Giọng đọc', dictionary: 'Từ điển cách đọc', usage: 'Thống kê token AI', settings: 'Thiết lập' }[r.page];
-  document.title = `${t} - Phim HDSD TW`;
+  document.title = `${t} - TW Film Agent`;
 }, { immediate: true });
 
 const booting = ref(true);
@@ -89,9 +89,10 @@ async function recheck() {
 const userMenu = computed(() => [
   { key: 'who', label: auth.value?.email || 'Tài khoản Claude Code', icon: 'user', disabled: true },
   ...(auth.value?.plan ? [{ key: 'plan', label: `Gói: ${auth.value.plan}`, icon: 'star', disabled: true }] : []),
-  { key: 'relogin', label: 'Đăng nhập tài khoản khác', icon: 'login', divider: true },
+  { key: 'sep', divider: true },
+  { key: 'relogin', label: 'Đăng nhập tài khoản khác', icon: 'login' },
 ]);
-function onUserMenu(item) { if (item.key === 'relogin') login(); }
+function onUserMenu(key) { if (key === 'relogin') login(); } // MDropdownMenu phát key của mục
 function openHelp() { window.open('https://github.com/sdctw-bot/misa-video-assets', '_blank', 'noopener'); }
 
 // ───── cập nhật ứng dụng: chấm đỏ ở nút "Tính năng mới" khi GitHub có bản mới; màn chờ lúc máy chủ khởi động lại
@@ -142,7 +143,7 @@ const reloadPage = () => location.reload();
   <div class="relative flex h-full flex-col overflow-hidden">
     <MHeaderBar
       variant="brand"
-      app-name="Phim HDSD TW"
+      app-name="TW Film Agent"
       :show-search="false"
       :user="user"
       :show-whats-new="true"
@@ -230,7 +231,7 @@ const reloadPage = () => location.reload();
         <template v-else>
           <MIcon name="alert-triangle" :size="32" class="mx-auto text-[var(--mds-danger)]" />
           <h2 id="restart-title" class="mt-4 text-[16px] font-semibold">{{ restart.phase === 'failed' ? 'Chưa cập nhật được' : 'Ứng dụng chưa mở lại' }}</h2>
-          <p class="mt-1 text-[var(--mds-text-secondary)]">{{ restart.phase === 'failed' ? restart.message : 'Đã quá 4 phút. Mở lại ứng dụng bằng biểu tượng Phim HDSD TW trên màn hình nền rồi tải lại trang này.' }}</p>
+          <p class="mt-1 text-[var(--mds-text-secondary)]">{{ restart.phase === 'failed' ? restart.message : 'Đã quá 4 phút. Mở lại ứng dụng bằng biểu tượng TW Film Agent trên màn hình nền rồi tải lại trang này.' }}</p>
           <div class="mt-5 flex justify-center gap-2">
             <MButton variant="secondary" @click="closeRestart">Đóng</MButton>
             <MButton v-if="restart.phase === 'timeout'" variant="primary" @click="reloadPage">Tải lại trang</MButton>

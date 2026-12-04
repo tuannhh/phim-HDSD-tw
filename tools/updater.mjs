@@ -1,8 +1,8 @@
 // Tự cập nhật ứng dụng từ GitHub Release (chỉ bản cài bằng bộ cài trên Windows; máy có .git cập nhật bằng git pull).
 // Mỗi release (tools/windows/build-installer.mjs dựng) có thêm:
 //   update.json                         { format, version, vieneuTag, lockHash, minFrom, app:{name,size,sha256}, modules:{…} }
-//   PhimHDSD-TW-app-<bản>.tar.gz          mã nguồn + giao diện đã build + .app-files.txt (vài MB)
-//   PhimHDSD-TW-modules-<lock>.tar.gz     node_modules (chỉ tải khi package-lock đổi)
+//   TWFilmAgent-app-<bản>.tar.gz          mã nguồn + giao diện đã build + .app-files.txt (vài MB)
+//   TWFilmAgent-modules-<lock>.tar.gz     node_modules (chỉ tải khi package-lock đổi)
 // check(): đọc release mới nhất, so phiên bản (6 giờ một lần + khi người dùng bấm "Kiểm tra"). Không tự tải.
 // apply(): (việc trong hàng đợi) tải gói, kiểm SHA-256, giải nén vào <ứng dụng>/.cap-nhat/<bản>/, ghi plan.json,
 //   mở tools/apply-update.mjs ngoài cây tiến trình của máy chủ rồi tắt máy chủ; script đó thay file, mở lại, lỗi thì trả bản cũ.
@@ -23,7 +23,7 @@ export const REPO = process.env.PHIM_UPDATE_REPO || 'tuannhh/phim-HDSD-tw';
 const FEED = process.env.PHIM_UPDATE_FEED || '';
 export const WORK = path.join(ROOT, '.cap-nhat');
 const RESULT = path.join(CONF_DIR, 'cap-nhat.json');
-const TASK = 'Phim HDSD TW';
+const TASK = 'Phim HDSD TW'; // tên tác vụ giữ như cũ (máy đã cài) — tools/autostart.mjs
 const REG_KEY = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{94115128-44C9-498C-9A61-E7A392A68EC9}_is1';
 const STARTUP_VBS = IS_WIN ? path.join(process.env.APPDATA ?? '', 'Microsoft/Windows/Start Menu/Programs/Startup/phim-hdsd-tw.vbs') : '';
 const UA = { 'user-agent': 'phim-hdsd-tw-updater', accept: 'application/vnd.github+json' };
@@ -77,7 +77,7 @@ async function latest() {
   if (!r.ok) throw new Error(`GitHub trả lỗi HTTP ${r.status}.`);
   const rel = await r.json();
   const assets = Object.fromEntries((rel.assets ?? []).map((a) => [a.name, a.browser_download_url]));
-  const installer = (rel.assets ?? []).find((a) => /^PhimHDSD-TW-Setup-.*\.exe$/i.test(a.name));
+  const installer = (rel.assets ?? []).find((a) => /^(TWFilmAgent|PhimHDSD-TW)-Setup-.*\.exe$/i.test(a.name));
   const base = { version: String(rel.tag_name ?? '').replace(/^v/i, ''), notes: String(rel.body ?? '').slice(0, 8000), publishedAt: rel.published_at, url: rel.html_url, assets, installer: installer ? { url: installer.browser_download_url, size: installer.size } : null };
   if (!assets['update.json']) return { ...base, manifest: null };
   const m = await fetch(assets['update.json'], { headers: { 'user-agent': UA['user-agent'] }, signal: AbortSignal.timeout(15000) });
