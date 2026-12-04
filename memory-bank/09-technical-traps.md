@@ -363,6 +363,12 @@ Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` v�
 **Nguyên nhân gốc rễ:** (1) Claude Code chưa từng được cài. (2) Thêm một lỗi từ 1.0.1: `fixWinPath()` viết khoá registry bằng chuỗi thường `'HKLM\SYSTEM\…'` có dấu \ đơn, JavaScript bỏ hết dấu \ (thành `HKLMSYSTEM…`) nên không bao giờ đọc được PATH trong registry — phần mềm cài sau khi máy chủ đã chạy không được thấy tới khi khởi động lại máy. Nguồn lỗi: sửa file bằng heredoc của Bash làm mất dấu \.
 **Cách xử lý:** Khoá registry dùng `String.raw`; thêm `%APPDATA%\npm` và `~\.local\bin` (chỗ npm -g và bộ cài riêng của Anthropic đặt claude). Trang đăng nhập có nút "Cài Claude Code" (`POST /api/auth/install`, việc `claude`): npm đi cùng Node.js đang chạy máy chủ cài vào `runtime/claude` rồi đưa lên đầu PATH, không cần mở lại. npm 11 chặn postinstall mặc định: thêm `--allow-scripts=@anthropic-ai/claude-code` (không có cờ vẫn chạy được nhờ `cli-wrapper.cjs`). Test `tests/platform-path.test.mjs`. Sửa file có dấu \ thì dùng Edit/Write, không dùng heredoc.
 
+## 40. Cài thử bộ cài trên máy phát triển làm app thật đổi thư mục dữ liệu
+
+**Triệu chứng:** Sau khi cài thử im lặng vào thư mục tạm (`/DIR=D:\tmp-phim-120`), app thật cổng 4720 mở ra không thấy phim nào.
+**Nguyên nhân:** Bộ cài chạy `setup.ps1 -DataDir {app}`; máy phát triển chưa từng chọn thư mục dữ liệu (dùng mặc định `<repo>/data`) nên setup ghi `dataDir/outputDir/modelDir` trỏ vào thư mục cài thử, vào CHUNG file `~/.config/phim-hdsd-tw/settings.json` với app thật. Máy TW không bị (mỗi máy một bản cài).
+**Cách xử lý:** Cài thử thì đặt biến `PHIM_CONFIG_DIR` riêng trước khi chạy bộ cài (setup kế thừa biến), hoặc chép `settings.json` ra trước rồi trả lại sau. Lần 04/12 đã trả lại bằng cách bỏ ba khoá trỏ vào thư mục tạm. Cũng nên chạy bản cài thử với PATH có `System32\WindowsPowerShell\v1.0` (app nay tự thêm thư mục hệ thống vào PATH).
+
 ## 36. Menu ⋯ (MDropdownMenu) bấm mục nào cũng ra hộp "Xoá", mục "Xoá" không hiện
 
 **Triệu chứng:** Trang Giọng đọc bấm "Sửa thông tin giọng" (hay "Đặt làm giọng mặc định") lại mở hộp "Xoá giọng clone?"; menu ⋯ ở danh sách phim, chi tiết phim, menu tài khoản không làm gì; mục "Xoá"/"Xoá phim" không có trong menu, chỉ thấy một đường kẻ.

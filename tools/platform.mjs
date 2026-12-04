@@ -153,6 +153,13 @@ export function fixWinPath() {
   if (extra.length) process.env.PATH = [...cur, ...new Set(extra)].join(';');
 }
 if (IS_WIN && process.env.PHIM_NO_PATH_FIX !== '1') fixWinPath();
+// thư mục hệ thống luôn có trong PATH: nhiều chỗ gọi thẳng powershell.exe, reg.exe (PATH lạ thì trang Thiết lập lỗi "reading 'trim'")
+if (IS_WIN) {
+  const sys = process.env.SystemRoot ?? 'C:\\Windows';
+  const have = new Set((process.env.PATH ?? '').split(';').map((p) => p.toLowerCase().replace(/[\\/]+$/, '')));
+  const add = [path.join(sys, 'System32'), sys, path.join(sys, 'System32', 'WindowsPowerShell', 'v1.0')].filter((p) => !have.has(p.toLowerCase()) && fs.existsSync(p));
+  if (add.length) process.env.PATH = [...(process.env.PATH ?? '').split(';').filter(Boolean), ...add].join(';');
+}
 
 /** Công cụ đi kèm bộ cài đứng ĐẦU PATH, thắng bản cài ngoài (kể cả link winget hỏng):
  *  <ứng dụng>/bin (ffmpeg, ffprobe), runtime/node (Node.js + npm), runtime/git/cmd (MinGit), runtime/claude (Claude Code cài bằng npm đi kèm) */

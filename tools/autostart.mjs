@@ -82,7 +82,7 @@ function elevate(action, extra = {}) {
 }
 export function bootStatus() {
   if (!IS_WIN) return { supported: false, on: false };
-  const out = ps(`$t = Get-ScheduledTask -TaskName '${TASK}' -ErrorAction SilentlyContinue; if ($t) { [string]$t.State + '|' + [string]$t.Principal.LogonType }`).stdout.trim();
+  const out = (ps(`$t = Get-ScheduledTask -TaskName '${TASK}' -ErrorAction SilentlyContinue; if ($t) { [string]$t.State + '|' + [string]$t.Principal.LogonType }`).stdout ?? '').trim();
   const [state, logon] = out ? out.split('|') : [];
   let here = false;
   try { here = JSON.parse(fs.readFileSync(BOOT_CONF, 'utf8')).root === ROOT; } catch { /* chưa có */ }
@@ -100,7 +100,7 @@ export async function bootDisable() {
   fs.rmSync(BOOT_CONF, { force: true });
   return { ...status(), boot: bootStatus() };
 }
-const serverAlive = () => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `if (Get-NetTCPConnection -LocalPort ${PORT} -State Listen -ErrorAction SilentlyContinue) { 'yes' }`]).stdout.includes('yes');
+const serverAlive = () => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `if (Get-NetTCPConnection -LocalPort ${PORT} -State Listen -ErrorAction SilentlyContinue) { 'yes' }`]).stdout?.includes('yes') ?? false;
 
 export function supported() {
   if (process.platform === 'darwin' || IS_WIN) return { ok: true };
