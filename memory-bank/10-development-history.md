@@ -154,3 +154,4 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - **Sinh kịch bản từ trang help ngay trên form**: bấm là AI chạy, tiến độ hiện tại chỗ, xong lời thoại hiện trong ô sửa được; Lưu là ghi vào kịch bản phim.
 
 **Test:** thêm `tests/drive-client.test.mjs`. Tổng 72/72 test qua. Thử trên bản chép cổng 4741 với dữ liệu tạm: sửa kịch bản trên form và lưu (giữ id câu cũ), sinh kịch bản cho phim mới (ở lại form, dừng việc thì báo "Đã dừng sinh kịch bản"), từ điển gom hoa/thường, vạch đỏ clone theo đoạn chọn. Chưa chạy trọn một bộ đóng gói (chỉ thử `--chi-runtime`: tải Node.js, MinGit, kiểm SHA, chạy được node/npm/git).
+- **Máy TW báo chưa đăng nhập, cmd không có lệnh claude** (bẫy #39): bản 1.1.1 chưa cài được Claude Code vì thiếu Node.js/winget. Trang đăng nhập thêm nút "Cài Claude Code" (cài ngay trong ứng dụng, tiến độ ở dải việc); sửa lỗi đọc PATH từ registry có từ 1.0.1. Tổng 74/74 test.

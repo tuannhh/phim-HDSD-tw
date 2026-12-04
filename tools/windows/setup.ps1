@@ -90,7 +90,7 @@ try {
   if (-not (Have 'claude')) {
     # cai rieng trong thu muc ung dung bang npm di kem (khong can quyen quan tri, khong can winget)
     Write-Host 'Tai Claude Code (khoang 200 MB)...'
-    npm install -g --prefix "$ClaudeDir" --no-fund --no-audit @anthropic-ai/claude-code
+    npm install -g --prefix "$ClaudeDir" --no-fund --no-audit --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code
     Refresh-Path
   }
   # chua cai duoc (mat mang): van cai tiep cac phan khac; doctor bao thieu, chay lai setup.cmd khi co mang

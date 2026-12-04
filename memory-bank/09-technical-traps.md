@@ -357,6 +357,12 @@ Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` v�
 **Nguyên nhân:** `GlobalMemoryStatusEx.ullTotalPhys` là RAM Windows dùng được (đã trừ phần dành cho phần cứng, card đồ hoạ tích hợp), khoảng 15,2 GB, làm tròn xuống thành 15.
 **Cách xử lý:** Đọc RAM lắp đặt bằng `GetPhysicallyInstalledSystemMemory` (KB), dự phòng `GlobalMemoryStatusEx` làm tròn lên. Theo yêu cầu người dùng chỉ so với mức tối thiểu 8 GB, bỏ câu hỏi 16 GB. Inno Pascal: `BOOL and (KB > 0)` báo "Type mismatch", tách thành hai `if` lồng nhau.
 
+## 39. Máy TW: "'claude' is not recognized", ứng dụng báo chưa đăng nhập / chưa cài Claude Code
+
+**Triệu chứng:** Máy cài bằng bộ cài 1.1.1 không có winget: setup dừng ở "Chua co Node.js va may khong co winget", nên bước cài Claude Code (npm -g) không chạy. Mở cmd gõ `claude auth login` báo không có lệnh; trang ứng dụng mãi ở cổng đăng nhập.
+**Nguyên nhân gốc rễ:** (1) Claude Code chưa từng được cài. (2) Thêm một lỗi từ 1.0.1: `fixWinPath()` viết khoá registry bằng chuỗi thường `'HKLM\SYSTEM\…'` có dấu \ đơn, JavaScript bỏ hết dấu \ (thành `HKLMSYSTEM…`) nên không bao giờ đọc được PATH trong registry — phần mềm cài sau khi máy chủ đã chạy không được thấy tới khi khởi động lại máy. Nguồn lỗi: sửa file bằng heredoc của Bash làm mất dấu \.
+**Cách xử lý:** Khoá registry dùng `String.raw`; thêm `%APPDATA%\npm` và `~\.local\bin` (chỗ npm -g và bộ cài riêng của Anthropic đặt claude). Trang đăng nhập có nút "Cài Claude Code" (`POST /api/auth/install`, việc `claude`): npm đi cùng Node.js đang chạy máy chủ cài vào `runtime/claude` rồi đưa lên đầu PATH, không cần mở lại. npm 11 chặn postinstall mặc định: thêm `--allow-scripts=@anthropic-ai/claude-code` (không có cờ vẫn chạy được nhờ `cli-wrapper.cjs`). Test `tests/platform-path.test.mjs`. Sửa file có dấu \ thì dùng Edit/Write, không dùng heredoc.
+
 ## 36. Menu ⋯ (MDropdownMenu) bấm mục nào cũng ra hộp "Xoá", mục "Xoá" không hiện
 
 **Triệu chứng:** Trang Giọng đọc bấm "Sửa thông tin giọng" (hay "Đặt làm giọng mặc định") lại mở hộp "Xoá giọng clone?"; menu ⋯ ở danh sách phim, chi tiết phim, menu tài khoản không làm gì; mục "Xoá"/"Xoá phim" không có trong menu, chỉ thấy một đường kẻ.

@@ -86,6 +86,20 @@ async function recheck() {
   try { await loadAuth(true); if (!ready.value) toast.warning('Claude Code vẫn chưa đăng nhập.'); } catch (e) { toast.error(e.message); }
   finally { checking.value = false; }
 }
+// máy chưa có Claude Code (setup lỗi giữa chừng): cài ngay trong ứng dụng, xong tự kiểm tra lại
+const installingClaude = computed(() => [store.job.current, ...store.job.queue].some((j) => j?.kind === 'claude'));
+const startingInstall = ref(false);
+async function installClaude() {
+  startingInstall.value = true;
+  try { await post('/api/auth/install'); toast.info('Đang cài Claude Code (khoảng 200 MB), xem tiến độ ở dải dưới cùng.'); }
+  catch (e) { toast.error(e.hint ? `${e.message} ${e.hint}` : e.message); }
+  finally { startingInstall.value = false; }
+}
+watch(() => store.job.last, async (j) => {
+  if (j?.kind !== 'claude') return;
+  if (j.state === 'done') { await loadAuth(true); toast.success('Đã cài Claude Code. Bấm "Đăng nhập Claude Code".'); }
+  else if (j.state === 'error') toast.error(j.hint ? `${j.error} ${j.hint}` : j.error);
+});
 const userMenu = computed(() => [
   { key: 'who', label: auth.value?.email || 'Tài khoản Claude Code', icon: 'user', disabled: true },
   ...(auth.value?.plan ? [{ key: 'plan', label: `Gói: ${auth.value.plan}`, icon: 'star', disabled: true }] : []),
@@ -191,13 +205,17 @@ const reloadPage = () => location.reload();
               <img src="/logo-misa.png" alt="MISA" class="mx-auto h-12 w-auto" />
               <h1 class="mt-5 text-[20px] font-semibold leading-7">Đăng nhập Claude Code để bắt đầu</h1>
               <p class="mt-2 text-[var(--mds-text-muted)]">
-                <template v-if="!auth?.installed">Máy này chưa cài Claude Code. Chạy <b>setup.cmd</b> trong thư mục ứng dụng (hoặc <code>npm install -g @anthropic-ai/claude-code</code>) rồi bấm Kiểm tra lại.</template>
+                <template v-if="!auth?.installed">Máy này chưa cài Claude Code (lần cài trước chưa xong bước này). Bấm <b>Cài Claude Code</b>: ứng dụng tự tải khoảng 200 MB, xong thì đăng nhập.</template>
                 <template v-else>Ứng dụng dùng tài khoản Claude Code của anh/chị để AI viết kịch bản, xem video quay màn hình và dựng phim. Bấm Đăng nhập, một cửa sổ sẽ mở trình duyệt để đăng nhập; xong quay lại đây bấm Kiểm tra lại.</template>
               </p>
               <p v-if="auth?.error" class="mt-2 text-[12px] text-[var(--mds-danger)]">{{ auth.error }}</p>
               <div class="mt-6 flex justify-center gap-2">
                 <MButton variant="secondary" :loading="checking" @click="recheck">Kiểm tra lại</MButton>
-                <MButton v-if="auth?.installed" variant="primary" :loading="loggingIn" @click="login">
+                <MButton v-if="!auth?.installed" variant="primary" :loading="startingInstall || installingClaude" :disabled="installingClaude" @click="installClaude">
+                  <template #icon><MIcon name="cloud-download" :size="16" /></template>
+                  {{ installingClaude ? 'Đang cài Claude Code…' : 'Cài Claude Code' }}
+                </MButton>
+                <MButton v-else variant="primary" :loading="loggingIn" @click="login">
                   <template #icon><MIcon name="login" :size="16" /></template>
                   Đăng nhập Claude Code
                 </MButton>

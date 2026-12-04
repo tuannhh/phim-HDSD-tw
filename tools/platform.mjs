@@ -131,16 +131,23 @@ function wingetBins() {
   }
   return out;
 }
+/** chỗ Claude Code hay nằm khi cài ngoài ứng dụng: npm -g (%APPDATA%\npm), bộ cài riêng của Anthropic (~\.local\bin) */
+export const CLAUDE_HOMES = () => [
+  path.join(process.env.APPDATA ?? path.join(os.homedir(), 'AppData/Roaming'), 'npm'),
+  path.join(os.homedir(), '.local', 'bin'),
+];
 export function fixWinPath() {
   if (!IS_WIN) return;
   const cur = (process.env.PATH ?? '').split(';').filter(Boolean);
-  const key = (p) => p.toLowerCase().replace(/[\/]+$/, '');
+  const key = (p) => p.toLowerCase().replace(/[\\/]+$/, '');
   const seen = new Set(cur.map(key));
   const links = path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData/Local'), 'Microsoft/WinGet/Links');
   const extra = [
-    ...regPath('HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').split(';'),
-    ...regPath('HKCU\Environment').split(';'),
+    // String.raw: khoá registry có dấu \ (chuỗi thường làm mất hết dấu \, đọc sai khoá — lỗi từ 1.0.1, bẫy #39)
+    ...regPath(String.raw`HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment`).split(';'),
+    ...regPath(String.raw`HKCU\Environment`).split(';'),
     links, path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'nodejs'), ...wingetBins(),
+    ...CLAUDE_HOMES(),
   ].map((p) => p.trim()).filter((p) => p && !p.includes('%') && !seen.has(key(p)) && fs.existsSync(p));
   for (const p of extra) seen.add(key(p));
   if (extra.length) process.env.PATH = [...cur, ...new Set(extra)].join(';');
@@ -157,8 +164,10 @@ const bundled = [
   [path.join(RUNTIME, 'git', 'cmd'), 'git.exe'],
   [path.join(RUNTIME, 'claude'), 'claude.cmd'],
 ].filter(([d, f]) => isFile(path.join(d, f))).map(([d]) => d);
-if (bundled.length) {
-  const low = new Set(bundled.map((d) => d.toLowerCase()));
+/** đưa các thư mục lên đầu PATH của tiến trình (bỏ bản trùng) */
+export function pathFirst(...dirs) {
+  const low = new Set(dirs.map((d) => d.toLowerCase()));
   const cur = (process.env.PATH ?? '').split(path.delimiter).filter((p) => p && !low.has(p.toLowerCase()));
-  process.env.PATH = [...bundled, ...cur].join(path.delimiter);
+  process.env.PATH = [...dirs, ...cur].join(path.delimiter);
 }
+if (bundled.length) pathFirst(...bundled);

@@ -47,6 +47,7 @@
 | PUT | /api/settings/ai | model/effort từng vai trò |
 | POST | /api/assets/sync | tải lại kho logo/intro/outro. Máy chủ còn tự hỏi commit mới của kho (lúc mở + 6 giờ một lần, `assets.checkRemote`, `status().behind`) và tự cập nhật trước mỗi lần dựng nếu kho cũ hơn (`assets.refresh`, lỗi không chặn dựng) |
 | GET | /api/assets/logo/:file | logo sản phẩm trong kho |
+| POST | /api/auth/install | máy chưa có Claude Code: đưa việc `claude` vào hàng đợi (cài bằng npm đi cùng Node.js của máy chủ vào `runtime/claude`); đã có thì 409 |
 | POST | /api/drive/client · connect · disconnect · forget; GET /api/drive/callback | OAuth Google Drive (loopback). `status.builtin`: đang dùng OAuth client đi kèm bộ cài (`config/google-oauth.json`), TW chưa dán client riêng |
 | POST | /api/vimeo/token · disconnect; PUT /api/vimeo/defaults | Vimeo |
 | POST | /api/youtube/connect · disconnect; GET /api/youtube/callback; PUT /api/youtube/defaults | YouTube (OAuth loopback dùng chung OAuth client với Drive, quyền `youtube.upload` + `youtube.readonly`; `tools/web/youtube.mjs`) |

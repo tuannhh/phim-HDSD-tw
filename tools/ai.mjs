@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { which, spawnBin, spawnBinSync, IS_WIN, ROOT } from './platform.mjs';
+import { which, spawnBin, spawnBinSync, IS_WIN, ROOT, pathFirst } from './platform.mjs';
+import { run } from './lib.mjs';
 import { readConf, writeConf, projectsDir, dataDir } from './config.mjs';
 import * as usage from './usage.mjs';
 import { jobContext } from './jobs.mjs';
@@ -70,7 +71,7 @@ export const loginLine = (cmd) => `/d /c start "Dang nhap Claude Code" cmd /k "$
 // Chạy trong cửa sổ console riêng vì quy trình đăng nhập có thể cần dán mã.
 export function openLogin() {
   const bin = BIN();
-  if (!bin) throw Object.assign(new Error('Máy chưa cài Claude Code. Chạy setup.cmd hoặc: npm install -g @anthropic-ai/claude-code'), { status: 409 });
+  if (!bin) throw Object.assign(new Error('Máy chưa cài Claude Code. Bấm "Cài Claude Code" ở trang đăng nhập của ứng dụng.'), { status: 409 });
   cache = { at: 0, v: null };
   if (IS_WIN) {
     // Tự ghép dòng lệnh (windowsVerbatimArguments): để Node tự thêm ngoặc kép thì tiêu đề "Dang nhap Claude Code" bị bọc
@@ -82,6 +83,22 @@ export function openLogin() {
     ch.unref();
   }
   return { opened: true };
+}
+
+// ───────── cài Claude Code ngay trong ứng dụng (khi setup chưa cài được: mất mạng, máy thiếu Node.js/winget ở bản 1.1.1…)
+// Dùng npm đi cùng chính Node.js đang chạy máy chủ, cài vào <ứng dụng>/runtime/claude như setup.ps1 — không cần quyền quản trị.
+export const CLAUDE_DIR = path.join(ROOT, 'runtime', 'claude');
+export async function installClaude({ log = console.log, signal } = {}) {
+  const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  if (!fs.existsSync(npmCli)) throw Object.assign(new Error('Không thấy npm đi cùng Node.js của ứng dụng.'), { hint: 'Chạy "TW Film Agent - cài lại thành phần" (setup.cmd) để cài lại Node.js và Claude Code.' });
+  log('Đang tải Claude Code (khoảng 200 MB)…');
+  const code = await run(process.execPath, [npmCli, 'install', '-g', '--prefix', CLAUDE_DIR, '--no-fund', '--no-audit', '--allow-scripts=@anthropic-ai/claude-code', '@anthropic-ai/claude-code'], { onLine: log, signal });
+  const bin = path.join(CLAUDE_DIR, IS_WIN ? 'claude.cmd' : path.join('bin', 'claude'));
+  if (code !== 0 || !fs.existsSync(bin)) throw Object.assign(new Error(`Chưa cài được Claude Code (npm thoát với mã ${code}).`), { hint: 'Kiểm tra mạng (máy cần vào được registry.npmjs.org) rồi bấm cài lại.' });
+  pathFirst(path.dirname(bin));
+  cache = { at: 0, v: null };
+  log('✓ Đã cài Claude Code. Bấm "Đăng nhập Claude Code" để đăng nhập.');
+  return { bin };
 }
 
 // ───────── chạy claude -p

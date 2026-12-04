@@ -194,6 +194,11 @@ const on = (method, pattern, fn) => routes.push({ method, re: new RegExp(`^${pat
 on('GET', '/api/health', () => ({ ok: true, version: VERSION, busy: jobs.busy() }));
 on('GET', '/api/auth', (req, q) => ai.authStatus({ fresh: q.get('fresh') === '1' }));
 on('POST', '/api/auth/login', () => ai.openLogin());
+// máy chưa có Claude Code (setup lỗi giữa chừng): cài ngay từ trang đăng nhập, tiến độ ở dải việc dưới cùng
+on('POST', '/api/auth/install', () => {
+  if (ai.authStatus({ fresh: true }).installed) throw new HttpError(409, 'Máy đã có Claude Code. Bấm "Đăng nhập Claude Code".');
+  return jobs.findActive('claude') ?? jobs.enqueue({ kind: 'claude', front: true, title: 'Cài Claude Code', run: (ctx) => ai.installClaude(ctx) });
+});
 
 on('GET', '/api/meta', () => ({
   version: VERSION, products: assets.products().map(({ name, file }) => ({ name, file })), assets: assets.status(), voices: voices.all(), defaults: voices.defaults(), builtinDefaults: voices.DEFAULT_BY_GENDER,
