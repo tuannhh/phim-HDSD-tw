@@ -7,6 +7,7 @@ import { projectsDir, dataDir } from './config.mjs';
 import { logoFor } from './assets.mjs';
 import * as voices from './voices.mjs';
 import { cleanMask } from './mask.mjs';
+import { MODES as THUMB_MODES } from './thumb.mjs';
 
 const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 const bool = (v, d) => (typeof v === 'boolean' ? v : d);
@@ -88,6 +89,11 @@ function clean(input, partial = false) {
       // YouTube: tiêu đề ≤ 100 ký tự, mô tả ≤ 5000; trống = dùng chung tiêu đề/mô tả Vimeo
       youtubeTitle: str(x.youtubeTitle, 100), youtubeDescription: String(x.youtubeDescription ?? '').slice(0, 5000),
       youtubePrivacy: YT_PRIVACY.includes(x.youtubePrivacy) ? x.youtubePrivacy : '',
+      // thumbnail khi tự đẩy lên (tools/thumb.mjs): intro | frame (giây thumbAt) | upload | none; '' = phim cũ, tự đoán
+      thumbMode: THUMB_MODES.includes(x.thumbMode) ? x.thumbMode : '',
+      thumbAt: Math.max(0, Math.min(36000, Math.round((+x.thumbAt || 0) * 10) / 10)),
+      // mô tả trống lúc đẩy lên → AI viết từ lời thoại (mặc định bật)
+      autoDescribe: bool(x.autoDescribe, true),
     };
   }
   return o;
@@ -141,6 +147,23 @@ export function update(slug, input) {
   if ((o.sourcePath !== undefined && o.sourcePath !== f.sourcePath) || (o.sourceFile !== undefined && o.sourceFile !== (f.sourceFile ?? ''))) delete next.video;
   writeJSON(P(slug).film, next);
   return next;
+}
+
+/** sửa một vài trường xuất bản (giữ các trường khác) */
+export const patchPublish = (slug, patch) => update(slug, { publish: { ...get(slug).publish, ...patch } });
+
+/** trước khi đổi giọng mặc định nữ/nam: phim đang theo "giọng mặc định" mà ĐÃ có lời đọc thì giữ đúng giọng cũ
+ *  (ghi id giọng cụ thể), để sửa một câu sau này không đổi giọng cả phim. Phim chưa sinh lời đọc thì theo giọng mặc định mới. */
+export function pinVoice(gender, voiceId) {
+  let n = 0;
+  for (const s of list()) {
+    const p = P(s.slug);
+    const f = readJSON(p.film, null);
+    if (!f || (f.voice || 'nu') !== gender || f.voiceSource === 'upload' || !exists(path.join(p.voice, 'manifest.json'))) continue;
+    writeJSON(p.film, { ...f, voice: voiceId });
+    n++;
+  }
+  return n;
 }
 
 /** xoá phim: chuyển cả thư mục vào <dữ liệu>/.thung-rac (không xoá hẳn) */

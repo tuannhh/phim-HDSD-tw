@@ -17,13 +17,19 @@
 | PUT | /api/films/:slug/script | `{ lines:[{id,text,say?}], pronounce? }` |
 | POST | /api/films/:slug/run | `{ action: make\|replan\|script\|voice\|fix\|remask\|render\|drive\|vimeo\|youtube\|thumb, note?, mode? }` (remask = AI che lại theo lựa chọn che mới, dùng `aiFix` với góp ý tự sinh; thumb = cập nhật ảnh thumbnail cho video đã đẩy Vimeo/YouTube) → job; 409 nếu phim đã có việc |
 | POST / PUT / DELETE | /api/films/:slug/voice-upload | voice thu sẵn: tải file lên (≤ 500 MB, tự cắt theo câu) / `{auto:true}` hoặc `{cuts}` / xoá và quay về VieNeu (`tools/steps/voice-upload.mjs`) |
-| POST / DELETE | /api/films/:slug/thumbnail[?name=] · /thumbnail/frame `{t}` | ảnh thumbnail: tải ảnh (≤ 10 MB) hoặc lấy khung hình giây t → JPEG 1280×720 ≤ 2 MB (`tools/thumb.mjs`) |
+| POST / DELETE | /api/films/:slug/thumbnail[?name=] · /thumbnail/frame `{t}` \| `{intro:true}` | ảnh thumbnail → JPEG 1280×720 ≤ 2 MB (`tools/thumb.mjs`), đồng thời ghi `publish.thumbMode`: tải ảnh (≤ 10 MB) → `upload`; khung giây t → `frame` + `thumbAt`; `{intro:true}` → `intro` (chụp ngay nếu đã có video); DELETE → `none` |
 | POST | /api/films/:slug/upload?kind=script\|source\|logo\|music&name= | body là nội dung file (giới hạn 50 MB / 8 GB / 10 MB / 60 MB) |
 | DELETE | /api/films/:slug/upload?name= | gỡ file đã tải lên |
 | GET | /api/films/:slug/file?p=video\|logo\|music\|stills/s_X.jpg\|voice/<id>[&dl=1] | hỗ trợ Range |
 | GET | /api/films/:slug/video/<tên phim>.mp4[?dl=1] | video thành phẩm; tên trong đường dẫn + `content-disposition` = tên phim (nút tải của trình phát video không ra "file") |
 | POST | /api/films/:slug/reveal | mở Explorer tới file phim |
-| POST | /api/films/:slug/suggest | AI gợi ý mô tả Vimeo |
+| POST | /api/films/:slug/suggest | AI gợi ý mô tả Vimeo/YouTube (`pipeline.describe`, cũng dùng khi tự đẩy mà mô tả trống) |
+| GET / PUT | /api/dictionary | từ điển chung `{ entries, updatedAt, max, builtin }` / lưu `{ entries }` (400 kèm số dòng khi trùng từ, thiếu vế) |
+| POST | /api/dictionary/merge | `{ entries }` thêm/ghi đè vài từ (nút "Đưa vào từ điển chung" ở tab Kịch bản) |
+| GET | /api/dictionary/from-films | cách đọc riêng của các phim mà từ điển chưa có `{ entries: [{ src, say, films }] }` |
+| POST | /api/dictionary/preview | `{ text, entries }` → `{ say, warnings }`: câu máy sẽ đọc theo từ điển đang soạn |
+| GET | /api/update[?fresh=1] | bản mới trên GitHub Release `{ current, latest, available, canApply, needModules, needInstaller, size, notes, reason, error, mode: git\|release\|unsupported, last }` (`tools/updater.mjs`, giữ 10 phút) |
+| POST | /api/update/apply | việc `update`: tải gói, kiểm SHA-256, tắt máy chủ để `apply-update.mjs` thay file rồi mở lại; 409 khi có việc đang chạy/chờ |
 | GET | /api/usage?days=n | thống kê token AI: `{ total, perMake, byRole, byModel, films, runs }` (days=0: toàn bộ) |
 | GET | /api/usage.csv | mỗi lần gọi AI một dòng (UTF-8 có BOM), có cột gói và % hạn mức |
 | GET | /api/usage/limits[?fresh=1] | gói + % hạn mức 5 giờ / tuần hiện tại của tài khoản trên máy `{ plan, label, convertible, now }` (đo bằng một câu Haiku, giữ 2 phút) |
@@ -34,11 +40,12 @@
 | POST | /api/voices/draft?name= | body là file giọng mẫu (≤ 60 MB, ≤ 3 phút) → bản nháp `{ token, duration, start, end, peaks[600], denoiseOptions, min, max }` (`tools/voice-sample.mjs`) |
 | POST | /api/voices/draft/:token/preview | `{ start, end, denoise: off\|ai\|strong }` → cắt + khử ồn thành bản nghe thử (chạy ngay, không qua hàng đợi; 409 nếu nháp đang xử lý) |
 | GET / DELETE | /api/voices/draft/:token[/audio?p=src\|preview] | nghe file gốc / bản nghe thử (Range) · xoá nháp |
-| PUT / DELETE | /api/voices/:id | đổi tên / xoá giọng clone (409 nếu phim đang dùng) |
+| PUT | /api/voices/defaults | `{ nu?, nam? }` (null = về mặc định ứng dụng) → `{ defaults, pinned }`; phim đang theo giọng mặc định và đã sinh lời được ghim giọng cũ (`films.pinVoice`) để không bị đọc lại bằng giọng khác. Đặt TRƯỚC route `/api/voices/:id` |
+| PUT / DELETE | /api/voices/:id | đổi tên / xoá giọng clone (409 nếu phim đang dùng hoặc đang là giọng mặc định) |
 | GET / POST | /api/voices/:id/sample | nghe câu mẫu / yêu cầu đọc câu mẫu (POST trả `{ready}` hoặc job + `behind`: tên việc đang chạy phải chờ) |
 | GET / PUT | /api/settings | thiết lập + thông tin máy (CPU, RAM, GPU, ổ trống) |
 | PUT | /api/settings/ai | model/effort từng vai trò |
-| POST | /api/assets/sync | tải lại kho logo/intro/outro |
+| POST | /api/assets/sync | tải lại kho logo/intro/outro. Máy chủ còn tự hỏi commit mới của kho (lúc mở + 6 giờ một lần, `assets.checkRemote`, `status().behind`) và tự cập nhật trước mỗi lần dựng nếu kho cũ hơn (`assets.refresh`, lỗi không chặn dựng) |
 | GET | /api/assets/logo/:file | logo sản phẩm trong kho |
 | POST | /api/drive/client · connect · disconnect · forget; GET /api/drive/callback | OAuth Google Drive (loopback) |
 | POST | /api/vimeo/token · disconnect; PUT /api/vimeo/defaults | Vimeo |

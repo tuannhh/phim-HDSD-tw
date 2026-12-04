@@ -2,7 +2,7 @@
 // Mỗi giọng clone: meta.json { id, name, gender, region, note, createdAt }, original.*, ref.wav, sample.wav.
 import fs from 'node:fs';
 import path from 'node:path';
-import { voicesDir, VIENEU_PY, settings, pyEnv } from './config.mjs';
+import { voicesDir, VIENEU_PY, settings, saveSettings, pyEnv } from './config.mjs';
 import { readJSON, writeJSON, slugify, exists, run } from './lib.mjs';
 import { ROOT } from './platform.mjs';
 import { normalize } from './tts/normalize.mjs';
@@ -21,8 +21,31 @@ export const PRESETS = [
   ['Thùy Dung', 'nu', 'nam', 'tin tức'], ['Thục Đoan', 'nu', 'nam', 'kể chuyện'], ['Mỹ Duyên', 'nu', 'nam', 'đọc truyện'], ['Kim Thanh', 'nu', 'nam', ''],
 ].map(([name, gender, region, style]) => ({ id: `preset:${name}`, name, gender, region, style, kind: 'preset' }));
 
-// mặc định theo giới tính (đã duyệt với TW: Trúc Ly nữ miền Bắc trẻ trung; nam chọn Hải Đăng giọng tự nhiên)
+// mặc định theo giới tính khi máy chưa chọn (đã duyệt với TW: Trúc Ly nữ miền Bắc trẻ trung; nam chọn Hải Đăng giọng tự nhiên).
+// TW đổi được ở trang Giọng đọc (settings.json → voiceDefaults); giọng đã chọn bị xoá thì quay về bản này.
 export const DEFAULT_BY_GENDER = { nu: 'preset:Trúc Ly', nam: 'preset:Hải Đăng' };
+/** giọng mặc định nữ/nam đang dùng trên máy: { nu: id, nam: id } */
+export function defaults() {
+  const s = settings().voiceDefaults ?? {};
+  const list = all();
+  const ok = (g) => list.some((v) => v.id === s[g] && v.gender === g);
+  return { nu: ok('nu') ? s.nu : DEFAULT_BY_GENDER.nu, nam: ok('nam') ? s.nam : DEFAULT_BY_GENDER.nam };
+}
+/** đổi giọng mặc định; patch = { nu?: id, nam?: id } (null = quay về giọng mặc định của ứng dụng). Trả defaults() mới. */
+export function setDefaults(patch) {
+  const cur = { ...(settings().voiceDefaults ?? {}) };
+  const list = all();
+  for (const g of ['nu', 'nam']) {
+    if (patch?.[g] === undefined) continue;
+    if (patch[g] === null || patch[g] === DEFAULT_BY_GENDER[g]) { delete cur[g]; continue; }
+    const v = list.find((x) => x.id === patch[g]);
+    if (!v) throw Object.assign(new Error('Không có giọng này.'), { status: 404 });
+    if (v.gender !== g) throw Object.assign(new Error(`"${v.name}" là giọng ${v.gender === 'nam' ? 'nam' : 'nữ'} — không đặt làm giọng ${g === 'nam' ? 'nam' : 'nữ'} mặc định được.`), { status: 400 });
+    cur[g] = v.id;
+  }
+  saveSettings({ voiceDefaults: cur });
+  return defaults();
+}
 export const REGION_LABEL = { bac: 'Miền Bắc', trung: 'Miền Trung', nam: 'Miền Nam' };
 
 export function clones() {
@@ -37,7 +60,8 @@ export const all = () => [...PRESETS, ...clones()];
 
 /** id giọng ("preset:Trúc Ly" | "clone:<id>" | "nam" | "nu") → giá trị truyền cho VieNeu (tên giọng hoặc đường dẫn ref.wav) */
 export function resolve(id) {
-  const v = DEFAULT_BY_GENDER[id] ?? id ?? DEFAULT_BY_GENDER.nu;
+  const d = defaults();
+  const v = d[id] ?? id ?? d.nu;
   if (v.startsWith('preset:')) {
     const p = PRESETS.find((x) => x.id === v);
     if (!p) throw new Error(`Không có giọng "${v.slice(7)}" trong VieNeu.`);
@@ -50,7 +74,7 @@ export function resolve(id) {
   }
   throw new Error(`Giọng không hợp lệ: ${id}`);
 }
-export const labelOf = (id) => all().find((x) => x.id === (DEFAULT_BY_GENDER[id] ?? id))?.name ?? id;
+export const labelOf = (id) => all().find((x) => x.id === (defaults()[id] ?? id))?.name ?? id;
 
 const AUDIO = /\.(wav|mp3|m4a|flac|ogg|webm|aac)$/i;
 export const SAMPLE_TEXT = 'Chào anh chị, em là giọng đọc mới của phim hướng dẫn sử dụng phần mềm MISA.';

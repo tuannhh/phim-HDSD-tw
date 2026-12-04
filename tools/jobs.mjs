@@ -18,6 +18,10 @@ const ctxStore = new AsyncLocalStorage();
 /** việc đang chạy trong luồng gọi hiện tại (để ghi token AI theo lần dựng phim). Gọi ngoài việc → null. */
 export const jobContext = () => ctxStore.getStore() ?? null;
 
+// đang cập nhật ứng dụng (máy chủ sắp tắt để thay file): không nhận việc mới, việc nhận vào sẽ mất khi máy chủ tắt
+let locked = '';
+export const lock = (msg) => { locked = String(msg ?? ''); };
+
 export const onFinish = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const pub = (j) => j && { id: j.id, kind: j.kind, slug: j.slug, title: j.title, state: j.state, step: j.step, startedAt: j.startedAt, endedAt: j.endedAt, error: j.error, hint: j.hint, result: j.result, by: j.by, logCount: j.log?.length ?? 0 };
 
@@ -27,6 +31,7 @@ export const findActive = (kind) => pub([current, ...queue].find((j) => j && j.k
 /** thêm việc. run({ log, signal, step }) → kết quả. Trả job công khai.
  *  front=true: việc ngắn người dùng đang chờ (nghe thử giọng) — xếp lên đầu hàng, chạy ngay sau việc hiện tại. */
 export function enqueue({ kind, slug = null, title, by = 'web', run, front = false }) {
+  if (locked) throw Object.assign(new Error(locked), { status: 409 });
   if (slug && [current, ...queue].some((j) => j && j.slug === slug && j.state !== 'done')) {
     throw Object.assign(new Error('Phim này đang có việc chạy hoặc đang chờ — đợi xong hoặc bấm Dừng.'), { status: 409 });
   }

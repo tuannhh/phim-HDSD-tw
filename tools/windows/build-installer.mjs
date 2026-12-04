@@ -22,6 +22,7 @@ import { ROOT, which, TAR } from '../platform.mjs';
 import { assetsDir, pyEnv } from '../config.mjs';
 import { mustRun } from '../lib.mjs';
 import * as vn from '../vieneu-setup.mjs';
+import { lockHash } from '../updater.mjs';
 
 const OUT = path.resolve(process.env.PHIM_BUILD_DIR || path.join(ROOT, 'dist-installer'));
 const STAGE = path.join(OUT, 'stage');
@@ -178,9 +179,41 @@ try {
   hf = await model(vdir);
 } catch (e) { die(e.message); }
 
-// 3. Inno Setup
+// 3. gói tự cập nhật (tools/updater.mjs): mã nguồn + web đã build, và node_modules riêng (chỉ tải khi package-lock đổi)
+const appDir = path.join(STAGE, 'app');
+const appFiles = [];
+(function walk(d, rel = '') {
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const r2 = rel ? `${rel}/${e.name}` : e.name;
+    if (!rel && e.name === 'node_modules') continue;
+    if (e.isDirectory()) walk(path.join(d, e.name), r2);
+    else if (e.isFile()) appFiles.push(r2);
+  }
+})(appDir);
+appFiles.push('.app-files.txt');
+fs.writeFileSync(path.join(appDir, '.app-files.txt'), `${appFiles.sort().join('\n')}\n`);
+const lock = lockHash(path.join(appDir, 'package-lock.json'));
+const appTar = path.join(OUT, `PhimHDSD-TW-app-${version}.tar.gz`);
+const modTar = path.join(OUT, `PhimHDSD-TW-modules-${lock.slice(0, 12)}.tar.gz`);
+const tar = (args, what) => { const x = spawnSync(TAR, args, { stdio: 'inherit', windowsHide: true }); if (x.status !== 0) die(`Nén ${what} lỗi.`); };
+log('Gói cập nhật: mã nguồn…');
+fs.rmSync(appTar, { force: true });
+// nén cả thư mục (truyền danh sách file thì tar.exe của Windows hỏng tên tiếng Việt)
+tar(['-czf', appTar, '-C', appDir, '--exclude', './node_modules', '.'], 'gói mã nguồn');
+if (!fs.existsSync(modTar)) {
+  log('Gói cập nhật: thư viện npm (vài phút)…');
+  tar(['-czf', `${modTar}.part`, '-C', appDir, 'node_modules'], 'gói thư viện npm');
+  fs.renameSync(`${modTar}.part`, modTar);
+} else log(`Gói thư viện npm ${path.basename(modTar)}: đã có (package-lock không đổi)`);
+const asset = async (f) => ({ name: path.basename(f), size: fs.statSync(f).size, sha256: await sha256(f) });
+const manifest = { format: 1, version, vieneuTag: vn.VIENEU_TAG, remotion: rv, lockHash: lock, minFrom: '1.2.0', app: await asset(appTar), modules: { ...(await asset(modTar)), lockHash: lock } };
+fs.writeFileSync(path.join(OUT, 'update.json'), `${JSON.stringify(manifest, null, 1)}\n`);
+log(`Gói cập nhật: ${manifest.app.name} (${(manifest.app.size / 2 ** 20).toFixed(1)} MB), ${manifest.modules.name} (${Math.round(manifest.modules.size / 2 ** 20)} MB), update.json`);
+
+// 4. Inno Setup
 const r = spawnSync(iscc, ['/Qp', `/DAppVersion=${version}`, `/DStage=${STAGE}`, `/DOutDir=${OUT}`, `/DFfmpegSrc=${ff.dir}`, `/DFfmpegVer=${ff.ver}`, `/DVieneuSrc=${vdir}`, `/DVieneuTag=${vn.VIENEU_TAG}`, `/DRemotionVer=${rv}`,`/DHfSrc=${path.join(hf, 'hub')}`, path.join(ROOT, 'installer', 'phim-hdsd-tw.iss')], { stdio: 'inherit' });
 if (r.status !== 0) die('ISCC lỗi.');
 fs.rmSync(STAGE, { recursive: true, force: true });
 const exe = path.join(OUT, `PhimHDSD-TW-Setup-${version}.exe`);
 log(`Xong: ${exe} (${Math.round(fs.statSync(exe).size / 2 ** 20)} MB) — Remotion ${rv}, ffmpeg ${ff.ver}, VieNeu ${vn.VIENEU_TAG}`);
+log('Phát hành: gh release create v<bản> kèm bộ cài .exe, update.json, gói app-<bản>.tar.gz và gói modules-<lock>.tar.gz (xem memory-bank/07-deployment.md).');

@@ -30,11 +30,13 @@ const toast = useToast();
 const isNew = computed(() => !props.slug);
 const loading = ref(!isNew.value);
 const saving = ref('');
+// thumbMode: intro (khung tiêu đề ở intro) | frame (giây thumbAt) | upload | none — xem tools/thumb.mjs
+const PUBLISH0 = { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', youtube: false, youtubeTitle: '', youtubeDescription: '', youtubePrivacy: '', thumbMode: 'intro', thumbAt: 3, autoDescribe: true };
 
 const form = reactive({
   product: '', title: '', sourcePath: '', sourceFile: '', scriptPath: '', scriptFile: '', scriptSheet: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
   options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', mask: { ...MASK_DEFAULT } },
-  publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', youtube: false, youtubeTitle: '', youtubeDescription: '', youtubePrivacy: '' },
+  publish: { ...PUBLISH0 },
 });
 const detail = ref(null);
 const pathRule = (v) => (!v || /^https?:\/\/(drive|docs)\.google\.com\//i.test(v) || /^[a-zA-Z]:[\\/]|^\\\\|^\//.test(v) ? '' : 'Nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive');
@@ -165,7 +167,7 @@ function fill(d) {
     product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
     scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu',
     options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: { ...MASK_DEFAULT, ...f.options?.mask } },
-    publish: { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', youtube: false, youtubeTitle: '', youtubeDescription: '', youtubePrivacy: '', ...f.publish },
+    publish: { ...PUBLISH0, ...f.publish, thumbMode: d.thumbMode || 'intro', thumbAt: f.publish?.thumbAt || 3 },
   });
   if (['nu', 'nam'].includes(form.voice)) voiceMode.value = form.voice;
   else { voicePick.value = form.voice; voiceMode.value = 'other'; }
@@ -207,16 +209,18 @@ async function sendFiles(slug) {
     ...pendingScripts.value.map((f) => ['script', f]),
     ...(pendingLogo.value ? [['logo', pendingLogo.value]] : []),
     ...(pendingMusic.value ? [['music', pendingMusic.value]] : []),
+    ...(pendingThumb.value && form.publish.thumbMode === 'upload' ? [['thumb', pendingThumb.value]] : []),
   ];
   for (const [kind, f] of jobs) {
     const item = reactive({ id: `up:${kind}:${f.name}`, kind, name: f.name, size: f.size, status: 'uploading', progress: 0 });
     uploadingList.value.push(item);
     try {
-      detail.value = await upload(`/api/films/${slug}/upload?kind=${kind}&name=${encodeURIComponent(f.name)}`, f, (p) => { item.progress = p; });
+      const url = kind === 'thumb' ? `/api/films/${slug}/thumbnail?name=${encodeURIComponent(f.name)}` : `/api/films/${slug}/upload?kind=${kind}&name=${encodeURIComponent(f.name)}`;
+      detail.value = await upload(url, f, (p) => { item.progress = p; });
       item.status = 'done';
     } catch (e) { item.status = 'error'; item.errorMessage = e.message; throw e; }
   }
-  pendingSources.value = []; pendingScripts.value = []; pendingLogo.value = null; pendingMusic.value = null;
+  pendingSources.value = []; pendingScripts.value = []; pendingLogo.value = null; pendingMusic.value = null; pendingThumb.value = null;
   uploadingList.value = [];
 }
 
@@ -261,6 +265,31 @@ const tooBig = (files, mb) => toast.warning(`${files.map((f) => f.name).join(', 
 const pickLogo = (files) => { pendingLogo.value = files[0]; form.logoUrl = ''; };
 const pickMusic = (files) => { pendingMusic.value = files[0]; form.options.music = true; };
 const connections = computed(() => meta.value?.connections ?? {});
+
+// ───── thumbnail + mô tả cho Vimeo/YouTube (đặt ngay khi tạo phim: dựng xong tự đẩy lên là đã đúng kế hoạch)
+const pendingThumb = ref(null);
+const thumbModes = [
+  { value: 'intro', label: 'Khung tiêu đề phim ở intro (tên sản phẩm + tên phim) — mặc định' },
+  { value: 'frame', label: 'Một khung hình của phim, ở giây…' },
+  { value: 'upload', label: 'Ảnh tự thiết kế (tải lên)' },
+  { value: 'none', label: 'Không đặt (YouTube/Vimeo tự chọn)' },
+];
+const thumbPreview = computed(() => {
+  if (pendingThumb.value) return URL.createObjectURL(pendingThumb.value);
+  return !isNew.value && detail.value?.hasThumbnail && detail.value?.thumbMode === 'upload' ? `/api/films/${props.slug}/file?p=thumbnail&v=${detail.value.film.updatedAt}` : null;
+});
+const pickThumb = (files) => { pendingThumb.value = files[0]; };
+const defaultTitle = computed(() => (form.title ? `${form.title}${form.product ? ` | ${form.product}` : ''}` : 'tên phim | tên sản phẩm'));
+
+// kho logo: cập nhật từ GitHub ngay trên form (thêm logo sản phẩm mới không phải chờ)
+const assetsInfo = computed(() => meta.value?.assets ?? {});
+const syncingLogos = ref(false);
+async function syncLogos() {
+  syncingLogos.value = true;
+  try { await post('/api/assets/sync'); toast.info('Đang tải kho logo mới từ GitHub (xem dải dưới cùng). Xong danh sách sản phẩm tự cập nhật.'); }
+  catch (e) { toast.error(e.message); syncingLogos.value = false; }
+}
+watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value = false; loadMeta(); } });
 </script>
 
 <template>
@@ -301,6 +330,10 @@ const connections = computed(() => meta.value?.connections ?? {});
                 <MIcon v-else name="photo" :size="32" class="text-[var(--mds-text-muted)]" />
               </div>
               <p class="field-hint text-center">{{ logoNote }}</p>
+              <MTag v-if="assetsInfo.behind" size="sm" color="warning">Kho logo trên GitHub có bản mới</MTag>
+              <MTooltip :content="`Tải logo mới nhất từ ${assetsInfo.repo || 'kho logo MISA'}. Khi dựng phim, ứng dụng cũng tự kiểm tra và tải bản mới.`">
+                <MButton variant="link" :loading="syncingLogos" @click="syncLogos"><template #icon><MIcon name="cloud-download" :size="16" /></template>Cập nhật kho logo</MButton>
+              </MTooltip>
             </div>
           </div>
         </section>
@@ -429,7 +462,7 @@ const connections = computed(() => meta.value?.connections ?? {});
             <SampleButton :voice-id="sampleId" />
           </div>
           <SampleHint :voice-id="sampleId" />
-          <p class="field-hint">Đọc tiếng Việt theo quy tắc của TW (anh/chị, tên tiếng Anh, viết tắt…). Cách đọc riêng từng từ sửa ở tab Kịch bản của phim.</p>
+          <p class="field-hint">Đọc tiếng Việt theo quy tắc của TW (anh/chị, tên tiếng Anh, viết tắt…). Từ hay đọc sai ghi ở trang <a href="#/tu-dien" class="text-[var(--mds-text-link-brand)] hover:underline">Từ điển</a> (dùng chung mọi phim); cách đọc riêng của phim sửa ở tab Kịch bản.</p>
         </section>
 
         <!-- 5. Tuỳ chọn hiển thị -->
@@ -481,7 +514,7 @@ const connections = computed(() => meta.value?.connections ?? {});
             <div v-if="form.publish.vimeo" class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-[var(--mds-bg-disabled)] p-4">
               <div>
                 <label class="field-label">Tiêu đề trên Vimeo</label>
-                <MInput v-model="form.publish.vimeoTitle" :placeholder="form.title ? `${form.product ? form.product + ' - ' : ''}${form.title}` : 'Để trống: dùng tên sản phẩm + tên phim'" />
+                <MInput v-model="form.publish.vimeoTitle" :placeholder="`Để trống: ${defaultTitle}`" />
               </div>
               <div>
                 <label class="field-label">Quyền xem</label>
@@ -489,7 +522,7 @@ const connections = computed(() => meta.value?.connections ?? {});
               </div>
               <div class="col-span-2">
                 <label class="field-label">Mô tả</label>
-                <MTextarea v-model="form.publish.vimeoDescription" :rows="3" :maxlength="5000" placeholder="Để trống được; sau khi dựng có nút AI gợi ý mô tả ở trang phim." />
+                <MTextarea v-model="form.publish.vimeoDescription" :rows="3" :maxlength="5000" :placeholder="form.publish.autoDescribe ? 'Để trống: AI viết mô tả từ lời thoại khi đẩy lên (dùng chung cho YouTube).' : 'Để trống: đẩy lên không có mô tả.'" />
               </div>
             </div>
             <div class="flex items-center gap-3">
@@ -499,7 +532,7 @@ const connections = computed(() => meta.value?.connections ?? {});
             <div v-if="form.publish.youtube" class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-[var(--mds-bg-disabled)] p-4">
               <div>
                 <label class="field-label">Tên video trên YouTube</label>
-                <MInput v-model="form.publish.youtubeTitle" :maxlength="100" placeholder="Để trống: dùng tiêu đề Vimeo hoặc tên sản phẩm + tên phim" />
+                <MInput v-model="form.publish.youtubeTitle" :maxlength="100" :placeholder="`Để trống: ${form.publish.vimeoTitle || defaultTitle}`" />
               </div>
               <div>
                 <label class="field-label">Chế độ hiển thị</label>
@@ -507,8 +540,30 @@ const connections = computed(() => meta.value?.connections ?? {});
               </div>
               <div class="col-span-2">
                 <label class="field-label">Mô tả</label>
-                <MTextarea v-model="form.publish.youtubeDescription" :rows="3" :maxlength="5000" placeholder="Để trống: dùng mô tả của Vimeo. Ảnh thumbnail đặt ở trang phim, tab Xuất bản." />
+                <MTextarea v-model="form.publish.youtubeDescription" :rows="3" :maxlength="5000" :placeholder="form.publish.autoDescribe ? 'Để trống: dùng mô tả Vimeo; cả hai trống thì AI viết từ lời thoại khi đẩy lên.' : 'Để trống: dùng mô tả của Vimeo.'" />
               </div>
+            </div>
+            <div v-if="form.publish.vimeo || form.publish.youtube" class="flex flex-col gap-4 rounded-lg bg-[var(--mds-bg-disabled)] p-4">
+              <div class="font-semibold">Ảnh thumbnail và mô tả (dùng cho Vimeo và YouTube)</div>
+              <div class="grid grid-cols-[1fr_240px] gap-6">
+                <div class="flex flex-col gap-3">
+                  <MRadioGroup v-model="form.publish.thumbMode" :options="thumbModes" direction="vertical" />
+                  <div v-if="form.publish.thumbMode === 'frame'" class="flex items-center gap-2">
+                    <div class="w-[120px]"><MInput v-model="form.publish.thumbAt" type="number" /></div>
+                    <span class="text-[var(--mds-text-secondary)]">giây (tính cả intro 9 giây đầu phim)</span>
+                  </div>
+                  <MUpload v-if="form.publish.thumbMode === 'upload'" :model-value="pendingThumb ? [{ id: 't', name: pendingThumb.name, size: pendingThumb.size, status: 'done' }] : []" accept=".jpg,.jpeg,.png,.webp" :multiple="false" :maxSizeMB="10" label="Tải ảnh thumbnail (16:9, JPG/PNG/WebP)" @select-files="pickThumb" @oversized="(f) => tooBig(f, 10)" @remove="pendingThumb = null" />
+                  <p class="field-hint">Khung hình tự chụp lại sau mỗi lần render. Đổi ảnh sau khi phim đã đẩy lên: vào tab Xuất bản của phim.</p>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <span class="field-label">Xem trước</span>
+                  <div class="grid aspect-video w-full place-items-center overflow-hidden rounded-lg bg-[var(--mds-bg)]">
+                    <img v-if="form.publish.thumbMode === 'upload' && thumbPreview" :src="thumbPreview" alt="Ảnh thumbnail" class="h-full w-full object-cover" />
+                    <span v-else class="px-3 text-center text-[12px] text-[var(--mds-text-muted)]">{{ form.publish.thumbMode === 'none' ? 'Không đặt thumbnail' : form.publish.thumbMode === 'upload' ? 'Chưa chọn ảnh' : 'Chụp tự động khi dựng xong' }}</span>
+                  </div>
+                </div>
+              </div>
+              <MSwitch v-model="form.publish.autoDescribe" label="Ô mô tả để trống thì AI viết mô tả từ lời thoại khi đẩy lên (lưu lại để sửa ở tab Xuất bản)" />
             </div>
             <p v-if="(form.publish.drive && !connections.drive) || (form.publish.vimeo && !connections.vimeo) || (form.publish.youtube && !connections.youtube)" class="field-hint">Kết nối tài khoản ở Thiết lập trước khi dựng, nếu không phim chỉ lưu trên máy.</p>
           </div>

@@ -50,6 +50,7 @@ const columns = [
   { key: 'play', label: 'Nghe thử', width: 100, align: 'center' },
 ];
 const defaults = computed(() => store.meta?.defaults ?? {});
+const nameOf = (id) => store.meta?.voices?.find((v) => v.id === id)?.name ?? '—';
 const stateOf = (id) => (sample.id === id ? sample.state : '');
 const listen = (v) => playSample(v.id, toast);
 onBeforeUnmount(stopSample);
@@ -105,10 +106,22 @@ async function submitClone() {
 const editing = ref(null);
 const editForm = reactive({ name: '', gender: 'nu', region: 'bac' });
 const removing = ref(null);
-const menu = [{ key: 'edit', label: 'Đổi tên', icon: 'pencil' }, { key: 'delete', label: 'Xoá giọng', icon: 'trash', danger: true, divider: true }];
+const menuOf = (v) => [
+  { key: 'default', label: `Đặt làm giọng ${GENDER[v.gender]?.toLowerCase() ?? ''} mặc định`, icon: 'star', disabled: defaults.value[v.gender] === v.id },
+  ...(v.kind === 'clone' ? [{ key: 'edit', label: 'Đổi tên', icon: 'pencil', divider: true }, { key: 'delete', label: 'Xoá giọng', icon: 'trash', danger: true }] : []),
+];
 function onMenu(it, v) {
-  if (it.key === 'edit') { editing.value = v; Object.assign(editForm, { name: v.name, gender: v.gender, region: v.region }); }
+  if (it.key === 'default') setDefault(v);
+  else if (it.key === 'edit') { editing.value = v; Object.assign(editForm, { name: v.name, gender: v.gender, region: v.region }); }
   else removing.value = v;
+}
+// giọng mặc định nữ/nam: dùng cho phim mới chọn "Giọng nữ/nam" trên form; phim đã có lời đọc giữ giọng cũ
+async function setDefault(v) {
+  try {
+    const r = await put('/api/voices/defaults', { [v.gender]: v.id });
+    await loadMeta();
+    toast.success(`Giọng ${GENDER[v.gender]?.toLowerCase()} mặc định: ${v.name}.${r.pinned ? ` ${r.pinned} phim đã có lời đọc vẫn giữ giọng cũ.` : ''}`);
+  } catch (e) { toast.error(e.message); }
 }
 async function saveEdit() {
   if (!editForm.name.trim()) return toast.warning('Tên giọng không được để trống.');
@@ -125,6 +138,7 @@ async function confirmRemove() {
   <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4 pt-3">
     <div class="mb-3 flex shrink-0 items-center justify-between gap-3">
       <h1 class="text-[20px] font-semibold leading-7">Giọng đọc</h1>
+      <span class="text-[var(--mds-text-secondary)]">Mặc định: nữ <b>{{ nameOf(defaults.nu) }}</b>, nam <b>{{ nameOf(defaults.nam) }}</b>. Đổi bằng nút ⋯ ở dòng giọng.</span>
     </div>
     <div v-if="sample.state === 'playing'" class="mb-3 shrink-0 text-[13px]">
       <span class="font-medium">Đang phát {{ sampleClock() }}</span>
@@ -161,7 +175,7 @@ async function confirmRemove() {
         </MTooltip>
       </template>
       <template #row-actions="{ row }">
-        <MDropdownMenu v-if="row.kind === 'clone'" :items="menu" @select="(it) => onMenu(it, row)" />
+        <MDropdownMenu :items="menuOf(row)" @select="(it) => onMenu(it, row)" />
       </template>
     </MDataTable>
 

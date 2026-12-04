@@ -58,6 +58,8 @@ export function saveSettings(patch) {
     if (v && !ABS(v)) throw Object.assign(new Error(`"${k}" phải là đường dẫn đầy đủ (ví dụ E:\\Phim HDSD).`), { status: 400 });
     next[k] = v;
   }
+  // giọng mặc định nữ/nam (tools/voices.mjs setDefaults kiểm tra giọng có thật, đúng giới tính)
+  if (patch.voiceDefaults) next.voiceDefaults = Object.fromEntries(['nu', 'nam'].filter((g) => typeof patch.voiceDefaults[g] === 'string').map((g) => [g, patch.voiceDefaults[g].slice(0, 120)]));
   if (patch.render) {
     const r = patch.render;
     next.render = {

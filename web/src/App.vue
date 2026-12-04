@@ -13,10 +13,11 @@ import FilmList from './pages/FilmList.vue';
 import FilmForm from './pages/FilmForm.vue';
 import FilmDetail from './pages/FilmDetail.vue';
 import Voices from './pages/Voices.vue';
+import Dictionary from './pages/Dictionary.vue';
 import Usage from './pages/Usage.vue';
 import Settings from './pages/Settings.vue';
 import JobBar from './pages/JobBar.vue';
-import { store, loadMeta, loadAuth, startJobPolling } from './lib/store.js';
+import { store, loadMeta, loadAuth, loadUpdate, startJobPolling } from './lib/store.js';
 import { post } from './lib/api.js';
 import { useToast } from './components/mds/toast.js';
 
@@ -34,17 +35,19 @@ const route = computed(() => {
   if (parts[0] === 'phim' && parts[1] && parts[2] === 'sua') return { page: 'form', slug: parts[1], query };
   if (parts[0] === 'phim' && parts[1]) return { page: 'detail', slug: parts[1], query };
   if (parts[0] === 'giong') return { page: 'voices', query };
+  if (parts[0] === 'tu-dien') return { page: 'dictionary', query };
   if (parts[0] === 'thong-ke') return { page: 'usage', query };
   if (parts[0] === 'settings') return { page: 'settings', query };
   return { page: 'list', query };
 });
 const nav = computed({
-  get: () => ({ list: 'films', form: 'films', detail: 'films', voices: 'voices', usage: 'usage', settings: 'settings' })[route.value.page],
-  set: (k) => { location.hash = { films: '#/', voices: '#/giong', usage: '#/thong-ke', settings: '#/settings' }[k]; },
+  get: () => ({ list: 'films', form: 'films', detail: 'films', voices: 'voices', dictionary: 'dictionary', usage: 'usage', settings: 'settings' })[route.value.page],
+  set: (k) => { location.hash = { films: '#/', voices: '#/giong', dictionary: '#/tu-dien', usage: '#/thong-ke', settings: '#/settings' }[k]; },
 });
 const sideItems = [
   { key: 'films', label: 'Phim', icon: 'movie' },
   { key: 'voices', label: 'Giọng đọc', icon: 'microphone' },
+  { key: 'dictionary', label: 'Từ điển', icon: 'book' },
   { key: 'usage', label: 'Thống kê token', icon: 'chart-bar' },
   { key: 'settings', label: 'Thiết lập', icon: 'settings' },
 ];
@@ -54,7 +57,7 @@ const search = ref('');
 
 // Tiêu đề tab trình duyệt: "<màn hình> - Phim HDSD TW" (quy ước MDS)
 watch(route, (r) => {
-  const t = { list: 'Danh sách phim', form: r.slug ? 'Sửa thông tin phim' : 'Thêm phim', detail: 'Chi tiết phim', voices: 'Giọng đọc', usage: 'Thống kê token AI', settings: 'Thiết lập' }[r.page];
+  const t = { list: 'Danh sách phim', form: r.slug ? 'Sửa thông tin phim' : 'Thêm phim', detail: 'Chi tiết phim', voices: 'Giọng đọc', dictionary: 'Từ điển cách đọc', usage: 'Thống kê token AI', settings: 'Thiết lập' }[r.page];
   document.title = `${t} - Phim HDSD TW`;
 }, { immediate: true });
 
@@ -90,6 +93,49 @@ const userMenu = computed(() => [
 ]);
 function onUserMenu(item) { if (item.key === 'relogin') login(); }
 function openHelp() { window.open('https://github.com/sdctw-bot/misa-video-assets', '_blank', 'noopener'); }
+
+// ───── cập nhật ứng dụng: chấm đỏ ở nút "Tính năng mới" khi GitHub có bản mới; màn chờ lúc máy chủ khởi động lại
+const updateAvailable = computed(() => !!store.update?.available);
+let updTimer = null;
+onMounted(() => {
+  const poll = () => loadUpdate().catch(() => {});
+  setTimeout(poll, 3000);
+  updTimer = setInterval(poll, 3 * 3600e3);
+});
+onBeforeUnmount(() => clearInterval(updTimer));
+// mở lại trang khi đang tải bản mới → vẫn hiện màn chờ
+watch(() => store.job.current, (j) => { if (j?.kind === 'update' && !store.updating) store.updating = { from: store.meta?.version, to: store.update?.latest }; });
+const restart = ref(null); // { phase: 'wait'|'failed'|'timeout', message }
+watch(() => store.job.last, (j) => {
+  if (!store.updating || j?.kind !== 'update') return;
+  if (j.state === 'done') waitRestart();
+  else if (['error', 'stopped'].includes(j.state)) { toast.error(j.error || 'Cập nhật không thành công.'); store.updating = null; }
+});
+// máy chủ tắt trước khi trang kịp thấy việc "xong"
+watch(() => store.offline, (off) => { if (off && store.updating) waitRestart(); });
+async function waitRestart() {
+  if (restart.value) return;
+  restart.value = { phase: 'wait' };
+  const from = store.updating?.from;
+  const t0 = Date.now();
+  let down = false;
+  while (Date.now() - t0 < 4 * 60e3) {
+    await new Promise((r) => setTimeout(r, 2000));
+    try {
+      const h = await fetch('/api/health', { cache: 'no-store' }).then((r) => r.json());
+      if (h.version && h.version !== from) { location.reload(); return; }
+      if (down) { // đã tắt rồi mở lại mà vẫn bản cũ: trình thay file đã trả về bản cũ
+        const u = await loadUpdate().catch(() => null);
+        restart.value = { phase: 'failed', message: u?.last?.error || `Chưa cập nhật được — ứng dụng vẫn dùng bản ${from}.` };
+        store.updating = null;
+        return;
+      }
+    } catch { down = true; }
+  }
+  restart.value = { phase: 'timeout' };
+}
+function closeRestart() { restart.value = null; store.updating = null; }
+const reloadPage = () => location.reload();
 </script>
 
 <template>
@@ -99,12 +145,14 @@ function openHelp() { window.open('https://github.com/sdctw-bot/misa-video-asset
       app-name="Phim HDSD TW"
       :show-search="false"
       :user="user"
-      :show-whats-new="false"
+      :show-whats-new="true"
+      :whats-new-dot="updateAvailable"
       :show-assistant="false"
       :show-chat="false"
       :show-notifications="false"
       :show-more="false"
       @settings="go('#/settings')"
+      @whats-new="go('#/settings?tab=update')"
       @help="openHelp"
       @logo-click="go('#/')"
     >
@@ -162,6 +210,7 @@ function openHelp() { window.open('https://github.com/sdctw-bot/misa-video-asset
           <FilmForm v-else-if="route.page === 'form'" :key="`f-${route.slug}`" :slug="route.slug" />
           <FilmDetail v-else-if="route.page === 'detail'" :key="`d-${route.slug}`" :slug="route.slug" :tab="route.query.tab" />
           <Voices v-else-if="route.page === 'voices'" />
+          <Dictionary v-else-if="route.page === 'dictionary'" />
           <Usage v-else-if="route.page === 'usage'" />
           <Settings v-else-if="route.page === 'settings'" :query="route.query" />
         </template>
@@ -169,5 +218,25 @@ function openHelp() { window.open('https://github.com/sdctw-bot/misa-video-asset
       </main>
     </div>
     <MToast />
+
+    <!-- màn chờ khi ứng dụng tắt để thay file bản mới -->
+    <div v-if="restart" class="absolute inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="restart-title">
+      <div class="mds-card w-full max-w-md p-6 text-center shadow-[var(--mds-shadow-dialog,0_8px_24px_rgba(0,0,0,0.16))]">
+        <template v-if="restart.phase === 'wait'">
+          <MSpinner :size="32" class="mx-auto" />
+          <h2 id="restart-title" class="mt-4 text-[16px] font-semibold">Đang cập nhật lên bản {{ store.updating?.to }}</h2>
+          <p class="mt-1 text-[var(--mds-text-secondary)]">Ứng dụng đang thay file và khởi động lại (khoảng 10–30 giây). Trang tự tải lại khi xong — đừng đóng trình duyệt.</p>
+        </template>
+        <template v-else>
+          <MIcon name="alert-triangle" :size="32" class="mx-auto text-[var(--mds-danger)]" />
+          <h2 id="restart-title" class="mt-4 text-[16px] font-semibold">{{ restart.phase === 'failed' ? 'Chưa cập nhật được' : 'Ứng dụng chưa mở lại' }}</h2>
+          <p class="mt-1 text-[var(--mds-text-secondary)]">{{ restart.phase === 'failed' ? restart.message : 'Đã quá 4 phút. Mở lại ứng dụng bằng biểu tượng Phim HDSD TW trên màn hình nền rồi tải lại trang này.' }}</p>
+          <div class="mt-5 flex justify-center gap-2">
+            <MButton variant="secondary" @click="closeRestart">Đóng</MButton>
+            <MButton v-if="restart.phase === 'timeout'" variant="primary" @click="reloadPage">Tải lại trang</MButton>
+          </div>
+        </template>
+      </div>
+    </div>
   </div>
 </template>

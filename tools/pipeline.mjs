@@ -19,6 +19,7 @@ import * as drive from './web/drive.mjs';
 import * as vimeo from './web/vimeo.mjs';
 import * as youtube from './web/youtube.mjs';
 import * as thumb from './thumb.mjs';
+import * as ai from './ai.mjs';
 
 const noop = () => {};
 
@@ -60,11 +61,32 @@ async function finish(slug, { log, signal, step, audioOnly = false }) {
   const out = deliver(slug, final, log);
   const tl = readJSON(P(slug).timeline);
   films.setStatus(slug, { state: 'done', step: null, error: null, hint: null, output: out, file: final, renderedAt: new Date().toISOString(), duration: +tl.total.toFixed(1), renderSeconds: Math.round((Date.now() - t0) / 1000) });
-  const f = films.get(slug);
+  // thumbnail theo cách chọn trên form (khung intro / giây cố định / ảnh tải lên) — chụp lại vì hình phim có thể đã đổi
+  const t = await thumb.auto(slug, films.get(slug), final);
+  if (t) log(`  ${t}`);
+  let f = films.get(slug);
   if (f.publish?.drive && drive.status().connected) await publishDrive(slug, { log, signal, step }).catch((e) => log(`  ! Drive: ${e.message}`));
-  if (f.publish?.vimeo && vimeo.status().connected) await publishVimeo(slug, { log, signal, step }).catch((e) => log(`  ! Vimeo: ${e.message}`));
-  if (f.publish?.youtube && youtube.status().connected) await publishYoutube(slug, { log, signal, step }).catch((e) => log(`  ! YouTube: ${e.message}`));
+  const vm = f.publish?.vimeo && vimeo.status().connected, yt = f.publish?.youtube && youtube.status().connected;
+  if ((vm || yt) && f.publish?.autoDescribe !== false && !f.publish?.vimeoDescription?.trim() && !f.publish?.youtubeDescription?.trim()) {
+    step('AI viết mô tả video');
+    try {
+      const d = await describe(slug, { signal });
+      f = films.patchPublish(slug, { vimeoDescription: d }); // lưu lại: lần đẩy sau dùng luôn, TW sửa được ở tab Xuất bản
+      log('Mô tả video (AI viết từ lời thoại) đã lưu ở tab Xuất bản.');
+    } catch (e) { if (signal?.aborted) throw e; log(`  ! Chưa viết được mô tả bằng AI (${e.message}) — đẩy lên không có mô tả.`); }
+  }
+  if (vm) await publishVimeo(slug, { log, signal, step }).catch((e) => log(`  ! Vimeo: ${e.message}`));
+  if (yt) await publishYoutube(slug, { log, signal, step }).catch((e) => log(`  ! YouTube: ${e.message}`));
   return { output: out, duration: +tl.total.toFixed(1) };
+}
+
+/** AI viết mô tả ngắn cho video (Vimeo/YouTube) từ lời thoại của phim */
+export async function describe(slug, { signal } = {}) {
+  const f = films.get(slug);
+  const lines = script.speakable(slug).map((l) => l.text).join(' ');
+  if (!lines.trim()) throw new Error('phim chưa có kịch bản');
+  const text = await ai.ask(`Viết mô tả ngắn (2–4 câu, tiếng Việt, giọng trang trọng của MISA, không emoji, không hashtag) cho video hướng dẫn sử dụng "${f.title}"${f.product ? ` của phần mềm ${f.product}` : ' của phần mềm MISA'} để đăng Vimeo và YouTube. Nội dung video: ${lines.slice(0, 3000)}\nChỉ trả về đoạn mô tả.`, { film: slug, signal });
+  return String(text).trim().slice(0, 5000);
 }
 
 const wrap = (slug, fn) => async (ctx) => {
@@ -79,6 +101,7 @@ const wrap = (slug, fn) => async (ctx) => {
 async function prepare(slug, { log, signal, step }) {
   step('Nhận nguồn phim');
   await ingest(slug, { log, signal });
+  await assets.refresh(log); // kho logo trên GitHub có bản mới → tải trước khi lấy logo
   await films.resolveLogo(slug, log);
   await assets.ensure(log);
   step('Phân tích video');
@@ -153,6 +176,7 @@ export const genScript = (slug, mode = 'auto') => wrap(slug, async ({ log, signa
 /** chỉ render lại (sau khi đổi tuỳ chọn hiển thị: tag dữ liệu mẫu, phụ đề, nhạc nền, kích thước) */
 export const rerender = (slug) => wrap(slug, async ({ log, signal, step }) => {
   if (!exists(P(slug).timeline)) throw new Error('Phim chưa dựng lần nào.');
+  await assets.refresh(log);
   await films.resolveLogo(slug, log);
   return finish(slug, { log, signal, step });
 });

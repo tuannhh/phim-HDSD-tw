@@ -8,9 +8,12 @@ export const store = reactive({
   job: { current: null, last: null, queue: [], log: [], next: 0, loaded: false }, // loaded: đã đọc trạng thái lần đầu
   jobTick: 0, // tăng mỗi khi một việc kết thúc → trang đang mở tự tải lại
   offline: false,
+  update: null,   // bản mới trên GitHub (GET /api/update)
+  updating: null, // { from, to } khi đang cập nhật — App hiện màn chờ khởi động lại
 });
 
 export async function loadMeta() { store.meta = await get('/api/meta'); return store.meta; }
+export async function loadUpdate(fresh = false) { store.update = await get(`/api/update${fresh ? '?fresh=1' : ''}`); return store.update; }
 export async function loadAuth(fresh = false) { store.auth = await get(`/api/auth${fresh ? '?fresh=1' : ''}`); return store.auth; }
 
 let timer = null;

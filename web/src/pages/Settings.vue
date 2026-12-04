@@ -1,6 +1,6 @@
 <script setup>
 // Thiết lập: AI (Claude Code) · Kết nối (Telegram, Google Drive, Vimeo, YouTube) · Tự khởi động · Máy và hiệu năng · Thư mục.
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import MButton from '../components/mds/MButton.vue';
 import MIcon from '../components/mds/MIcon.vue';
 import MInput from '../components/mds/MInput.vue';
@@ -11,6 +11,7 @@ import MTabs from '../components/mds/MTabs.vue';
 import MTag from '../components/mds/MTag.vue';
 import MSpinner from '../components/mds/MSpinner.vue';
 import MDialog from '../components/mds/MDialog.vue';
+import UpdatePanel from '../components/UpdatePanel.vue';
 import { useToast } from '../components/mds/toast.js';
 import { get, post, put, fmtDate } from '../lib/api.js';
 import { store, loadAuth, loadMeta } from '../lib/store.js';
@@ -26,6 +27,7 @@ const tabs = [
   { key: 'auto', label: 'Tự khởi động' },
   { key: 'machine', label: 'Máy và hiệu năng' },
   { key: 'folders', label: 'Thư mục và kho logo' },
+  { key: 'update', label: 'Phiên bản và cập nhật' },
 ];
 async function load() {
   try { s.value = await get('/api/settings'); fillForms(); } catch (e) { toast.error(e.message); }
@@ -36,6 +38,7 @@ onMounted(() => {
   else if (props.query.tab) tab.value = props.query.tab;
   load();
 });
+watch(() => props.query.tab, (t) => { if (t) tab.value = t; });
 const busy = ref('');
 async function act(key, fn, ok) {
   busy.value = key;
@@ -381,11 +384,20 @@ const recommend = computed(() => {
               <div>
                 <h2 class="text-[16px] font-semibold">Kho logo, intro, outro MISA</h2>
                 <p class="mt-1 text-[var(--mds-text-secondary)]">Lấy từ {{ s.assets.repo }}. Chọn sản phẩm trên form là tự lấy logo tương ứng.</p>
-                <p class="mt-2">{{ s.assets.synced ? `${s.assets.products} logo sản phẩm · cập nhật ${fmtDate(s.assets.at) || '—'}` : 'Chưa tải kho.' }}</p>
+                <p class="mt-2 flex flex-wrap items-center gap-2">
+                  {{ s.assets.synced ? `${s.assets.products} logo sản phẩm · cập nhật ${fmtDate(s.assets.at) || '—'}` : 'Chưa tải kho.' }}
+                  <MTag v-if="s.assets.behind" size="sm" color="warning">Kho trên GitHub có bản mới</MTag>
+                </p>
+                <p class="field-hint">Ứng dụng tự hỏi GitHub 6 giờ một lần và tự lấy bản mới trước mỗi lần dựng phim.</p>
               </div>
               <MButton variant="secondary" :loading="busy === 'assets'" @click="syncAssets"><template #icon><MIcon name="cloud-download" :size="16" /></template>Cập nhật kho</MButton>
             </div>
           </section>
+        </template>
+
+        <!-- ═════ PHIÊN BẢN -->
+        <template v-else-if="tab === 'update'">
+          <UpdatePanel />
         </template>
       </div>
     </div>

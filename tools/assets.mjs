@@ -6,6 +6,7 @@
 // ở <dữ liệu>/assets/brand. Bấm "Cập nhật kho logo" trên trang Thiết lập để kéo bản mới.
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { assetsDir } from './config.mjs';
 import { run, mustRun, exists, readJSON, writeJSON } from './lib.mjs';
 import { which, ROOT, TAR } from './platform.mjs';
@@ -47,7 +48,45 @@ export const logoPath = (file) => {
 
 export function status() {
   const meta = readJSON(path.join(assetsDir(), 'sync.json'), {});
-  return { synced: exists(repoDir()), at: meta.at ?? null, products: products().length, brandReady: exists(path.join(brandDir(), 'brand.json')), repo: REPO };
+  const local = localCommit();
+  return {
+    synced: exists(repoDir()), at: meta.at ?? null, products: products().length, brandReady: exists(path.join(brandDir(), 'brand.json')), repo: REPO,
+    // kho trên GitHub có bản mới hơn bản đã tải (kiểm tra định kỳ, xem checkRemote)
+    behind: !!(remote.sha && local && remote.sha !== local), checkedAt: remote.at,
+  };
+}
+
+// ───────── kiểm tra kho trên GitHub có bản mới không (mã commit mới nhất của nhánh main)
+const API = `https://api.github.com/repos/${REPO.replace('https://github.com/', '')}/commits/main`;
+const remote = { sha: null, at: null };
+let localSha; // mã commit của kho đã tải (đọc một lần, đọc lại sau mỗi lần tải kho)
+function localCommit() {
+  if (localSha !== undefined) return localSha;
+  const git = which('git');
+  localSha = null;
+  if (git && exists(path.join(repoDir(), '.git'))) {
+    const r = spawnSync(git, ['-C', repoDir(), 'rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true });
+    if (r.status === 0) localSha = r.stdout.trim();
+  }
+  if (!localSha) localSha = readJSON(path.join(assetsDir(), 'sync.json'), {}).commit ?? null;
+  return localSha;
+}
+/** hỏi GitHub mã commit mới nhất (tối đa 10 giây). Lỗi mạng thì giữ kết quả cũ, không báo lỗi. */
+export async function checkRemote() {
+  try {
+    const r = await fetch(API, { headers: { accept: 'application/vnd.github.sha', 'user-agent': 'phim-hdsd-tw' }, signal: AbortSignal.timeout(10000) });
+    const sha = (await r.text()).trim();
+    if (r.ok && /^[0-9a-f]{40}$/.test(sha)) Object.assign(remote, { sha, at: new Date().toISOString() });
+  } catch { /* không có mạng */ }
+  return status();
+}
+/** trước khi dựng phim: kho có bản mới (kiểm tra cách đây quá 1 giờ thì hỏi lại) → tải về, để phim dùng logo mới nhất.
+ *  Không tải được thì dựng bằng kho đang có. */
+export async function refresh(log = () => {}) {
+  if (!remote.at || Date.now() - Date.parse(remote.at) > 3600e3) await checkRemote();
+  if (!status().behind) return false;
+  log('Kho logo/intro/outro trên GitHub có bản mới — tải về…');
+  try { await sync({ log }); return true; } catch (e) { log(`  ! Chưa tải được kho mới (${e.message}) — dùng kho đang có.`); return false; }
 }
 
 async function measureLufs(file) {
@@ -82,15 +121,20 @@ export async function sync({ log = console.log } = {}) {
   const d = repoDir();
   fs.mkdirSync(assetsDir(), { recursive: true });
   const git = which('git');
+  let pulled = false;
   if (git && exists(path.join(d, '.git'))) {
     log('Cập nhật kho misa-video-assets (git pull)…');
-    await mustRun(git, ['-C', d, 'pull', '--ff-only', '--depth', '1'], { onLine: log });
-  } else if (git) {
+    // bản clone nông (--depth 1) không pull được khi kho bị viết lại lịch sử → tải lại cả kho
+    try { await mustRun(git, ['-C', d, 'pull', '--ff-only', '--depth', '1'], { onLine: log }); pulled = true; } catch (e) { log(`  git pull lỗi (${e.message}) — tải lại cả kho.`); }
+  }
+  if (pulled) { /* xong */ } else if (git) {
     log('Tải kho misa-video-assets (git clone)…');
     fs.rmSync(d, { recursive: true, force: true });
     await mustRun(git, ['clone', '--depth', '1', `${REPO}.git`, d], { onLine: log });
   } else {
     log('Máy chưa có git — tải bản zip của kho…');
+    await checkRemote(); // nhớ mã commit của bản sắp tải
+    localSha = undefined;
     const r = await fetch(`${REPO}/archive/refs/heads/main.zip`);
     if (!r.ok) throw new Error(`Không tải được kho (${r.status})`);
     const zip = path.join(assetsDir(), 'repo.zip');
@@ -103,7 +147,10 @@ export async function sync({ log = console.log } = {}) {
     fs.rmSync(zip, { force: true });
   }
   await prepareBrand(log);
-  writeJSON(path.join(assetsDir(), 'sync.json'), { at: new Date().toISOString() });
+  // bản zip không có .git: ghi mã commit vừa tải (đọc lúc kiểm tra) để lần sau so với GitHub
+  const commit = (git && exists(path.join(d, '.git'))) ? null : remote.sha;
+  writeJSON(path.join(assetsDir(), 'sync.json'), { at: new Date().toISOString(), ...(commit ? { commit } : {}) });
+  localSha = undefined;
   log(`Xong: ${products().length} logo sản phẩm.`);
   return status();
 }

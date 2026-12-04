@@ -27,15 +27,25 @@
   3. ffmpeg: đọc bản mới nhất ở `gyan.dev/ffmpeg/builds/release-version`, tải `ffmpeg-release-full.7z`, so SHA-256 với file `.sha256` của gyan.dev, giải nén bằng tar.exe của Windows (đọc được 7z), giữ `ffmpeg.exe`, `ffprobe.exe` + giấy phép GPL → `cache/ffmpeg-<bản>`.
   4. VieNeu: `git clone --depth 1 --branch VIENEU_TAG`, đối chiếu `VIENEU_REF`, `buildPortable()` = `uv sync --no-editable --python 3.12` với `UV_PYTHON_INSTALL_DIR=<dir>/.python`, `UV_PYTHON_PREFERENCE=only-managed`, `UV_LINK_MODE=copy`, rồi `relocate()` thay trampoline → `cache/vieneu-<tag>` (Python riêng, không phụ thuộc máy build).
   5. Model: chạy `Vieneu()` với `HF_HOME=cache/hf`, rồi `smokeTest()` đọc thử một câu.
-  6. ISCC với `/DFfmpegSrc /DVieneuSrc /DHfSrc` (và bản Remotion, ffmpeg, tag VieNeu cho trang chào). Bộ cài ~0,9 GB.
-- Phát hành: GitHub Releases của repo (riêng tư), tag `v<version>` trỏ đúng commit đã đóng gói. `gh release create --target` cần mã commit đầy đủ (mã rút gọn báo lỗi 422). v1.0.0 (fff1559) chưa kèm ffmpeg/VieNeu; từ v1.1.0 kèm sẵn.
+  6. Gói tự cập nhật (từ 1.2.0): ghi `stage/app/.app-files.txt` (mọi file trừ `node_modules`), nén `PhimHDSD-TW-app-<bản>.tar.gz` (cả thư mục, `--exclude ./node_modules`: truyền danh sách file `-T` thì tar.exe của Windows hỏng tên tiếng Việt), `PhimHDSD-TW-modules-<12 ký tự đầu lockHash>.tar.gz` (node_modules + trình duyệt render; lock không đổi thì dùng lại file đã có), `update.json` `{ format:1, version, vieneuTag, remotion, lockHash, minFrom, app:{name,size,sha256}, modules:{…} }`.
+  7. ISCC với `/DFfmpegSrc /DVieneuSrc /DHfSrc` (và bản Remotion, ffmpeg, tag VieNeu cho trang chào). Bộ cài ~0,9 GB.
+- Phát hành: GitHub Releases của repo (đang **công khai** — tự cập nhật hỏi API GitHub không cần đăng nhập; repo chuyển riêng tư thì máy TW báo "Chưa có bản phát hành"), tag `v<version>` trỏ đúng commit đã đóng gói. `gh release create --target` cần mã commit đầy đủ (mã rút gọn báo lỗi 422). Đính kèm: bộ cài `.exe`, `update.json`, gói app, gói modules (bắt buộc kèm khi lockHash khác bản trước; kèm luôn cho chắc). Ghi chú phát hành (Markdown) hiện trong ứng dụng ở Thiết lập › Phiên bản và cập nhật. v1.0.0 (fff1559) chưa kèm ffmpeg/VieNeu; từ v1.1.0 kèm sẵn; từ v1.2.0 có tự cập nhật.
+
+## Tự cập nhật (`tools/updater.mjs`, `tools/apply-update.mjs`)
+
+- Máy chủ hỏi `releases/latest` 20 giây sau khi mở rồi 6 giờ một lần (chỉ đọc, không tự tải); có bản mới thì nút "Tính năng mới" (loa) trên header có chấm đỏ, bấm vào mở Thiết lập › Phiên bản và cập nhật.
+- Chỉ bản cài (không có `.git`) mới cập nhật; máy phát triển (`mode: git`) chỉ xem. Cần bộ cài đầy đủ khi `vieneuTag` đổi hoặc bản đang dùng < `minFrom` (nút tải bộ cài).
+- Bấm Cập nhật → việc `update` trong hàng đợi (từ chối khi có việc khác): `jobs.lock()` không nhận việc mới; tải gói vào `<ứng dụng>/.cap-nhat/tai` (kiểm kích thước + SHA-256, lần sau dùng lại gói đúng), kiểm ổ trống, giải nén vào `.cap-nhat/<bản>` (và `modules-<bản>` nếu lock đổi), ghi `plan.json`, chép `apply-update.mjs` ra `.cap-nhat/apply.mjs`, mở nó bằng WMI `Win32_Process.Create` (ngoài job object của Task Scheduler — tác vụ dừng thì Windows tắt cả cây tiến trình), rồi `process.exit(0)` sau 1,5 giây.
+- `apply-update.mjs` (chỉ dùng thư viện có sẵn của Node, không import file ứng dụng): chờ máy chủ cũ nhả cổng; chuyển file cũ (danh sách `.app-files.txt` cũ + mới) và cả thư mục `web/dist` vào `.cap-nhat/backup-<bản cũ>`, đưa file mới vào; không bao giờ đụng `data/ output/ hf-cache/ VieNeu-TTS/ bin/`; mở lại theo cách đang chạy (`PHIM_BOOT` → `schtasks /run`, `PHIM_AUTOSTART` + .vbs → wscript, còn lại → node ẩn, log `.cap-nhat/server.log`); chờ `/api/health` trả đúng bản mới (tối đa 2 phút; máy chủ tự mở thoát sớm thì biết ngay). Không lên → trả lại file cũ, mở lại bản cũ. Ghi `CONF_DIR/cap-nhat.json` và `.cap-nhat/apply.log`; thành công thì sửa `DisplayVersion` trong khoá gỡ cài đặt (chỉ khi `InstallLocation` trùng thư mục ứng dụng).
+- Trang web hiện màn chờ, hỏi `/api/health` tới khi bản đổi thì tải lại trang; bản cũ quay lại → báo lỗi từ `cap-nhat.json`.
+- Thử không cần GitHub: `PHIM_UPDATE_FEED=<thư mục có update.json, gói .tar.gz, notes.md>` trên một bản chép của ứng dụng (không có `.git`), cổng khác 4720/4730 (4730 là của Xưởng phim). Đã thử 04/12: 1.2.0 → 1.2.1 (~4 giây), bản hỏng 1.2.4 tự trả về 1.2.1 (~5 giây), luồng giao diện 1.2.1 → 1.2.3.
 - Không cần quyền quản trị (`PrivilegesRequired=lowest`); winget tự hỏi UAC khi cài Node.js.
 - Kiểm tra máy trước khi cài (`[Code]`): `MinVersion=10.0.17763` + `x64compatible`; RAM qua `GlobalMemoryStatusEx` (dưới 8 GB: không cài, dưới 16 GB: hỏi); luồng CPU `NUMBER_OF_PROCESSORS` (dưới 4: không cài, dưới 8: hỏi); ổ trống ở thư mục chọn (dưới 15 GB: không cài, cài lại vào thư mục đã có VieNeu thì 11 GB; dưới 30 GB: hỏi). Kiểm ổ ở trang chọn thư mục và lại ở `PrepareToInstall` (chạy cả khi `/VERYSILENT`).
 - Thư mục mặc định: `PhimHDSD` ở ổ không phải ổ hệ thống còn trống nhiều nhất (tối thiểu 15 GB), không có thì ổ hệ thống. TW đổi được ở trang chọn thư mục.
 - `[InstallDelete]` xoá `{app}\VieNeu-TTS`, `{app}\bin`, `{app}\node_modules`, `{app}\web\dist` trước khi chép: bản kèm bộ cài thay hẳn bản cũ (kể cả bản tự clone, tự `npm install` của lần cài 1.0.x). Model `hf-cache` chỉ chép khi chưa có, giữ khi gỡ.
 - Sau khi chép file: chạy `setup.ps1 -Yes -FromInstaller -DataDir {app}` (thêm `-Autostart` nếu chọn). Kho `data\assets` chỉ chép khi chưa có (`onlyifdoesntexist`), không gỡ khi gỡ ứng dụng.
 - Biểu tượng menu Start/màn hình nền trỏ `start.cmd`; thêm mục "cài lại thành phần" trỏ `setup.cmd`. Icon `assets/app.ico` (cắt từ logo MISA).
-- Gỡ: xoá `node_modules`, `web\dist`, `VieNeu-TTS`, `bin`; giữ `data`, `output`, `hf-cache`. Chạy `autostart.mjs off-mine`: chỉ xoá mục tự mở khi đăng nhập nếu nó trỏ đúng bản đang gỡ. Chế độ chạy khi bật máy phải tắt ở Thiết lập trước khi gỡ.
+- Gỡ: xoá `node_modules`, `web\dist`, `VieNeu-TTS`, `bin`, `.cap-nhat`; giữ `data`, `output`, `hf-cache`. Chạy `autostart.mjs off-mine`: chỉ xoá mục tự mở khi đăng nhập nếu nó trỏ đúng bản đang gỡ. Chế độ chạy khi bật máy phải tắt ở Thiết lập trước khi gỡ.
 - Thử bộ cài trên máy đang dùng: đặt `PHIM_CONFIG_DIR` sang thư mục tạm trước khi chạy, không thì bộ cài ghi đè `settings.json` thật. Không đặt `HF_HOME` (che mất cách chọn thư mục model, bẫy #29); đổi tên tạm `<build>\cache\vieneu-<tag>` để chắc VieNeu chạy từ bản đã cài.
 - `node tools/doctor.mjs`: kiểm tra Node, ffmpeg, Claude Code (cả trạng thái đăng nhập), thư viện, trình duyệt render, VieNeu và model v3 Turbo, bản build web, dung lượng ổ trống.
 
@@ -60,6 +70,8 @@
 | HF_HOME | Ghi đè thư mục model VieNeu (mặc định xem `hfHome()` ở trên) |
 | PHIM_GOOGLE_BASE | Ghi đè địa chỉ API Google (để test) |
 | PHIM_AUTOSTART, PHIM_BOOT | Do `boot-tw.mjs` đặt |
+| PHIM_UPDATE_REPO | Repo GitHub để tự cập nhật, mặc định `tuannhh/phim-HDSD-tw` |
+| PHIM_UPDATE_FEED | Thư mục thay cho GitHub Release (thử tự cập nhật) |
 
 ## Hiệu năng (máy tầm trung i5 thế hệ 10, RAM 16 GB)
 

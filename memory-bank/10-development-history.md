@@ -125,3 +125,12 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - Thumbnail cho Vimeo và YouTube: tải ảnh hoặc lấy một khung hình của phim; nút cập nhật ảnh cho video đã đẩy. Telegram có thêm nút YouTube.
 
 **Test:** thêm `tests/voice-upload.test.mjs`, `tests/voice-sample.test.mjs`. Tổng 52/52 test qua.
+
+**Phản hồi TW lần 7 (04/12), đã làm (chưa đóng gói bản phát hành — chờ người dùng chốt):**
+- **Tự cập nhật** từ GitHub Release (áp dụng từ bản phát hành sau 1.1.1): Thiết lập › Phiên bản và cập nhật xem bản mới + ghi chú phát hành, bấm Cập nhật chỉ tải gói mã nguồn vài MB (thư viện npm chỉ tải khi package-lock đổi), ứng dụng tắt vài giây để thay file rồi tự mở lại, lỗi thì tự trả bản cũ. Chấm đỏ ở nút loa trên header khi có bản mới. Bộ cài build thêm `update.json` + gói `.tar.gz` (bẫy #32–#34).
+- **Từ điển cách đọc dùng chung** (trang Từ điển): ghi một lần, mọi phim đọc theo; lấy từ cách đọc riêng đã ghi trong các phim; thử câu xem máy đọc thế nào; xem/ghi đè 172 từ có sẵn của ứng dụng. Cách đọc riêng của phim vẫn ưu tiên hơn. Tab Kịch bản có nút đưa một từ sang từ điển chung. AI viết kịch bản được báo các từ đã có trong từ điển để không gợi ý trùng.
+- **Thumbnail theo kế hoạch khi tự đẩy**: chọn cách lấy ảnh ngay trên form phim (khung tiêu đề ở intro — mặc định, khung hình ở giây cố định, ảnh tải lên, không đặt); intro/khung hình tự chụp lại sau mỗi lần render, trước khi tự đẩy. Mô tả trống thì AI viết từ lời thoại trước khi đẩy (tắt được). Ô tên video gợi ý đúng "Tên phim | Sản phẩm".
+- **Đổi giọng mặc định nam/nữ** ở trang Giọng đọc (menu ⋯ của từng giọng). Phim đã sinh lời giữ giọng cũ (bẫy #35).
+- **Kho logo** tự hỏi GitHub (lúc mở + 6 giờ một lần), tự cập nhật trước mỗi lần dựng nếu kho có bản mới; form phim và Thiết lập báo "Kho trên GitHub có bản mới" + nút cập nhật.
+
+**Test:** thêm `tests/dictionary.test.mjs`, `tests/voice-thumb.test.mjs`, `tests/update.test.mjs`. Tổng 69/69 test qua. Thử tự cập nhật trên bản chép (PHIM_UPDATE_FEED, cổng 4741): cập nhật thành công, bản hỏng tự trả lại, luồng giao diện đầy đủ.

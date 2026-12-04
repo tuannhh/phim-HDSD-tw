@@ -314,3 +314,33 @@ Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` v�
 **Nguyên nhân gốc rễ:** `restart()` gọi `schtasks /end` rồi `schtasks /run` ngay. Tiến trình cũ cần vài giây mới nhả cổng 4720, bản mới gặp `EADDRINUSE` và `process.exit(2)` (thoát trước khi dòng nhật ký kịp ghi ra file).
 
 **Cách xử lý:** `waitPortFree()` (`autostart.mjs`) chờ tối đa 15 giây tới khi không còn tiến trình nghe cổng rồi mới chạy lại tác vụ (hoặc mở bằng file khởi động khi không có tác vụ). Kiểm tra: `restart` xong thấy PID mới nghe cổng 4720 và `/api/health` trả `ok`.
+
+## 32. Tự cập nhật: máy chủ không tự thay file của chính mình, và tiến trình con bị Task Scheduler tắt theo
+
+**Triệu chứng (thiết kế trước, tránh lỗi):** Máy chủ đang chạy thay file của chính nó thì giữa chừng có thể nạp lẫn file cũ/mới; máy chủ chạy bằng tác vụ "Phim HDSD TW" (S4U) tắt để thay file thì mọi tiến trình con nó mở (kể cả trình thay file) chết theo.
+
+**Nguyên nhân gốc rễ:** Task Scheduler gom tiến trình của tác vụ vào một job object; tác vụ kết thúc thì Windows tắt cả cây. `spawn(..., { detached: true })` của Node không thoát được job object (không có `CREATE_BREAKAWAY_FROM_JOB`).
+
+**Cách xử lý:** `updater.apply()` chỉ tải + giải nén + ghi `plan.json`, rồi mở `.cap-nhat/apply.mjs` (bản chép của `tools/apply-update.mjs`, chỉ dùng thư viện có sẵn của Node) bằng WMI `Invoke-CimMethod Win32_Process Create` — tiến trình do WmiPrvSE tạo, nằm ngoài job object; WMI lỗi mới dùng `spawn` tách rời. Biến môi trường cần thiết (PATH, PORT, PHIM_CONFIG_DIR…) truyền qua `plan.env` vì tiến trình WMI không thừa hưởng môi trường của máy chủ. Máy chủ `process.exit(0)` (mã 0: tác vụ không coi là lỗi), trình thay file chờ cổng trống rồi mới thay.
+
+## 33. Tự cập nhật: dọn `.cap-nhat` lỗi EBUSY vì `server.log` đang mở
+
+**Triệu chứng:** Lần cập nhật thứ hai (máy chủ đang chạy là bản do trình thay file mở ở chế độ chạy ẩn) báo lỗi khi dọn thư mục `.cap-nhat`.
+
+**Nguyên nhân gốc rễ:** Máy chủ mở ở chế độ chạy ẩn ghi nhật ký vào `.cap-nhat/server.log` và giữ file mở; Windows không cho xoá file đang mở.
+
+**Cách xử lý:** Khi dọn bỏ qua `tai/` (gói đã tải, dùng lại), `apply.log`, `server.log`; mỗi mục xoá trong try/catch, không xoá được thì ghi nhật ký rồi đi tiếp.
+
+## 34. Gói cập nhật: tên file tiếng Việt hỏng khi nén bằng danh sách file
+
+**Triệu chứng:** `tar.exe -czf x.tar.gz -T list.txt` (hoặc truyền tên file làm tham số) báo "Couldn't visit directory: K? to?n" với logo tên tiếng Việt (`assets/logos/Bảng tính.png`…).
+
+**Nguyên nhân gốc rễ:** tar.exe (bsdtar) của Windows đọc tham số và file danh sách theo bảng mã ANSI, không phải UTF-8.
+
+**Cách xử lý:** Nén cả thư mục (`-C stage/app --exclude ./node_modules .`) — bsdtar tự duyệt thư mục bằng API Unicode và ghi tên UTF-8 vào header pax; giải nén bằng chính tar.exe giữ đúng tên. Danh sách file của bản ghi riêng ra `.app-files.txt` (UTF-8, đọc bằng Node).
+
+## 35. Đổi giọng mặc định làm phim cũ bị đọc lại bằng giọng khác
+
+**Triệu chứng (thiết kế trước):** Phim chọn "Giọng nữ (mặc định)" (`voice: 'nu'`). Đổi giọng nữ mặc định thì lần "Sửa lời/giọng" sau, mọi câu bị sinh lại bằng giọng mới vì mã băm câu (`tts_lines.py`) gồm cả giọng.
+
+**Cách xử lý:** `PUT /api/voices/defaults` gọi `films.pinVoice(gender, giọng cũ)`: phim đang theo giọng mặc định đó, không dùng voice thu sẵn và đã có `voice/manifest.json` được ghi giọng cụ thể cũ. Phim chưa sinh lời theo giọng mới. Giọng đang là mặc định không xoá được (409).

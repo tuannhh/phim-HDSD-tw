@@ -139,6 +139,8 @@ Type: filesandordirs; Name: "{app}\node_modules"
 Type: filesandordirs; Name: "{app}\web\dist"
 Type: filesandordirs; Name: "{app}\VieNeu-TTS"
 Type: filesandordirs; Name: "{app}\bin"
+; thư mục tạm của tính năng tự cập nhật (gói tải về, bản sao lưu)
+Type: filesandordirs; Name: "{app}\.cap-nhat"
 
 [Code]
 const

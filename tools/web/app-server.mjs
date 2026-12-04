@@ -30,8 +30,10 @@ import * as vimeo from './vimeo.mjs';
 import * as youtube from './youtube.mjs';
 import * as thumb from '../thumb.mjs';
 import * as voiceSample from '../voice-sample.mjs';
+import * as dictionary from '../dictionary.mjs';
 import * as telegram from './telegram.mjs';
 import * as autostart from '../autostart.mjs';
+import * as updater from '../updater.mjs';
 
 const VERSION = readJSON(path.join(ROOT, 'package.json')).version;
 const DIST = path.join(ROOT, 'web', 'dist');
@@ -128,6 +130,7 @@ function filmDetail(slug) {
     feedback: exists(p.notes) ? fs.readFileSync(p.notes, 'utf8').slice(-6000) : '',
     voiceUpload: voiceUpload.info(slug),
     hasThumbnail: thumb.has(slug),
+    thumbMode: thumb.modeOf(f, slug), thumbIntroAt: thumb.introAt(slug),
     uploads: exists(path.join(p.source, 'upload')) ? fs.readdirSync(path.join(p.source, 'upload')).filter((x) => !x.endsWith('.part')) : [],
     stills,
     publish: pipeline.publishInfo(slug),
@@ -191,10 +194,31 @@ on('GET', '/api/auth', (req, q) => ai.authStatus({ fresh: q.get('fresh') === '1'
 on('POST', '/api/auth/login', () => ai.openLogin());
 
 on('GET', '/api/meta', () => ({
-  version: VERSION, products: assets.products().map(({ name, file }) => ({ name, file })), assets: assets.status(), voices: voices.all(), defaults: voices.DEFAULT_BY_GENDER,
+  version: VERSION, products: assets.products().map(({ name, file }) => ({ name, file })), assets: assets.status(), voices: voices.all(), defaults: voices.defaults(), builtinDefaults: voices.DEFAULT_BY_GENDER,
   regions: voices.REGION_LABEL, sizes: films.SIZES, privacy: vimeo.PRIVACY_LABEL, ytPrivacy: youtube.PRIVACY_LABEL,
   connections: { drive: drive.status().connected, vimeo: vimeo.status().connected, youtube: youtube.status().connected, telegram: telegram.status().linked },
 }));
+
+// ───────── từ điển cách đọc dùng chung (mọi phim)
+on('GET', '/api/dictionary', () => ({ ...dictionary.info(), builtin: dictionary.builtin() }));
+on('PUT', '/api/dictionary', async (req) => dictionary.save((await body(req, 4 << 20)).entries));
+on('POST', '/api/dictionary/merge', async (req) => dictionary.merge((await body(req, 1 << 20)).entries));
+// cách đọc riêng đang ghi trong các phim, chưa có trong từ điển chung (để gom vào từ điển chung một lần)
+on('GET', '/api/dictionary/from-films', () => {
+  const have = new Set(dictionary.entries().map((e) => e.src));
+  const m = new Map();
+  for (const s of films.list()) {
+    for (const [src, say] of Object.entries(films.get(s.slug).pronounce ?? {})) {
+      if (have.has(src)) continue;
+      const k = `${src}\u0000${say}`;
+      const e = m.get(k) ?? { src, say, films: [] };
+      e.films.push(s.title);
+      m.set(k, e);
+    }
+  }
+  return { entries: [...m.values()].sort((a, b) => b.films.length - a.films.length || a.src.localeCompare(b.src, 'vi')) };
+});
+on('POST', '/api/dictionary/preview', async (req) => { const b = await body(req, 4 << 20); const r = dictionary.preview(b.text, b.entries); return { say: r.say, warnings: r.warnings }; });
 
 on('GET', '/api/films', () => films.list());
 on('POST', '/api/films', async (req) => films.create(await body(req)));
@@ -251,14 +275,19 @@ on('POST', '/api/films/:slug/thumbnail', async (req, q, m) => {
   const tmp = path.join(P(m.slug).dir, `thumbnail-tai-len${path.extname(name).toLowerCase()}`);
   await receive(req, tmp, LIMIT.logo);
   try { await thumb.fromImage(m.slug, tmp); } finally { fs.rmSync(tmp, { force: true }); }
+  films.patchPublish(m.slug, { thumbMode: 'upload' }); // giữ ảnh này qua các lần render
   return filmDetail(m.slug);
 });
 on('POST', '/api/films/:slug/thumbnail/frame', async (req, q, m) => {
   const b = await body(req);
-  await thumb.fromFrame(m.slug, films.getStatus(m.slug).file, b.t);
+  const video = films.getStatus(m.slug).file;
+  // intro=true: khung tiêu đề phim ở intro (chưa dựng phim thì chỉ ghi lựa chọn, dựng xong tự chụp)
+  if (b.intro) { if (video && exists(video)) await thumb.fromFrame(m.slug, video, thumb.introAt(m.slug)); else thumb.remove(m.slug); films.patchPublish(m.slug, { thumbMode: 'intro' }); return filmDetail(m.slug); }
+  await thumb.fromFrame(m.slug, video, b.t);
+  films.patchPublish(m.slug, { thumbMode: 'frame', thumbAt: +b.t }); // render lại thì chụp lại đúng giây này
   return filmDetail(m.slug);
 });
-on('DELETE', '/api/films/:slug/thumbnail', (req, q, m) => { films.get(m.slug); thumb.remove(m.slug); return filmDetail(m.slug); });
+on('DELETE', '/api/films/:slug/thumbnail', (req, q, m) => { films.get(m.slug); thumb.remove(m.slug); films.patchPublish(m.slug, { thumbMode: 'none' }); return filmDetail(m.slug); });
 
 // ───────── voice thu sẵn (thay VieNeu cho riêng phim này; VieNeu vẫn là mặc định)
 const notBusy = (slug) => { if ([jobs.currentJob(), ...jobs.snapshot(Number.MAX_SAFE_INTEGER).queue].some((j) => j?.slug === slug)) throw new HttpError(409, 'Phim đang có việc chạy hoặc chờ — đợi xong (hoặc bấm Dừng) rồi làm lại.'); };
@@ -321,10 +350,7 @@ on('POST', '/api/films/:slug/reveal', (req, q, m) => {
 });
 on('POST', '/api/films/:slug/suggest', async (req, q, m) => {
   needClaude();
-  const f = films.get(m.slug);
-  const lines = script.speakable(m.slug).map((l) => l.text).join(' ');
-  const text = await ai.ask(`Viết mô tả ngắn (2–4 câu, tiếng Việt, giọng trang trọng của MISA, không emoji, không hashtag) cho video hướng dẫn sử dụng "${f.title}"${f.product ? ` của phần mềm ${f.product}` : ' của phần mềm MISA'} để đăng Vimeo. Nội dung video: ${lines.slice(0, 3000)}\nChỉ trả về đoạn mô tả.`, { film: m.slug });
-  return { description: text.slice(0, 5000) };
+  return { description: await pipeline.describe(m.slug) };
 });
 
 // ───────── thống kê token AI (để ước lượng tài khoản Claude cho các TW)
@@ -384,9 +410,19 @@ on('POST', '/api/voices', async (req, q) => {
     try { return await voices.createClone(opts, { log, signal }); } finally { fs.rmSync(tmp, { force: true }); }
   } });
 });
+// giọng mặc định nữ/nam. Phim đang theo giọng mặc định mà đã có lời đọc được giữ giọng cũ (films.pinVoice)
+on('PUT', '/api/voices/defaults', async (req) => {
+  const b = await body(req);
+  const old = voices.defaults();
+  const next = voices.setDefaults(b);
+  const pinned = ['nu', 'nam'].reduce((n, g) => n + (old[g] !== next[g] ? films.pinVoice(g, old[g]) : 0), 0);
+  return { defaults: next, pinned };
+});
 on('PUT', '/api/voices/:id', async (req, q, m) => voices.renameClone(decodeURIComponent(m.id), await body(req)));
 on('DELETE', '/api/voices/:id', (req, q, m) => {
   const id = decodeURIComponent(m.id);
+  const d = voices.defaults();
+  if (d.nu === id || d.nam === id) throw new HttpError(409, 'Giọng này đang là giọng mặc định — chọn giọng mặc định khác trước khi xoá.');
   const used = films.list().filter((f) => films.get(f.slug).voice === id);
   if (used.length) throw new HttpError(409, `Giọng đang dùng ở ${used.length} phim (${used.slice(0, 3).map((f) => f.title).join(', ')}…) — đổi giọng các phim đó trước.`);
   voices.deleteClone(id);
@@ -420,6 +456,13 @@ on('PUT', '/api/settings', async (req) => saveSettings(await body(req)));
 on('PUT', '/api/settings/ai', async (req) => ai.saveAiConfig(await body(req)));
 on('POST', '/api/assets/sync', () => jobs.enqueue({ kind: 'assets', title: 'Cập nhật kho logo/intro/outro', run: ({ log }) => assets.sync({ log }) }));
 on('GET', '/api/assets/logo/:file', (req, q, m, res) => { const f = assets.logoPath(decodeURIComponent(m.file)); if (!f) throw new HttpError(404, 'Không có logo.'); serveFile(req, res, f); });
+
+// ───────── cập nhật ứng dụng (GitHub Release)
+on('GET', '/api/update', (req, q) => updater.check({ fresh: q.get('fresh') === '1' }));
+on('POST', '/api/update/apply', () => {
+  if (jobs.busy()) throw new HttpError(409, 'Đang có việc chạy hoặc đang chờ — đợi xong (hoặc bấm Dừng) rồi cập nhật.');
+  return jobs.enqueue({ kind: 'update', title: 'Cập nhật ứng dụng', run: (ctx) => updater.apply(ctx) });
+});
 
 on('POST', '/api/drive/client', async (req) => { drive.saveClient(await body(req)); return drive.status(); });
 on('POST', '/api/drive/connect', async (req) => { const b = await body(req); return { url: drive.authUrl(PORT, '#/settings', { read: !!b.read }) }; });
@@ -528,6 +571,10 @@ export function main() {
     if (py && exists(py) && voices.missingPresetSamples().length) enqueueSamples('auto');
     // lần dựng phim trước khi có thống kê token: nhập lại từ transcript của Claude Code (chỉ phiên chưa có)
     try { const n = usage.importTranscripts(); if (n) console.log(`Thống kê token: nhập ${n} lần gọi AI cũ từ transcript Claude Code.`); } catch (e) { console.error('Không nhập được transcript:', e.message); }
+    // kho logo và bản ứng dụng mới trên GitHub: hỏi sau khi mở 20 giây, rồi 6 giờ một lần (chỉ đọc, không tự tải)
+    const poll = () => { assets.checkRemote(); updater.check().catch(() => {}); };
+    setTimeout(poll, 20000).unref();
+    setInterval(poll, 6 * 3600e3).unref();
   });
   jobs.onFinish((j, log) => telegram.jobFinished(j, log));
   const stop = () => { console.log('Dừng máy chủ…'); jobs.stop(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };

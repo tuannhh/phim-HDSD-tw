@@ -1,16 +1,28 @@
-// Ảnh thumbnail của phim (dùng cho YouTube và Vimeo): TW tải ảnh lên, hoặc lấy một khung hình của phim thành phẩm.
+// Ảnh thumbnail của phim (dùng cho YouTube và Vimeo). Cách lấy ảnh đặt ngay trên form phim (publish.thumbMode), để phim
+// dựng xong tự đẩy lên đã có thumbnail đúng kế hoạch:
+//   intro  — khung hình tiêu đề phim ở intro (mặc định): tự chụp lại sau mỗi lần render
+//   frame  — khung hình ở giây publish.thumbAt của phim: tự chụp lại sau mỗi lần render
+//   upload — ảnh TW tải lên (giữ nguyên qua các lần render)
+//   none   — không đặt thumbnail (Vimeo/YouTube tự chọn)
 // Mọi ảnh đều được ffmpeg vẽ lại thành JPEG 1280×720 (16:9, chuẩn YouTube; ảnh khác tỉ lệ thì thêm viền đen) và ≤ 2 MB
 // (giới hạn của YouTube). Vẽ lại cũng loại bỏ dữ liệu lạ trong file ảnh tải lên. Lưu ở <thư mục phim>/thumbnail.jpg.
 import fs from 'node:fs';
 import path from 'node:path';
-import { P, exists, run, probe } from './lib.mjs';
+import { P, exists, run, probe, readJSON } from './lib.mjs';
 
 const MAX = 2 * 1024 * 1024;
 const VF = 'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black,format=yuvj420p';
 const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+export const MODES = ['intro', 'frame', 'upload', 'none'];
 
 export const thumbPath = (slug) => path.join(P(slug).dir, 'thumbnail.jpg');
 export const has = (slug) => exists(thumbPath(slug));
+
+/** cách lấy thumbnail của phim. Phim tạo trước khi có lựa chọn này: đã có ảnh thì coi như ảnh tải lên, chưa có thì lấy ở intro */
+export function modeOf(film, slug) {
+  const m = film.publish?.thumbMode;
+  return MODES.includes(m) ? m : has(slug) ? 'upload' : 'intro';
+}
 
 async function render(args, out) {
   const tmp = `${out}.tmp.jpg`;
@@ -35,6 +47,26 @@ export async function fromFrame(slug, video, t) {
   const { duration } = await probe(video);
   if (duration && s >= duration) throw bad(`Phim chỉ dài ${duration.toFixed(1)} giây — nhập số giây nhỏ hơn.`);
   return render(['-ss', s.toFixed(3), '-i', video], thumbPath(slug));
+}
+
+/** giây có tên sản phẩm + tên phim hiện rõ trong intro (tiêu đề hiện từ giây ~4,6; intro mờ dần 0,5 giây cuối) */
+export function introAt(slug) {
+  const intro = readJSON(P(slug).timeline, {})?.intro;
+  return Number.isFinite(intro) && intro > 3 ? Math.max(5.5, +(intro - 1.5).toFixed(2)) : 6;
+}
+
+/** sau khi render xong: chụp lại thumbnail theo cách đã chọn trên form. Trả câu báo cho nhật ký (hoặc null). */
+export async function auto(slug, film, video) {
+  const mode = modeOf(film, slug);
+  if (mode === 'none') return null;
+  if (mode === 'upload') return has(slug) ? null : 'chưa có ảnh thumbnail tải lên — Vimeo/YouTube tự chọn ảnh.';
+  const t = mode === 'intro' ? introAt(slug) : Math.max(0, +film.publish?.thumbAt || 0);
+  try {
+    await fromFrame(slug, video, t);
+    return `thumbnail: khung hình ${mode === 'intro' ? 'tiêu đề ở intro' : ''} giây ${t}.`.replace('  ', ' ');
+  } catch (e) {
+    return `chưa chụp được thumbnail (${e.message})`;
+  }
 }
 
 export const remove = (slug) => fs.rmSync(thumbPath(slug), { force: true });

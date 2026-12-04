@@ -2,7 +2,7 @@
 //   Nguồn: kịch bản TW đưa (file Excel/Word/txt/PDF tải lên, dán vào form, hoặc nằm trong thư mục nguồn)
 //          hoặc trang help (nút "Sinh kịch bản từ trang help").
 //   AI (Claude Code) chuyển thành danh sách câu đọc khớp với bản quay màn hình. TW sửa lại được trên form.
-//   Cách đọc: normalize.mjs (luật TTS của Xưởng phim) + lexicon-tw.json + "cách đọc riêng" của từng phim.
+//   Cách đọc: normalize.mjs (luật TTS của Xưởng phim) + lexicon-tw.json + từ điển chung (tools/dictionary.mjs) + "cách đọc riêng" của từng phim.
 import fs from 'node:fs';
 import path from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
@@ -12,6 +12,7 @@ import { ROOT } from '../platform.mjs';
 import { runClaude, skillPath } from '../ai.mjs';
 import { normalize } from '../tts/normalize.mjs';
 import { dataDir } from '../config.mjs';
+import * as dictionary from '../dictionary.mjs';
 
 export const LINE_ID = /^[a-z0-9_-]{1,24}$/i;
 const TW_LEXICON = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/tts/lexicon-tw.json'), 'utf8'));
@@ -85,10 +86,10 @@ export function materials(slug) {
   return out;
 }
 
-// ───────── cách đọc
+// ───────── cách đọc: riêng của phim › từ điển chung (trang Từ điển) › từ điển có sẵn của ứng dụng
 export function lexiconOf(film) {
   const own = Object.entries(film.pronounce ?? {}).filter(([k, v]) => k.trim() && String(v).trim()).map(([src, say]) => ({ src: src.trim(), say: String(say).trim() }));
-  return [...own, ...TW_LEXICON];
+  return [...own, ...dictionary.entries(), ...TW_LEXICON];
 }
 /** từng câu → lời sẽ đọc (say) + cảnh báo (chữ viết tắt/ số chưa biết đọc) */
 export function speakable(slug) {
@@ -149,7 +150,7 @@ Nhiệm vụ: viết lời đọc hướng dẫn đúng các bước trên trang
     `Ghi kết quả vào ${rel(tmp)} đúng dạng JSON:
 {"lines":[{"id":"s1","text":"Chào anh/chị, trong video này, em xin hướng dẫn …"}, …], "notes":["điểm cần TW xác nhận …"], "pronounce":{"TừLạ":"cách đọc"}}
 - id: s1, s2, … theo thứ tự; mỗi câu ứng với MỘT thao tác/đoạn màn hình (thường 8–30 từ).
-- "pronounce": chỉ thêm tên riêng/viết tắt tiếng Anh chưa có trong tools/tts/lexicon.json và tools/tts/lexicon-tw.json.
+- "pronounce": chỉ thêm tên riêng/viết tắt tiếng Anh chưa có trong tools/tts/lexicon.json, tools/tts/lexicon-tw.json${dictionary.entries().length ? ` và từ điển chung của đội (đã có: ${dictionary.entries().map((e) => e.src).slice(0, 300).join(', ')})` : ''}.
 Không ghi file nào khác.`,
   ].filter(Boolean).join('\n\n');
   log(mode === 'tw' ? 'AI đang chuyển kịch bản của TW thành lời đọc…' : 'AI đang đọc trang help và viết kịch bản…');
@@ -159,7 +160,8 @@ Không ghi file nào khác.`,
   const lines = saveScript(slug, out.lines, { source: mode === 'tw' ? 'tw' : 'help' });
   if (out.pronounce && typeof out.pronounce === 'object') {
     const f2 = readJSON(p.film);
-    f2.pronounce = { ...Object.fromEntries(Object.entries(out.pronounce).filter(([k, v]) => k.length < 60 && typeof v === 'string' && v.length < 120)), ...(f2.pronounce ?? {}) };
+    const shared = new Set(dictionary.entries().map((e) => e.src)); // từ điển chung đã có thì không ghi đè bằng cách đọc AI đoán
+    f2.pronounce = { ...Object.fromEntries(Object.entries(out.pronounce).filter(([k, v]) => k.length < 60 && typeof v === 'string' && v.length < 120 && !shared.has(k))), ...(f2.pronounce ?? {}) };
     writeJSON(p.film, f2);
   }
   writeJSON(path.join(p.dir, 'script-notes.json'), { notes: (out.notes ?? []).map(String).slice(0, 30), at: new Date().toISOString() });

@@ -140,6 +140,15 @@ function playLine(l) {
   audio.onended = () => { playing.value = ''; };
   audio.play().catch(() => { playing.value = ''; toast.error('Câu này chưa có lời đọc — bấm "Lưu và sinh lại giọng".'); });
 }
+// chuyển một từ của phim sang từ điển chung, rồi bỏ khỏi cách đọc riêng (lưu kịch bản để bỏ hẳn)
+async function toDictionary(i) {
+  const p = pron.value[i];
+  try {
+    await post('/api/dictionary/merge', { entries: [{ src: p.k, say: p.v }] });
+    pron.value.splice(i, 1);
+    toast.success(`Đã đưa "${p.k.trim()}" vào từ điển chung. Bấm Lưu để bỏ khỏi cách đọc riêng của phim.`);
+  } catch (e) { toast.error(e.message); }
+}
 function genScript(mode) { run('script', { mode }).then((ok) => ok && toast.info('Khi AI viết xong, kịch bản mới hiện ở đây.')); }
 
 // đổi giọng
@@ -382,12 +391,15 @@ async function pushYoutube() {
 
             <section class="mds-card p-4">
               <h2 class="text-[16px] font-semibold">Cách đọc riêng của phim</h2>
-              <p class="mb-3 text-[var(--mds-text-secondary)]">Từ/tên tiếng Anh giọng đọc sai: ghi cách đọc, áp dụng cho mọi câu của phim (ví dụ Zimbra → Dim bra).</p>
+              <p class="mb-3 text-[var(--mds-text-secondary)]">Từ/tên tiếng Anh giọng đọc sai: ghi cách đọc, áp dụng cho mọi câu của phim (ví dụ Zimbra → Dim bra). Từ dùng cho nhiều phim thì ghi ở <a href="#/tu-dien" class="text-[var(--mds-text-link-brand)] hover:underline">Từ điển</a> (dùng chung); cách đọc ở đây được ưu tiên hơn từ điển chung.</p>
               <div class="flex flex-col gap-2">
                 <div v-for="(p, i) in pron" :key="i" class="flex items-center gap-2">
                   <div class="w-[240px]"><MInput v-model="p.k" placeholder="Từ trong lời thoại" /></div>
                   <MIcon name="arrow-right" :size="16" class="text-[var(--mds-text-muted)]" />
                   <div class="w-[320px]"><MInput v-model="p.v" placeholder="Đọc là" /></div>
+                  <MTooltip content="Đưa vào từ điển chung (mọi phim đọc theo)">
+                    <MButton variant="icon" aria-label="Đưa vào từ điển chung" :disabled="!p.k.trim() || !p.v.trim()" @click="toDictionary(i)"><MIcon name="book" :size="16" /></MButton>
+                  </MTooltip>
                   <MButton variant="icon" aria-label="Bỏ dòng" @click="pron.splice(i, 1)"><MIcon name="x" :size="16" /></MButton>
                 </div>
                 <div><MButton variant="link" @click="pron.push({ k: '', v: '' })"><template #icon><MIcon name="plus" :size="16" /></template>Thêm từ</MButton></div>

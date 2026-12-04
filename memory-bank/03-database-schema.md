@@ -28,7 +28,8 @@ data/
   voices/.mau/<giọng>/final/sample.wav   mẫu giọng có sẵn sinh trên máy (chỉ dùng khi repo thiếu file mp3)
   voices/<id>/                   giọng clone: meta.json, original.*, ref.wav (≤ 8 giây), sample.wav, clone.json
   voices/.mau/<giọng>/           câu mẫu của giọng VieNeu có sẵn (sinh một lần cho cả 25 giọng, thư mục tạm `.mau/_lo/`)
-  assets/                        kho logo/intro/outro tải từ github sdctw-bot/misa-video-assets, sync.json
+  assets/                        kho logo/intro/outro tải từ github sdctw-bot/misa-video-assets, sync.json { at, mode, commit }
+  tu-dien.json                   từ điển cách đọc dùng chung { entries: [{ src, say }], updatedAt } (`tools/dictionary.mjs`, ≤ 2000 từ)
   jobs.json                      lịch sử 50 việc gần nhất
   usage.jsonl                    token AI: mỗi lần gọi `claude -p` một dòng (xem mục usage.jsonl)
   drive-folders.json             cache id thư mục Drive theo sản phẩm
@@ -55,15 +56,16 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | logoUrl, logoPath, logoAuto | | logoUrl ưu tiên hơn; trống thì lấy theo sản phẩm |
 | voice | `nu` \| `nam` \| `preset:<Tên>` \| `clone:<id>` | |
 | options | { dataTag, subtitles: none\|srt\|burn, music, musicVolume 0.02–0.3, backdrop: light\|none\|strong, mask: { face, email, phone, password, account } } | backdrop = nền phía sau thẻ steps/notes/recap (mặc định light). mask = loại thông tin AI che (`tools/mask.mjs`; thiếu khoá = che). `<phim>/mask.json { key }` ghi lựa chọn che lúc AI đặt vùng che |
-| pronounce | { từ: cách đọc } | ≤ 200 mục |
-| publish | { drive, vimeo, vimeoTitle, vimeoDescription, vimeoPrivacy } | |
+| pronounce | { từ: cách đọc } | ≤ 200 mục. Ưu tiên khi đọc lời: cách đọc riêng của phim › từ điển chung `tu-dien.json` › từ điển có sẵn (`tools/tts/lexicon-tw.json`, `lexicon.json`) — `lexiconOf()` trong `tools/steps/script.mjs` |
+| publish | { drive, vimeo, youtube, vimeoTitle, vimeoDescription, vimeoPrivacy, youtubeTitle, youtubePrivacy, thumbMode, thumbAt, autoDescribe } | thumbMode = cách lấy thumbnail: `intro` (khung tiêu đề ở intro, mặc định) \| `frame` (giây `thumbAt`) \| `upload` \| `none`; '' ở phim cũ → `thumb.modeOf()` suy ra. intro/frame chụp lại sau mỗi lần render. autoDescribe (mặc định true): mô tả trống thì AI viết từ lời thoại trước khi tự đẩy |
 | musicPath, video, createdAt, updatedAt | | do hệ thống ghi |
 
 ## Cấu hình và mã bí mật — `CONF_DIR` = `%USERPROFILE%\.config\phim-hdsd-tw` (hoặc `PHIM_CONFIG_DIR`)
 
 | File | Nội dung | Quyền |
 |---|---|---|
-| settings.json | dataDir, outputDir, modelDir (thư mục model giọng đọc, rỗng = tự chọn), vieneuDir, render { concurrency, gl, preset }, voice { temperature, gapScale, tempo, lufs }, ai { role: {model, effort} } | thường |
+| settings.json | dataDir, outputDir, modelDir (thư mục model giọng đọc, rỗng = tự chọn), vieneuDir, render { concurrency, gl, preset }, voice { temperature, gapScale, tempo, lufs }, ai { role: {model, effort} }, voiceDefaults { nu?, nam? } (giọng mặc định nữ/nam do TW đổi; thiếu = Trúc Ly / Hải Đăng) | thường |
+| cap-nhat.json | kết quả lần tự cập nhật gần nhất { ok, error?, from, to, at, log } do `apply-update.mjs` ghi | |
 | telegram.json | token, botName, chatId, chatName, code, notify, offset | 600 |
 | drive.json | client {id, secret}, token {refresh_token…}, account | 600 |
 | vimeo.json | token, account, link, scopes, privacy, folder | 600 |

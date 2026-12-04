@@ -373,6 +373,52 @@ export const ICON_REGISTRY = Object.freeze({
       }
     ]
   },
+  "book": {
+    "attrs": {
+      "fill": "none",
+      "stroke": "currentColor",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "stroke-width": "1.5"
+    },
+    "nodes": [
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0"
+        },
+        "children": []
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0"
+        },
+        "children": []
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M3 6l0 13"
+        },
+        "children": []
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M12 6l0 13"
+        },
+        "children": []
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M21 6l0 13"
+        },
+        "children": []
+      }
+    ]
+  },
   "bookmark": {
     "attrs": {
       "fill": "none",
