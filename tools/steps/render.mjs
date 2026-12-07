@@ -68,6 +68,13 @@ async function getBundle(log) {
   return out;
 }
 
+// Bộ đệm khung hình của compositor Remotion (giải mã video quay màn hình cho <OffthreadVideo>).
+// Mặc định Remotion cho phép tới NỬA RAM trống lúc bắt đầu dựng và giữ gần như mọi khung đã giải mã:
+// đo phim 151 giây phình ~17 GB, máy 16 GB hết bộ nhớ → "Compositor quit: memory allocation … failed" (bẫy #42).
+// Giới hạn 1 GB: đỉnh ~1 GB, tốc độ dựng không đổi (video nguồn đọc gần như tuần tự).
+export const FRAME_CACHE_BYTES = 1024 ** 3;
+const MEM = { offthreadVideoCacheSizeInBytes: FRAME_CACHE_BYTES };
+
 export function perf() {
   const s = settings().render;
   const cpus = os.cpus().length, gb = os.totalmem() / 2 ** 30;
@@ -114,12 +121,12 @@ export async function stills(slug, times, { log = console.log, scale = 0.5 } = {
   try {
     const props = inputProps(slug, fsrv.base);
     return await withGlFallback(async (gl) => {
-      const comp = await selectComposition({ serveUrl, id: 'Tutorial', inputProps: props, chromiumOptions: { gl }, logLevel: 'error' });
+      const comp = await selectComposition({ serveUrl, id: 'Tutorial', inputProps: props, chromiumOptions: { gl }, logLevel: 'error', ...MEM });
       const out = [];
       for (const s of times) {
         const frame = Math.max(0, Math.min(comp.durationInFrames - 1, Math.round(s * comp.fps)));
         const f = path.join(p.stills, `s_${(frame / comp.fps).toFixed(1)}.jpg`);
-        await renderStill({ composition: comp, serveUrl, output: f, frame, scale, imageFormat: 'jpeg', jpegQuality: 85, inputProps: props, chromiumOptions: { gl }, logLevel: 'error' });
+        await renderStill({ composition: comp, serveUrl, output: f, frame, scale, imageFormat: 'jpeg', jpegQuality: 85, inputProps: props, chromiumOptions: { gl }, logLevel: 'error', ...MEM });
         out.push(f);
       }
       return out;
@@ -183,8 +190,8 @@ export async function video(slug, { log = console.log, signal, audioOnly = false
       log('Chỉ sửa giọng: render phần tiếng mới…');
       const aac = path.join(p.out, '.audio.aac');
       await withGlFallback(async (gl) => {
-        const comp = await selectComposition({ serveUrl, id: 'Tutorial', inputProps: props, chromiumOptions: { gl }, logLevel: 'error' });
-        await renderMedia({ composition: comp, serveUrl, codec: 'aac', outputLocation: aac, inputProps: props, chromiumOptions: { gl }, logLevel: 'error', cancelSignal });
+        const comp = await selectComposition({ serveUrl, id: 'Tutorial', inputProps: props, chromiumOptions: { gl }, logLevel: 'error', ...MEM });
+        await renderMedia({ composition: comp, serveUrl, codec: 'aac', outputLocation: aac, inputProps: props, chromiumOptions: { gl }, logLevel: 'error', cancelSignal, ...MEM });
       }, log);
       await mustRun('ffmpeg', ['-v', 'error', '-y', '-i', rendered.video, '-i', aac, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-shortest', raw]);
       fs.rmSync(aac, { force: true });
@@ -192,10 +199,10 @@ export async function video(slug, { log = console.log, signal, audioOnly = false
       log(`Render ${tl.frames} khung hình (${(tl.total).toFixed(1)} giây phim) · ${pf.concurrency} luồng · GPU ${pf.gl === 'angle' ? 'bật' : 'tắt'}${scale !== 1 ? ` · xuất ${Math.round(1920 * scale)}×${Math.round(1080 * scale)}` : ''}`);
       let last = -1;
       await withGlFallback(async (gl) => {
-        const comp = await selectComposition({ serveUrl, id: 'Tutorial', inputProps: props, chromiumOptions: { gl }, logLevel: 'error' });
+        const comp = await selectComposition({ serveUrl, id: 'Tutorial', inputProps: props, chromiumOptions: { gl }, logLevel: 'error', ...MEM });
         await renderMedia({
           composition: comp, serveUrl, codec: 'h264', outputLocation: raw, inputProps: props, chromiumOptions: { gl }, logLevel: 'error',
-          concurrency: pf.concurrency, scale, crf: pf.x264[1], x264Preset: pf.x264[0], pixelFormat: 'yuv420p', timeoutInMilliseconds: 120000, cancelSignal,
+          concurrency: pf.concurrency, scale, crf: pf.x264[1], x264Preset: pf.x264[0], pixelFormat: 'yuv420p', timeoutInMilliseconds: 120000, cancelSignal, ...MEM,
           onProgress: ({ progress, renderedFrames }) => {
             const pc = Math.floor(progress * 100);
             if (pc !== last && pc % 2 === 0) { last = pc; const el = (Date.now() - t0) / 1000; const eta = progress > 0.03 ? el / progress - el : 0; log(`render ${pc}% · ${renderedFrames}/${tl.frames} khung${eta ? ` · còn ~${Math.ceil(eta / 60)} phút` : ''}`); }
