@@ -247,12 +247,20 @@ begin
       'Chọn thư mục ở ổ khác, hoặc dọn bớt ổ này rồi chạy lại bộ cài.';
 end;
 
+// Chặn cài đè bản cũ lên bản mới (bẫy #41): InstalledVersion, CompareVersions, BlockedByNewerVersion
+#include "chan-cai-de.isi"
+
 function InitializeSetup(): Boolean;
 var
   Ram, Cpu: Integer;
   Warn: String;
 begin
   Result := True;
+  if BlockedByNewerVersion('{#AppVersion}') then
+  begin
+    Result := False;
+    Exit;
+  end;
   Ram := RamGB();
   Cpu := CpuThreads();
   if (Ram > 0) and (Ram < MIN_RAM_GB) then

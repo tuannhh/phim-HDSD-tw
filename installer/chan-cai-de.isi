@@ -1,0 +1,87 @@
+﻿// Chặn cài đè bản CŨ lên bản MỚI (đặt trong [Code] của phim-hdsd-tw.iss bằng #include).
+// Lý do: cùng AppId nên bộ cài bản cũ chạy sau sẽ chép mã cũ đè lên bản mới, và Windows (Apps > Installed apps) ghi lại bản cũ.
+// Bản 1.1.1 chưa tự cập nhật được, nên máy bị hạ bản phải cài lại bằng bộ cài mới (bẫy #41).
+// Cài lại cùng số bản vẫn được (sửa lỗi). Hạ bản có chủ đích: chạy bộ cài kèm /ALLOWDOWNGRADE=1.
+// Cần NL (xuống dòng) đã khai báo ở file gọi.
+
+const
+  UNINSTALL_KEY = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{94115128-44C9-498C-9A61-E7A392A68EC9}_is1';
+
+// Số bản đang cài trên máy ('' nếu chưa có) và thư mục cài. Đọc khoá gỡ cài đặt của Inno:
+// cài theo người dùng nằm ở HKCU, cài toàn máy ở HKLM. Ứng dụng tự cập nhật cũng sửa DisplayVersion ở đây.
+function InstalledVersion(var Dir: String): String;
+var
+  V: String;
+begin
+  Result := '';
+  Dir := '';
+  V := '';
+  if RegQueryStringValue(HKCU, UNINSTALL_KEY, 'DisplayVersion', V) then
+  begin
+    RegQueryStringValue(HKCU, UNINSTALL_KEY, 'InstallLocation', Dir);
+    Result := Trim(V);
+    Exit;
+  end;
+  if RegQueryStringValue(HKLM, UNINSTALL_KEY, 'DisplayVersion', V) then
+  begin
+    RegQueryStringValue(HKLM, UNINSTALL_KEY, 'InstallLocation', Dir);
+    Result := Trim(V);
+  end;
+end;
+
+// Lấy phần số đầu tiên của chuỗi dạng 1.2.10 rồi cắt bỏ nó khỏi chuỗi
+function VersionPart(var S: String): Integer;
+var
+  P: Integer;
+begin
+  P := Pos('.', S);
+  if P = 0 then
+  begin
+    Result := StrToIntDef(S, 0);
+    S := '';
+  end
+  else
+  begin
+    Result := StrToIntDef(Copy(S, 1, P - 1), 0);
+    Delete(S, 1, P);
+  end;
+end;
+
+// So hai số bản từng phần (1.2.10 mới hơn 1.2.9): âm nếu A cũ hơn B, 0 nếu bằng nhau, dương nếu A mới hơn B
+function CompareVersions(A, B: String): Integer;
+var
+  I, X, Y: Integer;
+begin
+  Result := 0;
+  if (Length(A) > 0) and (Uppercase(Copy(A, 1, 1)) = 'V') then Delete(A, 1, 1);
+  if (Length(B) > 0) and (Uppercase(Copy(B, 1, 1)) = 'V') then Delete(B, 1, 1);
+  for I := 1 to 4 do
+  begin
+    X := VersionPart(A);
+    Y := VersionPart(B);
+    if X <> Y then
+    begin
+      if X < Y then Result := -1 else Result := 1;
+      Exit;
+    end;
+  end;
+end;
+
+// True (và đã báo người dùng) nếu máy đang có bản mới hơn bộ cài này
+function BlockedByNewerVersion(const SetupVersion: String): Boolean;
+var
+  Old, OldDir, Where: String;
+begin
+  Result := False;
+  if ExpandConstant('{param:ALLOWDOWNGRADE|0}') = '1' then Exit;
+  Old := InstalledVersion(OldDir);
+  if Old = '' then Exit;
+  if CompareVersions(Old, SetupVersion) <= 0 then Exit;
+  Where := '';
+  if OldDir <> '' then Where := ' (thư mục ' + RemoveBackslashUnlessRoot(OldDir) + ')';
+  SuppressibleMsgBox('Máy đang có TW Film Agent bản ' + Old + Where + '.' + NL +
+    'Bộ cài này là bản ' + SetupVersion + ', cũ hơn.' + NL + NL +
+    'Không cài đè bản cũ lên bản mới, vì sẽ làm mất các tính năng mới. Hãy dùng bộ cài bản ' + Old + ' trở lên ' +
+    '(trang Releases của kho TW Film Agent trên GitHub), và xoá bộ cài cũ này khỏi máy.', mbCriticalError, MB_OK, IDOK);
+  Result := True;
+end;
