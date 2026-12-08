@@ -26,9 +26,11 @@ const hasVideo = computed(() => !!props.detail?.status?.hasVideo);
 const pub = computed(() => props.detail?.publish ?? {});
 const pushed = computed(() => !!(pub.value.vimeo?.uri || pub.value.youtube?.id));
 const mode = computed(() => props.detail?.thumbMode ?? 'intro');
+// phim giới thiệu tính năng mới không có intro: "khung tiêu đề" là thẻ tiêu đề đầu phim (tools/thumb.mjs introAt)
+const titleText = computed(() => (props.detail?.film?.kind === 'tinh-nang' ? 'khung thẻ tiêu đề đầu phim' : 'khung tiêu đề ở intro'));
 const at = computed(() => props.detail?.film?.publish?.thumbAt ?? 0);
 const modeText = computed(() => ({
-  intro: `Khung tiêu đề phim ở intro (giây ${props.detail?.thumbIntroAt ?? 6}), tự chụp lại mỗi lần render.`,
+  intro: `${titleText.value[0].toUpperCase()}${titleText.value.slice(1)} (giây ${props.detail?.thumbIntroAt ?? 6}), tự chụp lại mỗi lần render.`,
   frame: `Khung hình ở giây ${at.value} của phim, tự chụp lại mỗi lần render.`,
   upload: 'Ảnh đã tải lên, giữ nguyên qua các lần render.',
   none: 'Không đặt thumbnail: YouTube/Vimeo tự chọn một khung hình.',
@@ -59,7 +61,7 @@ async function fromFrame() {
 }
 async function useIntro() {
   working.value = 'intro';
-  try { emit('update:detail', await post(`/api/films/${props.slug}/thumbnail/frame`, { intro: true })); toast.success(hasVideo.value ? 'Đã lấy khung tiêu đề ở intro làm thumbnail.' : 'Dựng phim xong sẽ tự lấy khung tiêu đề ở intro.'); }
+  try { emit('update:detail', await post(`/api/films/${props.slug}/thumbnail/frame`, { intro: true })); toast.success(hasVideo.value ? `Đã lấy ${titleText.value} làm thumbnail.` : `Dựng phim xong sẽ tự lấy ${titleText.value}.`); }
   catch (e) { toast.error(e.message); } finally { working.value = ''; }
 }
 async function remove() {
@@ -83,7 +85,7 @@ async function remove() {
         <div>
           <MButton variant="secondary" :disabled="!!working || mode === 'intro'" :loading="working === 'intro'" @click="useIntro">
             <template #icon><MIcon name="movie" :size="16" /></template>
-            Dùng khung tiêu đề ở intro
+            Dùng {{ titleText }}
           </MButton>
         </div>
         <MUpload :model-value="items" accept=".jpg,.jpeg,.png,.webp" :multiple="false" :maxSizeMB="10" :disabled="!!working" label="Hoặc tải ảnh lên (JPG, PNG, WebP)" @select-files="pick" @oversized="() => toast.error('Ảnh quá lớn (tối đa 10 MB).')" />

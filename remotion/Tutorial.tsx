@@ -11,6 +11,8 @@ import { ICON, IconAlert, IconCheck } from './Icons';
 //   Không watermark; text dùng Inter; tag "Dữ liệu mẫu" góc dưới trái; làm mờ dữ liệu cá nhân.
 //   Đoạn lời đọc trên hình tĩnh → thẻ chữ (tổng quan, các bước, chú thích, lưu ý, tóm tắt) do AI khai báo trong storyboard.
 //   Nhạc nền, phụ đề in vào hình: tuỳ chọn của người làm phim (mặc định tắt theo quy chuẩn).
+// Phim giới thiệu tính năng mới (film.kind = tinh-nang, tools/kinds.mjs): cùng composition, nhưng KHÔNG intro (tl.intro = 0,
+//   vào thẳng phần mềm, thẻ lower-third mở đầu do AI đặt) → outro mẫu MISA; tag "Dữ liệu minh họa" góc dưới phải; không nhạc nền.
 
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
 const XFADE = 0.5;
@@ -143,10 +145,13 @@ const Screen: React.FC<{ t: number; f: number }> = ({ t, f }) => {
   );
 };
 
+// tag dữ liệu theo loại phim: HDSD "Dữ liệu mẫu" góc dưới trái; phim tính năng mới "Dữ liệu minh họa" góc dưới phải
 const DataTag: React.FC<{ t: number }> = ({ t }) => {
   const { tl, film, url } = useData();
   if (film.dataTag === false) return null;
-  return <Img src={url('brand/tag-du-lieu-mau.png')} style={{ position: 'absolute', left: 22, bottom: 18, width: 150, opacity: win(t, tl.intro, tl.bodyEnd, 0.4, 0.3) }} />;
+  const tag = film.tag ?? { file: 'brand/tag-du-lieu-mau.png', side: 'left' };
+  const side = tag.side === 'right' ? { right: 22 } : { left: 22 };
+  return <Img src={url(tag.file)} style={{ position: 'absolute', ...side, bottom: 18, width: 150, opacity: win(t, tl.intro, tl.bodyEnd, 0.4, 0.3) }} />;
 };
 
 // ───────────── chip bước + nhãn trường hợp (góc trên trái)
@@ -359,7 +364,7 @@ const BurnedSubtitles: React.FC<{ t: number }> = ({ t }) => {
 const IntroTitle: React.FC<{ t: number; f: number }> = ({ t, f }) => {
   const { tl, film, url } = useData();
   const { fps } = useVideoConfig();
-  if (t > tl.intro + 0.05) return null;
+  if (tl.intro <= 0 || t > tl.intro + 0.05) return null; // phim không có intro (giới thiệu tính năng mới)
   const a = pIn(f, fps, 4.3), b = pIn(f, fps, 4.6);
   const out = interpolate(t, [tl.intro - XFADE, tl.intro], [1, 0], clamp);
   const title = film.title.toUpperCase();
@@ -422,9 +427,11 @@ export const Tutorial: React.FC<Props> = ({ tl, film, base }) => {
   return (
     <Data.Provider value={ctx}>
       <AbsoluteFill style={{ background: '#fff', fontFamily: FONT_BODY }}>
-        <Sequence durationInFrames={Math.round(tl.intro * fps)} layout="none">
-          <AbsoluteFill><OffthreadVideo src={ctx.url('brand/intro.mp4')} /></AbsoluteFill>
-        </Sequence>
+        {tl.intro > 0 && (
+          <Sequence durationInFrames={Math.round(tl.intro * fps)} layout="none">
+            <AbsoluteFill><OffthreadVideo src={ctx.url('brand/intro.mp4')} /></AbsoluteFill>
+          </Sequence>
+        )}
         <IntroTitle t={t} f={f} />
         {inBody && (
           <>

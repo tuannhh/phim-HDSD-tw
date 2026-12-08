@@ -13,10 +13,12 @@ import { ROOT } from '../platform.mjs';
 import { dataDir, settings } from '../config.mjs';
 import { P, readJSON, writeJSON, mustRun, run, exists, safeName } from '../lib.mjs';
 import { brandDir } from '../assets.mjs';
+import { kindOf } from '../kinds.mjs';
+import { assertClean } from '../ad-gate.mjs';
 
 const MIME = { '.mp4': 'video/mp4', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.mov': 'video/quicktime', '.ogg': 'audio/ogg' };
 
-/** máy chủ file tạm cho một phim: /screen.mp4, /voice/*, /brand/*, /sfx/*, /logo.png, /music.* */
+/** máy chủ file tạm cho một phim: /screen.mp4, /voice/*, /brand/*, /tags/*, /sfx/*, /logo.png, /music.* */
 export function fileServer(slug) {
   const p = P(slug);
   const film = readJSON(p.film);
@@ -29,6 +31,7 @@ export function fileServer(slug) {
     if (rel.startsWith('voice/')) return path.join(p.voice, rel.slice(6));
     if (rel.startsWith('brand/')) return path.join(brandDir(), rel.slice(6));
     if (rel.startsWith('sfx/')) return path.join(ROOT, 'assets/sfx', rel.slice(4));
+    if (rel.startsWith('tags/')) return path.join(ROOT, 'assets/tags', rel.slice(5)); // tag vẽ sẵn trong repo (tools/brand/make-tag.mjs)
     return null;
   };
   const server = http.createServer((req, res) => {
@@ -96,7 +99,9 @@ function inputProps(slug, base) {
     tl, base,
     film: {
       product: film.product, title: film.title, icon: film.logoPath ? 'logo.png' : null, dataTag: film.options?.dataTag !== false,
-      subtitles: film.options?.subtitles ?? 'none', backdrop: film.options?.backdrop ?? 'light', music: film.options?.music && film.musicPath ? `music${path.extname(film.musicPath)}` : null,
+      // loại phim: tag dữ liệu (file + góc) và có intro hay không (tools/kinds.mjs)
+      kind: kindOf(film).id, tag: kindOf(film).tag,
+      subtitles: film.options?.subtitles ?? 'none', backdrop: film.options?.backdrop ?? 'light', music: kindOf(film).music && film.options?.music && film.musicPath ? `music${path.extname(film.musicPath)}` : null,
       musicVolume: film.options?.musicVolume ?? 0.08, captions: script.lines.map((l) => ({ id: l.id, text: l.text })),
     },
   };
@@ -166,6 +171,7 @@ export const outName = (film) => safeName(film.title);
 
 /** render cả phim → out/<tên>.mp4 (+ .srt nếu chọn). audioOnly: ghép tiếng mới vào hình của bản trước. */
 export async function video(slug, { log = console.log, signal, audioOnly = false } = {}) {
+  assertClean(slug); // phim tính năng còn chỗ vi phạm quy định quảng cáo → từ chối render (mọi đường: web, Telegram, CLI)
   const p = P(slug);
   const film = readJSON(p.film);
   const tl = readJSON(p.timeline);
@@ -231,6 +237,6 @@ export async function video(slug, { log = console.log, signal, audioOnly = false
 export function visualKey(tl, film) {
   const o = film?.options ?? {};
   const v = { runs: tl.runs, camera: tl.camera, hl: tl.highlights, blur: tl.blur, cards: tl.cards, lines: tl.lines.map((l) => [l.start, l.end, l.chip, l.case, l.card]), intro: tl.intro, outro: tl.outro,
-    show: [o.dataTag !== false, o.backdrop ?? 'light', film?.size ?? 'fhd', film?.logoPath ?? null] };
+    show: [o.dataTag !== false, o.backdrop ?? 'light', film?.size ?? 'fhd', film?.logoPath ?? null, ...(kindOf(film).id === 'hdsd' ? [] : [kindOf(film).id])] }; // phim HDSD giữ khoá cũ
   return crypto.createHash('sha1').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 }

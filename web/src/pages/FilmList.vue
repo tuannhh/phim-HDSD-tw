@@ -13,6 +13,7 @@ import { get, del, post, fmtDate, fmtTime } from '../lib/api.js';
 import { store } from '../lib/store.js';
 import { useToast } from '../components/mds/toast.js';
 import { STATE } from '../lib/labels.js';
+import { kindOf } from '../../../tools/kinds.mjs';
 
 const props = defineProps({ search: { type: String, default: '' } });
 const emit = defineEmits(['update:search']);
@@ -36,13 +37,14 @@ watch(() => store.jobTick, load);
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
 const filtered = computed(() => {
   const k = fold(q.value.trim());
-  return k ? rows.value.filter((r) => fold(`${r.title} ${r.product}`).includes(k)) : rows.value;
+  return k ? rows.value.filter((r) => fold(`${r.title} ${r.product} ${kindOf(r).label}`).includes(k)) : rows.value;
 });
 const paged = computed(() => filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value));
 const running = computed(() => store.job.current?.slug);
 
 const columns = [
   { key: 'title', label: 'Tên phim', width: 'auto' },
+  { key: 'kind', label: 'Loại phim', width: 190 },
   { key: 'product', label: 'Sản phẩm', width: 200 },
   { key: 'state', label: 'Trạng thái', width: 170 },
   { key: 'duration', label: 'Thời lượng', width: 100, align: 'right' },
@@ -105,7 +107,7 @@ async function confirmDelete() {
       @row-click="open"
     >
       <template #toolbar-search>
-        <div class="w-[320px]"><MInput v-model="q" placeholder="Tìm theo tên phim, sản phẩm" clearable /></div>
+        <div class="w-[320px]"><MInput v-model="q" placeholder="Tìm theo tên phim, sản phẩm, loại phim" clearable /></div>
       </template>
       <template #toolbar-actions>
         <MButton variant="primary" @click="open({ slug: 'moi' })">
@@ -118,6 +120,9 @@ async function confirmDelete() {
           <img v-if="row.product" :src="`/api/films/${row.slug}/file?p=logo`" alt="" class="h-6 w-6 shrink-0 rounded object-contain" @error="(e) => (e.target.style.visibility = 'hidden')" />
           <span class="truncate font-medium text-[var(--mds-brand-600)]">{{ row.title }}</span>
         </div>
+      </template>
+      <template #cell-kind="{ row }">
+        <MTag size="sm" :color="kindOf(row).id === 'tinh-nang' ? 'success' : 'brand'">{{ kindOf(row).label }}</MTag>
       </template>
       <template #cell-state="{ row }">
         <MTag size="sm" :color="(running === row.slug ? STATE.running : STATE[row.state] ?? STATE.draft).color">

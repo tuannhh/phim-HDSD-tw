@@ -13,6 +13,17 @@ import { build, validate } from './timeline.mjs';
 import { estimate } from './voice.mjs';
 import { speakable } from './script.mjs';
 import { maskOf, maskKey, maskRules } from '../mask.mjs';
+import { kindOf, brandFor } from '../kinds.mjs';
+import * as adRules from '../ad-rules.mjs';
+
+/** quy chuẩn AI theo loại phim: phim HDSD đọc skill/SKILL.md; phim tính năng mới đọc thêm skill/TINH-NANG.md (đè quy chuẩn HDSD) */
+export function skillsFor(film) {
+  const k = kindOf(film);
+  const base = rel(skillPath());
+  return k.skill === 'skill/SKILL.md'
+    ? `Đọc kỹ ${base} trước (quy chuẩn TW + định dạng storyboard).`
+    : `Đọc kỹ ${k.skill} trước (quy chuẩn ${k.role}: ĐÈ lên quy chuẩn HDSD), rồi ${base} (định dạng storyboard, công cụ, cách lập kế hoạch hình — phần nào ${k.skill} không nói khác thì theo ${base}).`;
+}
 
 const rel = (f) => path.relative(ROOT, f).replaceAll('\\', '/');
 const addDirs = () => (path.resolve(dataDir()).startsWith(path.resolve(ROOT)) ? [] : [dataDir()]);
@@ -37,10 +48,18 @@ export async function check(slug, { log = console.log } = {}) {
   if (order.join() !== scriptIds.filter((id) => sbIds.has(id)).join()) warnings.push('Thứ tự câu trong storyboard khác script.json (phim sẽ theo thứ tự storyboard).');
   if (errors.length) return { ok: false, errors, warnings };
   let res;
-  try { res = build(slug, { brand: { intro: brand.intro, outro: brand.outro }, src, manifest: man }); } catch (e) { return { ok: false, errors: e.errors ?? [e.message], warnings }; }
+  try { res = build(slug, { brand: brandFor(film, brand), src, manifest: man }); } catch (e) { return { ok: false, errors: e.errors ?? [e.message], warnings }; }
   for (const L of res.lines) {
     if (L.rate > 1.9) warnings.push(`${L.id}: video tua nhanh ${L.rate}× (đoạn nguồn ${L.src}s cho câu đọc ${L.vdur}s) — cân nhắc bớt đoạn thừa trong "segs" hoặc tách câu.`);
     if (L.src > 0 && L.end - L.start > L.vdur + 3 && L.rate === 1) warnings.push(`${L.id}: đoạn nguồn dài hơn lời đọc ${(L.end - L.start - L.vdur).toFixed(1)}s (khoảng lặng) — có thể cắt bớt segs.`);
+  }
+  // phim tính năng mới: vi phạm quy định quảng cáo thì ứng dụng TỪ CHỐI dựng phim (tools/ad-gate.mjs).
+  // Chữ trên hình do AI đặt → LỖI, AI phải sửa. Lời đọc TW viết → cảnh báo (AI giữ nguyên câu chữ, ghi chú cho TW sửa).
+  if (kindOf(film).id === 'tinh-nang') {
+    const screen = adRules.scanLines(adRules.storyboardTexts(sb));
+    for (const row of adRules.scanLines(speakable(slug))) warnings.push(`Từ ngữ quảng cáo — ${adRules.describe(row)} Phim sẽ bị từ chối dựng tới khi TW sửa câu này.`);
+    if (res.total > 200) warnings.push(`Phim dài ${res.total.toFixed(0)} giây: quy tắc phim tính năng mới tối ưu 2–3 phút — cân nhắc rút gọn.`);
+    if (screen.length) return { ok: false, errors: screen.map((row) => `Từ ngữ quảng cáo trên hình (bắt buộc sửa, nếu không phim bị từ chối dựng) — ${adRules.describe(row)}`), warnings };
   }
   return { ok: true, errors: [], warnings, estimated: man.lines.some((l) => l.est), total: +res.total.toFixed(1), lines: res.lines };
 }
@@ -49,7 +68,7 @@ function context(slug) {
   const p = P(slug);
   const film = readJSON(p.film);
   return [
-    `Phim: "${film.title}"${film.product ? ` — sản phẩm ${film.product}` : ''}. Mã phim: ${slug}.`,
+    `Phim: "${film.title}"${film.product ? ` — sản phẩm ${film.product}` : ''}. Mã phim: ${slug}. Loại phim: ${kindOf(film).label}${kindOf(film).intro ? '' : ' (KHÔNG có intro: phim vào thẳng câu s1, chỉ có outro)'}.`,
     `Video nguồn: ${film.video.width}×${film.video.height}, ${film.video.duration}s (đường dẫn: ${film.video.path}).`,
     `Phân tích video: ${rel(path.join(p.frames, 'index.md'))} (bảng sự kiện thay đổi + ảnh trích t_<giây>.jpg trong cùng thư mục).`,
     `Kịch bản: ${rel(p.script)} (lines[].id/text — KHÔNG đổi id).`,
@@ -65,8 +84,9 @@ function context(slug) {
 
 export async function plan(slug, { log = console.log, signal } = {}) {
   const p = P(slug);
+  const film = readJSON(p.film);
   const prompt = [
-    `Bạn là người dựng phim hướng dẫn sử dụng phần mềm MISA. Đọc kỹ ${rel(skillPath())} trước (quy chuẩn TW + định dạng storyboard).`,
+    `Bạn là người dựng ${kindOf(film).role} phần mềm MISA. ${skillsFor(film)}`,
     context(slug),
     `Nhiệm vụ: lập ${rel(p.storyboard)} cho TẤT CẢ các câu trong kịch bản, theo đúng quy trình trong SKILL.md:
 1) đọc index.md, xem ảnh trước/sau các sự kiện để biết mỗi câu ứng với đoạn nào của video;
@@ -91,8 +111,9 @@ function markMask(slug) { writeJSON(maskFile(slug), { key: maskKey(maskOf(readJS
 export function maskStale(slug) {
   const p = P(slug);
   if (!exists(p.storyboard)) return false;
-  const used = readJSON(maskFile(slug), null)?.key ?? maskKey(maskOf({}));
-  return used !== maskKey(maskOf(readJSON(p.film)));
+  const film = readJSON(p.film);
+  const used = readJSON(maskFile(slug), null)?.key ?? maskKey(maskOf({ kind: film?.kind })); // mặc định theo loại phim
+  return used !== maskKey(maskOf(film));
 }
 /** góp ý tự sinh khi TW đổi lựa chọn che */
 export const REMASK_NOTE = 'TW đã đổi lựa chọn che thông tin. Rà lại TOÀN BỘ "blur" trong storyboard theo mục "Che thông tin" ở trên: bỏ vùng che của loại không còn chọn, thu vùng che email/số điện thoại/số tài khoản về đúng phần cần che, thêm vùng che còn thiếu cho loại mới chọn. Không sửa phần khác (lời, camera, highlight, thẻ chữ).';
@@ -105,8 +126,9 @@ export async function fix(slug, note, { log = console.log, signal } = {}) {
   const stamp = new Date().toLocaleString('vi-VN');
   fs.appendFileSync(p.notes, `\n## Góp ý ${stamp}\n\n${note}\n`);
   const before = fs.existsSync(p.script) ? fs.readFileSync(p.script, 'utf8') : '';
+  const film = readJSON(p.film);
   const prompt = [
-    `Bạn là người dựng phim hướng dẫn sử dụng phần mềm MISA. Đọc ${rel(skillPath())} trước.`,
+    `Bạn là người dựng ${kindOf(film).role} phần mềm MISA. ${skillsFor(film)}`,
     context(slug),
     `Phim đã dựng xong một bản. TW góp ý (mục mới nhất ở cuối ${rel(p.notes)}):\n"""\n${note}\n"""`,
     `Sửa đúng phần được góp ý, giữ nguyên phần khác:

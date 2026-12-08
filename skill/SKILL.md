@@ -2,6 +2,7 @@
 
 Tài liệu này dành cho AI (Claude Code) khi ứng dụng gọi `claude -p` để viết lời đọc, lập kế hoạch hình hoặc sửa phim theo góp ý.
 Đọc hết trước khi làm. Thư mục làm việc là thư mục gốc ứng dụng; chạy công cụ bằng `node tools/phim.mjs …`.
+Phim loại **Giới thiệu tính năng mới** (lời dặn ghi "Loại phim: Giới thiệu tính năng mới"): đọc thêm `skill/TINH-NANG.md`. Tài liệu đó đè lên mục 1, 2, 5 dưới đây (không intro, lời thoại theo câu chuyện khách hàng, quy định quảng cáo); mục 3, 4 vẫn dùng chung.
 
 ## 1. Quy chuẩn phim HDSD của đội TW (bắt buộc)
 

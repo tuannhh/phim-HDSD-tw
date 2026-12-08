@@ -22,7 +22,9 @@ import { GENDER } from '../lib/labels.js';
 import SampleButton from '../components/SampleButton.vue';
 import SampleHint from '../components/SampleHint.vue';
 import { sheetNames, sheetKey, splitSheets } from '../../../tools/xlsx.mjs';
-import { MASKS, MASK_DEFAULT } from '../../../tools/mask.mjs';
+import { MASKS, maskDefault } from '../../../tools/mask.mjs';
+import { KINDS, kindOf, publishTitles } from '../../../tools/kinds.mjs';
+import { scan as adScan, TYPE_LABEL as AD_LABEL } from '../../../tools/ad-rules.mjs';
 import MCheckbox from '../components/mds/MCheckbox.vue';
 
 const props = defineProps({ slug: { type: String, default: null } });
@@ -36,9 +38,20 @@ const saving = ref('');
 const PUBLISH0 = { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', youtube: false, youtubeTitle: '', youtubeDescription: '', youtubePrivacy: '', thumbMode: 'intro', thumbAt: 3, autoDescribe: true };
 
 const form = reactive({
+  kind: 'hdsd', // loại phim: chọn khi tạo, không đổi sau đó (tools/kinds.mjs) — mỗi loại một nhánh pipeline
+  featureNote: '', // phim tính năng mới: release note / mô tả tính năng cho AI viết lời
   product: '', title: '', sourcePath: '', sourceFile: '', scriptPath: '', scriptFile: '', scriptSheet: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
-  options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', mask: { ...MASK_DEFAULT } },
+  options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', mask: { ...maskDefault('hdsd') } },
   publish: { ...PUBLISH0 },
+});
+const K = computed(() => kindOf(form));
+const feature = computed(() => K.value.id === 'tinh-nang');
+const kindOptions = Object.values(KINDS).map((k) => ({ value: k.id, label: `${k.label} — ${k.desc}` }));
+// phim mới đổi loại: lấy mặc định của loại đó (che thông tin, nhạc nền); tab kịch bản "help" đổi tên theo loại
+watch(() => form.kind, (k, old) => {
+  if (!isNew.value || k === old) return;
+  form.options.mask = { ...maskDefault(k) };
+  if (!KINDS[k].music) form.options.music = false;
 });
 const detail = ref(null);
 const pathRule = (v) => (!v || /^https?:\/\/(drive|docs)\.google\.com\//i.test(v) || /^[a-zA-Z]:[\\/]|^\\\\|^\//.test(v) ? '' : 'Nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive');
@@ -51,6 +64,7 @@ const { errors, validate, validateField } = useFormValidation({
   scriptPath: [pathRule],
   scriptFile: [namesRule],
   helpUrl: [(v) => (!v || /^https?:\/\/\S+$/i.test(v) ? '' : 'Link trang help phải bắt đầu bằng http:// hoặc https://')],
+  featureNote: [rules.maxLength(20000)],
 });
 
 const meta = computed(() => store.meta);
@@ -91,7 +105,7 @@ const sampleId = computed(() => meta.value?.defaults?.[form.voice] ?? form.voice
 
 // kịch bản
 const scriptTab = ref('paste');
-const scriptTabs = [{ key: 'paste', label: 'Dán kịch bản' }, { key: 'file', label: 'Tải file kịch bản' }, { key: 'path', label: 'Đường dẫn trên máy' }, { key: 'help', label: 'Sinh từ trang help' }];
+const scriptTabs = computed(() => [{ key: 'paste', label: 'Dán kịch bản' }, { key: 'file', label: 'Tải file kịch bản' }, { key: 'path', label: 'Đường dẫn trên máy' }, { key: 'help', label: feature.value ? 'AI viết từ release note, trang help' : 'Sinh từ trang help' }]);
 const pendingScripts = ref([]); // File chờ tải lên (phim mới)
 const pendingSources = ref([]);
 const pendingLogo = ref(null);
@@ -100,6 +114,8 @@ const uploadingList = ref([]); // [{id, name, size, status, progress}]
 
 const uploads = computed(() => detail.value?.uploads ?? []);
 const isScriptFile = (n) => /\.(xlsx|docx|txt|md|csv|srt|pdf)$/i.test(n);
+// phim tính năng mới: nguồn hình nhận cả ảnh chụp màn hình (kể cả ảnh xuất từ Figma), ghép thành đoạn hình tĩnh
+const sourceAccept = computed(() => (K.value.images ? 'video/*,.mp4,.mov,.mkv,.webm,.png,.jpg,.jpeg,.webp' : 'video/*,.mp4,.mov,.mkv,.webm'));
 const uploadedScripts = computed(() => uploads.value.filter(isScriptFile));
 const uploadedVideos = computed(() => uploads.value.filter((n) => !isScriptFile(n)));
 const scriptItems = computed(() => [
@@ -166,9 +182,10 @@ const fromDrive = computed(() => /^https?:/i.test(form.scriptPath.trim() || form
 function fill(d) {
   const f = d.film;
   Object.assign(form, {
+    kind: f.kind ?? 'hdsd', featureNote: f.featureNote ?? '',
     product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
     scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu',
-    options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: { ...MASK_DEFAULT, ...f.options?.mask } },
+    options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: { ...maskDefault(f.kind ?? 'hdsd'), ...f.options?.mask } },
     publish: { ...PUBLISH0, ...f.publish, thumbMode: d.thumbMode || 'intro', thumbAt: f.publish?.thumbAt || 3 },
   });
   if (['nu', 'nam'].includes(form.voice)) voiceMode.value = form.voice;
@@ -200,7 +217,8 @@ const logoNote = computed(() => {
   if (form.logoUrl) return 'Logo lấy từ link khi dựng phim.';
   if (detail.value?.film?.logoAuto === false && detail.value?.film?.hasLogo) return 'Logo riêng đã tải lên.';
   if (productFile.value) return `Tự lấy logo "${form.product}" từ kho logo MISA.`;
-  return form.product ? 'Kho logo chưa có sản phẩm này: nhập link logo hoặc tải ảnh lên.' : 'Chọn sản phẩm để tự lấy logo. Không có sản phẩm và logo thì intro chỉ hiện tên phim.';
+  if (form.product) return 'Kho logo chưa có sản phẩm này: nhập link logo hoặc tải ảnh lên.';
+  return feature.value ? 'Chọn sản phẩm để tự lấy logo (hiện ở thẻ tiêu đề đầu phim).' : 'Chọn sản phẩm để tự lấy logo. Không có sản phẩm và logo thì intro chỉ hiện tên phim.';
 });
 
 // ───── lưu
@@ -250,7 +268,7 @@ async function save(next = 'detail') {
       const job = await post(`/api/films/${slug}/run`, { action: 'script', mode: 'help' });
       if (wasNew) { createdSlug.value = slug; history.replaceState(null, '', `#/phim/${slug}/sua`); }
       genJob.value = job.id; genSeen = false; genError.value = '';
-      toast.info('AI đang đọc trang help để viết kịch bản. Viết xong lời thoại hiện ngay bên dưới để sửa.');
+      toast.info(feature.value ? 'AI đang đọc tư liệu tính năng để viết kịch bản. Viết xong lời thoại hiện ngay bên dưới để sửa.' : 'AI đang đọc trang help để viết kịch bản. Viết xong lời thoại hiện ngay bên dưới để sửa.');
       return;
     }
     if (next === 'make') { await post(`/api/films/${slug}/run`, { action: 'make' }); toast.success('Đã lưu và đưa phim vào hàng đợi dựng.'); }
@@ -261,7 +279,8 @@ async function save(next = 'detail') {
   } finally { saving.value = ''; }
 }
 function genFromHelp() {
-  if (!form.helpUrl) { errors.helpUrl = 'Nhập link trang help để AI đọc'; document.querySelector('[data-field="helpUrl"] input')?.focus(); return; }
+  if (feature.value && !form.helpUrl && !form.featureNote.trim()) { errors.featureNote = 'Dán release note / mô tả tính năng, hoặc nhập link trang help để AI đọc'; document.querySelector('[data-field="featureNote"] textarea')?.focus(); return; }
+  if (!feature.value && !form.helpUrl) { errors.helpUrl = 'Nhập link trang help để AI đọc'; document.querySelector('[data-field="helpUrl"] input')?.focus(); return; }
   save('script');
 }
 
@@ -341,18 +360,22 @@ const connections = computed(() => meta.value?.connections ?? {});
 
 // ───── thumbnail + mô tả cho Vimeo/YouTube (đặt ngay khi tạo phim: dựng xong tự đẩy lên là đã đúng kế hoạch)
 const pendingThumb = ref(null);
-const thumbModes = [
-  { value: 'intro', label: 'Khung tiêu đề phim ở intro (tên sản phẩm + tên phim) — mặc định' },
+const thumbModes = computed(() => [
+  { value: 'intro', label: feature.value ? 'Khung thẻ tiêu đề đầu phim (tên tính năng + lợi ích) — mặc định' : 'Khung tiêu đề phim ở intro (tên sản phẩm + tên phim) — mặc định' },
   { value: 'frame', label: 'Một khung hình của phim, ở giây…' },
   { value: 'upload', label: 'Ảnh tự thiết kế (tải lên)' },
   { value: 'none', label: 'Không đặt (YouTube/Vimeo tự chọn)' },
-];
+]);
 const thumbPreview = computed(() => {
   if (pendingThumb.value) return URL.createObjectURL(pendingThumb.value);
   return !isNew.value && detail.value?.hasThumbnail && detail.value?.thumbMode === 'upload' ? `/api/films/${slugNow.value}/file?p=thumbnail&v=${detail.value.film.updatedAt}` : null;
 });
 const pickThumb = (files) => { pendingThumb.value = files[0]; };
-const defaultTitle = computed(() => (form.title ? `${form.title}${form.product ? ` | ${form.product}` : ''}` : 'tên phim | tên sản phẩm'));
+// tên mặc định khi đẩy lên (tools/kinds.mjs): HDSD "Tên phim | Sản phẩm"; tính năng mới Vimeo "[Sản phẩm] Tên phim", YouTube "Tên phim | Sản phẩm"
+// phim tính năng: chữ vi phạm quy định quảng cáo → máy chủ từ chối dựng phim (tools/ad-gate.mjs); báo ngay khi gõ
+const adOf = (text) => (feature.value ? adScan(text) : []);
+const defaultTitle = computed(() => (form.title ? publishTitles(form).vimeo : feature.value ? '[tên sản phẩm] tên tính năng + lợi ích' : 'tên phim | tên sản phẩm'));
+const defaultYtTitle = computed(() => (feature.value ? (form.title ? publishTitles(form).youtube : 'tên tính năng + lợi ích | tên sản phẩm') : form.publish.vimeoTitle || defaultTitle.value));
 
 // kho logo: cập nhật từ GitHub ngay trên form (thêm logo sản phẩm mới không phải chờ)
 const assetsInfo = computed(() => meta.value?.assets ?? {});
@@ -370,11 +393,19 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
     <div class="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--mds-border-light)] bg-[var(--mds-bg)] px-4">
       <MButton variant="icon" title="Quay lại" aria-label="Quay lại" @click="cancel"><MIcon name="arrow-left" :size="20" /></MButton>
       <h1 class="text-[20px] font-semibold leading-7">{{ isNew ? 'Thêm phim' : 'Sửa thông tin phim' }}</h1>
+      <MTag v-if="!isNew" size="sm" :color="feature ? 'success' : 'brand'">{{ K.label }}</MTag>
     </div>
 
     <div v-if="loading" class="grid flex-1 place-items-center"><MSpinner :size="24" /></div>
     <div v-else class="relative min-h-0 flex-1 overflow-y-auto">
       <div class="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-4">
+        <!-- 0. Loại phim: chọn khi tạo, chia nhánh pipeline (không đổi được sau khi lưu) -->
+        <section v-if="isNew" class="mds-card p-6" data-field="kind">
+          <h2 class="mb-1 text-[16px] font-semibold leading-[22px]">Loại phim</h2>
+          <p class="mb-3 text-[var(--mds-text-secondary)]">Mỗi loại phim đi theo quy chuẩn riêng của đội TW (lời đọc, intro/outro, tag dữ liệu, che thông tin). Không đổi được sau khi lưu.</p>
+          <MRadioGroup v-model="form.kind" :options="kindOptions" direction="vertical" />
+        </section>
+
         <!-- 1. Thông tin phim -->
         <section class="mds-card p-6">
           <h2 class="mb-4 text-[16px] font-semibold leading-[22px]">Thông tin phim</h2>
@@ -386,7 +417,12 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
               </div>
               <div data-field="title">
                 <label class="field-label">Tên phim <span class="req">*</span></label>
-                <MInput v-model="form.title" placeholder="Ví dụ: Hướng dẫn kết nối tài khoản Zimbra" :error="errors.title" @blur="validateField('title', form.title)" />
+                <MInput v-model="form.title" :placeholder="feature ? 'Ví dụ: Kiểm tra bận rảnh, tìm giờ họp phù hợp chỉ với một thao tác' : 'Ví dụ: Hướng dẫn kết nối tài khoản Zimbra'" :error="errors.title" @blur="validateField('title', form.title)" />
+                <div v-if="adOf(form.title).length" class="mt-1 flex flex-wrap items-center gap-1" role="alert">
+                  <span class="text-[var(--mds-text-danger)]">Vi phạm quy định quảng cáo, phim sẽ bị từ chối dựng:</span>
+                  <MTooltip v-for="a in adOf(form.title)" :key="a.term" :content="a.hint"><MTag size="sm" color="danger">{{ AD_LABEL[a.type] }}: {{ a.term }}</MTag></MTooltip>
+                </div>
+                <p v-if="feature" class="field-hint">Tên tính năng + ngắn gọn lợi ích. Khi đẩy lên: Vimeo "[Sản phẩm] Tên phim", YouTube "Tên phim | Sản phẩm". Không dùng từ tuyệt đối (tốt nhất, số 1, duy nhất…).</p>
               </div>
               <div>
                 <label class="field-label">Logo sản phẩm</label>
@@ -413,8 +449,11 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
 
         <!-- 2. Nguồn quay màn hình -->
         <section class="mds-card p-6">
-          <h2 class="mb-1 text-[16px] font-semibold leading-[22px]">Bản quay màn hình</h2>
-          <p class="mb-4 text-[var(--mds-text-secondary)]">Thư mục trên máy hoặc link Google Drive chứa video quay màn hình (có thể kèm file kịch bản trong cùng thư mục).</p>
+          <h2 class="mb-1 text-[16px] font-semibold leading-[22px]">{{ feature ? 'Nguồn hình' : 'Bản quay màn hình' }}</h2>
+          <p class="mb-4 text-[var(--mds-text-secondary)]">
+            <template v-if="feature">Thư mục trên máy hoặc link Google Drive chứa video quay màn hình và/hoặc ảnh chụp màn hình (png, jpg — kể cả ảnh xuất từ Figma). Mỗi ảnh thành một đoạn hình tĩnh 5 giây, ghép chung với video theo tên file.</template>
+            <template v-else>Thư mục trên máy hoặc link Google Drive chứa video quay màn hình (có thể kèm file kịch bản trong cùng thư mục).</template>
+          </p>
           <div class="flex flex-col gap-4">
             <div class="grid grid-cols-[3fr_2fr] gap-4">
               <div data-field="sourcePath">
@@ -424,20 +463,20 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
                 </MInput>
               </div>
               <div data-field="sourceFile">
-                <label class="field-label">Tên file video</label>
-                <MInput v-model="form.sourceFile" placeholder="Để trống: lấy tất cả video" clearable :error="errors.sourceFile" @blur="validateField('sourceFile', form.sourceFile)">
+                <label class="field-label">{{ feature ? 'Tên file video, ảnh' : 'Tên file video' }}</label>
+                <MInput v-model="form.sourceFile" :placeholder="feature ? 'Để trống: lấy tất cả video và ảnh' : 'Để trống: lấy tất cả video'" clearable :error="errors.sourceFile" @blur="validateField('sourceFile', form.sourceFile)">
                   <template #prefix><MIcon name="movie" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
                 </MInput>
               </div>
             </div>
             <p class="field-hint -mt-2">
               <template v-if="form.sourceFile.trim()">Chỉ lấy các file đã nhập, ghép theo đúng thứ tự nhập. Nhiều file cách nhau bằng dấu ; (ví dụ <b>buoc1; buoc2</b>). Không cần gõ phần đuôi .mp4.</template>
-              <template v-else>Để trống tên file: lấy tất cả video trong thư mục, ghép lần lượt theo tên file (buoc1, buoc2, … buoc10).</template>
+              <template v-else>Để trống tên file: lấy tất cả {{ feature ? 'video và ảnh' : 'video' }} trong thư mục, ghép lần lượt theo tên file (buoc1, buoc2, … buoc10).</template>
               <template v-if="/^https?:/i.test(form.sourcePath) && !connections.drive"> Link Drive cần kết nối Google Drive (Thiết lập › Kết nối) để ứng dụng tải về.</template>
             </p>
             <div>
-              <label class="field-label">Hoặc tải video lên</label>
-              <MUpload :model-value="videoItems" accept="video/*,.mp4,.mov,.mkv,.webm" :maxSizeMB="8192" label="Kéo thả video quay màn hình (mp4, mov, mkv…)" @select-files="(fs) => pendingSources.push(...fs)" @oversized="(f) => tooBig(f, 8192)" @remove="(id) => removeUploaded(videoItems.find((x) => x.id === id), 'source')" />
+              <label class="field-label">{{ feature ? 'Hoặc tải video, ảnh lên' : 'Hoặc tải video lên' }}</label>
+              <MUpload :model-value="videoItems" :accept="sourceAccept" :maxSizeMB="8192" :label="feature ? 'Kéo thả video quay màn hình hoặc ảnh chụp màn hình (mp4, mov, png, jpg…)' : 'Kéo thả video quay màn hình (mp4, mov, mkv…)'" @select-files="(fs) => pendingSources.push(...fs)" @oversized="(f) => tooBig(f, 8192)" @remove="(id) => removeUploaded(videoItems.find((x) => x.id === id), 'source')" />
             </div>
             <div>
               <label class="field-label">Tỷ lệ và kích thước đầu ra</label>
@@ -449,11 +488,18 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
         <!-- 3. Kịch bản -->
         <section class="mds-card p-6">
           <h2 class="mb-1 text-[16px] font-semibold leading-[22px]">Kịch bản</h2>
-          <p class="mb-3 text-[var(--mds-text-secondary)]">Dán hoặc tải kịch bản TW đã viết; AI giữ nguyên câu chữ, chỉ tách câu cho khớp màn hình. Chưa có kịch bản thì để AI viết từ trang help và video.</p>
+          <p class="mb-3 text-[var(--mds-text-secondary)]">
+            <template v-if="feature">Dán hoặc tải kịch bản TW đã viết (AI giữ nguyên câu chữ, chỉ tách câu và nhắc chỗ dùng từ ngữ quảng cáo). Chưa có kịch bản thì để AI viết từ release note, trang help và hình: mở đầu bằng khó khăn của khách hàng, giới thiệu giá trị tính năng, kết bằng lợi ích.</template>
+            <template v-else>Dán hoặc tải kịch bản TW đã viết; AI giữ nguyên câu chữ, chỉ tách câu cho khớp màn hình. Chưa có kịch bản thì để AI viết từ trang help và video.</template>
+          </p>
           <MTabs v-model="scriptTab" :tabs="scriptTabs" variant="pill" />
           <div class="mt-4">
             <div v-show="scriptTab === 'paste'">
               <MTextarea v-model="form.scriptText" :rows="10" :maxlength="100000" placeholder="Dán lời thoại hoặc kịch bản (mỗi câu/bước một dòng)…" />
+                <div v-if="adOf(form.scriptText).length" class="mt-1 flex flex-wrap items-center gap-1" role="alert">
+                  <span class="text-[var(--mds-text-danger)]">Kịch bản vi phạm quy định quảng cáo, phim sẽ bị từ chối dựng tới khi sửa:</span>
+                  <MTooltip v-for="a in adOf(form.scriptText)" :key="a.term" :content="a.hint"><MTag size="sm" color="danger">{{ AD_LABEL[a.type] }}: {{ a.term }}</MTag></MTooltip>
+                </div>
             </div>
             <div v-show="scriptTab === 'file'">
               <MUpload :model-value="scriptItems" accept=".xlsx,.docx,.txt,.md,.csv,.srt,.pdf" :maxSizeMB="50" label="Kéo thả file kịch bản (Excel, Word, txt, pdf)" @select-files="(fs) => pendingScripts.push(...fs)" @oversized="(f) => tooBig(f, 50)" @remove="(id) => removeUploaded(scriptItems.find((x) => x.id === id), 'script')" />
@@ -502,16 +548,20 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
               <p v-else class="field-hint">Bấm "Lấy danh sách sheet" để chọn từ file (ứng dụng chỉ đọc tên sheet, không tốn lượt AI), hoặc gõ tên sheet. Đổi sheet khi phim đã có kịch bản: vào tab Kịch bản của phim bấm "AI viết lại kịch bản".</p>
             </div>
             <div v-show="scriptTab === 'help'" class="flex flex-col gap-3">
+              <div v-if="feature" data-field="featureNote">
+                <label class="field-label">Release note / mô tả tính năng</label>
+                <MTextarea v-model="form.featureNote" :rows="6" :maxlength="20000" :error="errors.featureNote" placeholder="Khách hàng đang gặp khó khăn gì, tính năng mới giải quyết thế nào, dành cho ai, lợi ích mang lại…" />
+              </div>
               <div data-field="helpUrl">
-                <label class="field-label">Link trang help</label>
+                <label class="field-label">Link trang help{{ feature ? ' (tuỳ chọn)' : '' }}</label>
                 <MInput v-model="form.helpUrl" placeholder="https://helpamis.misa.vn/…" clearable :error="errors.helpUrl" @blur="validateField('helpUrl', form.helpUrl)" />
               </div>
               <div class="flex items-center gap-3">
                 <MButton variant="ai" :loading="saving === 'script' || !!genJob" :disabled="!!saving || !!genJob" @click="genFromHelp">
                   <template #icon><MIcon name="sparkles" :size="16" /></template>
-                  {{ helpBase ? 'Sinh lại kịch bản' : 'Sinh kịch bản hướng dẫn' }}
+                  {{ helpBase ? 'Sinh lại kịch bản' : feature ? 'Sinh kịch bản giới thiệu' : 'Sinh kịch bản hướng dẫn' }}
                 </MButton>
-                <span class="text-[var(--mds-text-secondary)]">{{ helpBase ? 'AI viết lại từ đầu, thay lời thoại bên dưới.' : 'Lưu phim, rồi AI đọc trang help + video để viết lời thoại ngay bên dưới.' }}</span>
+                <span class="text-[var(--mds-text-secondary)]">{{ helpBase ? 'AI viết lại từ đầu, thay lời thoại bên dưới.' : feature ? 'Lưu phim, rồi AI đọc release note, trang help và hình để viết lời thoại ngay bên dưới.' : 'Lưu phim, rồi AI đọc trang help + video để viết lời thoại ngay bên dưới.' }}</span>
               </div>
               <div v-if="genJob" class="flex items-center gap-2 rounded-lg bg-[var(--mds-brand-50)] px-3 py-2" role="status">
                 <MSpinner :size="16" />
@@ -521,6 +571,10 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
               <div v-if="helpBase && !genJob" data-field="helpDraft">
                 <label class="field-label">Kịch bản AI viết <span class="font-normal text-[var(--mds-text-secondary)]">({{ helpLines.length }} câu, mỗi dòng một câu)</span></label>
                 <MTextarea v-model="helpDraft" :rows="Math.min(16, Math.max(6, helpLines.length + 1))" />
+                <div v-if="adOf(helpDraft).length" class="mt-1 flex flex-wrap items-center gap-1" role="alert">
+                  <span class="text-[var(--mds-text-danger)]">Lời thoại vi phạm quy định quảng cáo, phim sẽ bị từ chối dựng tới khi sửa:</span>
+                  <MTooltip v-for="a in adOf(helpDraft)" :key="a.term" :content="a.hint"><MTag size="sm" color="danger">{{ AD_LABEL[a.type] }}: {{ a.term }}</MTag></MTooltip>
+                </div>
                 <p class="field-hint">
                   Sửa trực tiếp, thêm hoặc xoá dòng; bấm Lưu để ghi vào kịch bản phim.
                   <template v-if="detail?.hasStoryboard"> Phim đã dựng: sửa xong vào tab Kịch bản của phim để đọc lại giọng.</template>
@@ -556,7 +610,7 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
         <section class="mds-card p-6">
           <h2 class="mb-4 text-[16px] font-semibold leading-[22px]">Tuỳ chọn hiển thị</h2>
           <div class="grid grid-cols-2 gap-x-6 gap-y-4">
-            <div class="col-span-2"><MSwitch v-model="form.options.dataTag" label='Gắn nhãn "Dữ liệu mẫu" ở góc dưới trái' /></div>
+            <div class="col-span-2"><MSwitch v-model="form.options.dataTag" :label="feature ? 'Gắn nhãn “Dữ liệu minh họa” ở góc dưới phải' : 'Gắn nhãn “Dữ liệu mẫu” ở góc dưới trái'" /></div>
             <div>
               <label class="field-label">Phụ đề</label>
               <MSelect v-model="form.options.subtitles" :options="subtitleOptions" />
@@ -570,10 +624,12 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
               <div class="grid grid-cols-2 gap-x-6 gap-y-2">
                 <MCheckbox v-for="m in MASKS" :key="m.key" v-model="form.options.mask[m.key]" :label="`${m.label} (${m.hint})`" />
               </div>
-              <p class="field-hint">AI chỉ che các loại đã chọn, loại khác giữ nguyên (dữ liệu quay là dữ liệu demo). Bỏ chọn hết thì không che gì. Đổi lựa chọn khi phim đã dựng: trang phim sẽ có nút để AI che lại.</p>
+              <p v-if="feature" class="field-hint">Quy tắc phim tính năng mới: che mọi thông tin định danh cá nhân, tổ chức, kể cả dữ liệu giả lập (mặc định chọn hết). Đổi lựa chọn khi phim đã dựng: trang phim sẽ có nút để AI che lại.</p>
+              <p v-else class="field-hint">AI chỉ che các loại đã chọn, loại khác giữ nguyên (dữ liệu quay là dữ liệu demo). Bỏ chọn hết thì không che gì. Đổi lựa chọn khi phim đã dựng: trang phim sẽ có nút để AI che lại.</p>
             </div>
-            <div class="col-span-2"><MSwitch v-model="form.options.music" label="Nhạc nền (mặc định tắt theo quy chuẩn TW)" /></div>
-            <template v-if="form.options.music">
+            <div v-if="K.music" class="col-span-2"><MSwitch v-model="form.options.music" label="Nhạc nền (mặc định tắt theo quy chuẩn TW)" /></div>
+            <p v-else class="field-hint col-span-2">Phim giới thiệu tính năng mới không dùng nhạc nền và không có intro (chỉ outro MISA), theo quy tắc của đội TW.</p>
+            <template v-if="K.music && form.options.music">
               <div>
                 <label class="field-label">File nhạc nền</label>
                 <MUpload :model-value="pendingMusic ? [{ id: 'm', name: pendingMusic.name, size: pendingMusic.size, status: 'done' }] : detail?.film?.hasMusic ? [{ id: 'm0', name: detail.film.musicName, size: 0, status: 'done' }] : []" accept=".mp3,.m4a,.wav,.aac,.ogg" :multiple="false" :maxSizeMB="60" label="Tải nhạc nền (mp3, m4a, wav)" @select-files="pickMusic" @oversized="(f) => tooBig(f, 60)" @remove="pendingMusic = null" />
@@ -619,7 +675,7 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
             <div v-if="form.publish.youtube" class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-[var(--mds-bg-disabled)] p-4">
               <div>
                 <label class="field-label">Tên video trên YouTube</label>
-                <MInput v-model="form.publish.youtubeTitle" :maxlength="100" :placeholder="`Để trống: ${form.publish.vimeoTitle || defaultTitle}`" />
+                <MInput v-model="form.publish.youtubeTitle" :maxlength="100" :placeholder="`Để trống: ${defaultYtTitle}`" />
               </div>
               <div>
                 <label class="field-label">Chế độ hiển thị</label>
@@ -637,7 +693,7 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
                   <MRadioGroup v-model="form.publish.thumbMode" :options="thumbModes" direction="vertical" />
                   <div v-if="form.publish.thumbMode === 'frame'" class="flex items-center gap-2">
                     <div class="w-[120px]"><MInput v-model="form.publish.thumbAt" type="number" /></div>
-                    <span class="text-[var(--mds-text-secondary)]">giây (tính cả intro 9 giây đầu phim)</span>
+                    <span class="text-[var(--mds-text-secondary)]">{{ feature ? 'giây của phim (phim không có intro)' : 'giây (tính cả intro 9 giây đầu phim)' }}</span>
                   </div>
                   <MUpload v-if="form.publish.thumbMode === 'upload'" :model-value="pendingThumb ? [{ id: 't', name: pendingThumb.name, size: pendingThumb.size, status: 'done' }] : []" accept=".jpg,.jpeg,.png,.webp" :multiple="false" :maxSizeMB="10" label="Tải ảnh thumbnail (16:9, JPG/PNG/WebP)" @select-files="pickThumb" @oversized="(f) => tooBig(f, 10)" @remove="pendingThumb = null" />
                   <p class="field-hint">Khung hình tự chụp lại sau mỗi lần render. Đổi ảnh sau khi phim đã đẩy lên: vào tab Xuất bản của phim.</p>

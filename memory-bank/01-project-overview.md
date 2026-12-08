@@ -13,6 +13,23 @@ Một phim đạt chuẩn có:
 
 Quy chuẩn đầy đủ: `skill/SKILL.md`.
 
+## Loại phim (12/2026)
+
+TW chọn loại phim **lúc tạo phim** (form web, Telegram `/moi`, CLI `new --kind`); không đổi được sau khi lưu. Mỗi loại đi nhánh riêng của pipeline, khai báo ở `tools/kinds.mjs`:
+
+| | Hướng dẫn sử dụng (`hdsd`, mặc định, phim cũ) | Giới thiệu tính năng mới (`tinh-nang`) |
+|---|---|---|
+| Quy chuẩn AI | `skill/SKILL.md` | `skill/TINH-NANG.md` (đè mục 1, 2, 5 của SKILL.md) |
+| Intro / outro | có / có | **không intro** / có outro HDSD |
+| Tag | "Dữ liệu mẫu" góc dưới trái | "Dữ liệu minh họa" góc dưới phải (`assets/tags/`, vẽ bằng `tools/brand/make-tag.mjs`) |
+| Nhạc nền | TW bật được | luôn tắt |
+| Nguồn | video quay màn hình | video và/hoặc ảnh chụp màn hình (png, jpg, webp; ảnh Figma xuất ra), mỗi ảnh một đoạn tĩnh 5 giây |
+| Che thông tin | mặc định như cũ | thêm loại "định danh" (tên khách hàng, MST, địa chỉ, biển số xe), mặc định che hết |
+| Lời đọc | hướng dẫn từng bước | mở đầu bằng khó khăn của khách hàng → giá trị tính năng → kết bằng lợi ích; 2–3 phút; tuân thủ Luật Quảng cáo (không từ tuyệt đối, không số liệu chưa có nguồn, hạn chế kêu gọi mua) — **chỉ một chỗ vi phạm là ứng dụng từ chối dựng phim và đẩy lên** (`tools/ad-gate.mjs`, bộ kiểm `tools/ad-rules.mjs`) |
+| Tên khi đẩy lên | "Tên phim \| Sản phẩm" | Vimeo "[Sản phẩm] Tên tính năng + lợi ích", YouTube "Tên tính năng + lợi ích \| Sản phẩm" |
+
+Nguồn quy tắc phim tính năng: tài liệu "Quy tắc làm phim Giới thiệu tính năng mới" của đội TW (Google Doc). Đợt sau (chưa làm, người dùng tạm bỏ khỏi kế hoạch): dựng từ link Figma, AI vẽ prototype bằng MISA Design System khi dev chưa code xong.
+
 ## Người dùng
 
 - **TW (non-tech)**: dùng trang web http://localhost:4720 hoặc Telegram.

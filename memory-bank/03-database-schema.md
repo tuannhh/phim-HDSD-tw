@@ -9,7 +9,7 @@ data/
   projects/<mã phim>/            P(slug) trong tools/lib.mjs
     film.json                    form của TW (nguồn sự thật)
     status.json                  { state: draft|queued|running|done|error|stopped, step, error, hint (gợi ý sửa lỗi, vd danh sách file đang có), output, file, renderedAt, duration, renderSeconds }
-    script.json                  { lines: [{ id, text, say? }], source: tw|help, at }   help = AI viết từ trang help (form phim hiện lại để sửa)
+    script.json                  { lines: [{ id, text, say? }], source: tw|help, at }   help = AI viết từ trang help / release note (form phim hiện lại để sửa)
     script-notes.json            { notes: [] }       ghi chú AI cho TW khi viết kịch bản
     script.ai.json               bản AI trả về (trước khi kiểm tra)
     storyboard.json              kế hoạch hình (schema ở skill/SKILL.md mục 4)
@@ -19,6 +19,7 @@ data/
     nhat-ky.log                  log các việc của phim
     logo.png | logo-tai-len.*    logo dùng khi dựng
     nhac-nen.*                   nhạc nền (tuỳ chọn)
+    source/mo-ta-tinh-nang.txt   (phim tính năng) release note TW dán ở form, ghi ra để AI đọc khi viết lời
     source/                      video nguồn (không phải H.264 yuv420p tốc độ khung cố định ≤ 31 fps thì chuyển thành screen-30fps.mp4), source/upload/ (file TW tải lên), source/kich-ban/*.txt
     frames/                      t_<giây>.jpg (rộng 1280), index.md, index.json — sự kiện thay đổi màn hình cho AI
     voice/                       job.json, raw/, final/<id>.wav, manifest.json { lines: [{id, duration, …}] }
@@ -37,6 +38,10 @@ data/
   .thung-rac/                    phim đã xoá (chuyển vào đây, không xoá hẳn)
 ```
 
+## Tài sản trong repo
+
+- `assets/tags/tag-du-lieu-minh-hoa.{svg,png}`: tag "Dữ liệu minh họa" của phim tính năng (900×900, nền trong). Vẽ lại bằng `node tools/brand/make-tag.mjs` (SVG + chụp bằng chrome-headless-shell của Remotion). Remotion lấy qua đường `tags/…` của máy chủ file tạm (`render.mjs fileServer`). Phải có trong git: bộ cài lấy file bằng `git ls-files`.
+
 ## Thư mục ứng dụng (ngoài dữ liệu, đều gitignore)
 
 - `bin/`: ffmpeg.exe, ffprobe.exe kèm bộ cài.
@@ -50,19 +55,21 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | Trường | Kiểu | Ghi chú |
 |---|---|---|
 | slug | string | mã phim, tạo từ tên (`slugify`), không đổi |
+| kind | `hdsd` \| `tinh-nang` | loại phim (`tools/kinds.mjs`), chọn lúc tạo, **không đổi** (update đổi kind → lỗi 400). Thiếu = `hdsd` (`kindOf`) |
+| featureNote | string ≤ 20 000 | release note / mô tả tính năng (chỉ phim `tinh-nang`; phim HDSD luôn '') |
 | product, title | string | title bắt buộc (≤ 150 ký tự); product không bắt buộc (≤ 80): trống thì intro chỉ hiện logo (nếu có) + tên phim, phim xuất vào thư mục "Khac" |
 | sourcePath | string | đường dẫn tuyệt đối hoặc link Google Drive |
 | sourceFile | string | tên file video trong thư mục nguồn, cách nhau bằng `; `; trống = tất cả (ghép theo tên) |
 | scriptPath, scriptFile | string | thư mục (hoặc link Drive) và tên file kịch bản; trống tên file = mọi file kịch bản ở đó |
 | scriptSheet | string | sheet cần đọc trong file Excel kịch bản, nhiều sheet cách nhau bằng "; " (mỗi tên ≤ 31 ký tự); trống = mọi sheet |
-| video.parts | [{name,start,end}] | chỉ có khi ghép nhiều video |
+| video.parts | [{name,start,end,image?}] | chỉ có khi ghép nhiều video/ảnh; `image: true` = đoạn ảnh tĩnh 5 giây (phim tính năng) |
 | helpUrl | string | http(s) |
 | size | `fhd` \| `source` | |
 | scriptText | string ≤ 100 000 | kịch bản dán vào |
 | scriptFiles | string[] | file kịch bản đã tải lên |
 | logoUrl, logoPath, logoAuto | | logoUrl ưu tiên hơn; trống thì lấy theo sản phẩm |
 | voice | `nu` \| `nam` \| `preset:<Tên>` \| `clone:<id>` | |
-| options | { dataTag, subtitles: none\|srt\|burn, music, musicVolume 0.02–0.3, backdrop: light\|none\|strong, mask: { face, email, phone, password, account } } | backdrop = nền phía sau thẻ steps/notes/recap (mặc định light). mask = loại thông tin AI che (`tools/mask.mjs`; thiếu khoá = che). `<phim>/mask.json { key }` ghi lựa chọn che lúc AI đặt vùng che |
+| options | { dataTag, subtitles: none\|srt\|burn, music, musicVolume 0.02–0.3, backdrop: light\|none\|strong, mask: { face, email, phone, password, account, identity } } | backdrop = nền phía sau thẻ steps/notes/recap (mặc định light). mask = loại thông tin AI che (`tools/mask.mjs`; thiếu khoá = mặc định theo loại phim `maskDefault(kind)`: HDSD che mọi loại trừ `identity`, phim tính năng che hết). Phim tính năng: `music` luôn false. `<phim>/mask.json { key }` ghi lựa chọn che lúc AI đặt vùng che |
 | pronounce | { từ: cách đọc } | ≤ 200 mục. Ưu tiên khi đọc lời: cách đọc riêng của phim › từ điển chung `tu-dien.json` › từ điển có sẵn (`tools/tts/lexicon-tw.json`, `lexicon.json`) — `lexiconOf()` trong `tools/steps/script.mjs` |
 | publish | { drive, vimeo, youtube, vimeoTitle, vimeoDescription, vimeoPrivacy, youtubeTitle, youtubePrivacy, thumbMode, thumbAt, autoDescribe } | thumbMode = cách lấy thumbnail: `intro` (khung tiêu đề ở intro, mặc định) \| `frame` (giây `thumbAt`) \| `upload` \| `none`; '' ở phim cũ → `thumb.modeOf()` suy ra. intro/frame chụp lại sau mỗi lần render. autoDescribe (mặc định true): mô tả trống thì AI viết từ lời thoại trước khi tự đẩy |
 | musicPath, video, createdAt, updatedAt | | do hệ thống ghi |

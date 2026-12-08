@@ -17,6 +17,8 @@ import * as voices from '../voices.mjs';
 import * as script from '../steps/script.mjs';
 import * as assets from '../assets.mjs';
 import * as pipeline from '../pipeline.mjs';
+import { KINDS, kindOf } from '../kinds.mjs';
+import { scan as adScan, TYPE_LABEL as AD_LABEL } from '../ad-rules.mjs';
 
 const FILE = path.join(CONF_DIR, 'telegram.json');
 const BASE = process.env.PHIM_TELEGRAM_BASE || 'https://api.telegram.org';
@@ -33,8 +35,8 @@ const COMMANDS = [
 const HELP = [
   'Các lệnh:',
   '/phim — danh sách phim, bấm vào phim để dựng, xem, góp ý sửa, đổi giọng, đẩy Drive/Vimeo/YouTube',
-  '/moi — tạo phim mới: hỏi sản phẩm, tên phim, nguồn (link Google Drive hoặc thư mục trên máy), link help, giọng',
-  '   hoặc một dòng: /moi Sản phẩm | Tên phim | link Drive nguồn | link help (tuỳ chọn)',
+  '/moi — tạo phim mới: chọn loại phim (Hướng dẫn sử dụng / Giới thiệu tính năng mới), rồi hỏi sản phẩm, tên phim, nguồn (link Google Drive hoặc thư mục trên máy), tư liệu, giọng, phụ đề',
+  '   hoặc một dòng (phim HDSD): /moi Sản phẩm | Tên phim | link Drive nguồn | link help (tuỳ chọn)',
   '/trangthai — việc đang chạy',
   '/dung — dừng việc đang chạy',
 ].join('\n');
@@ -157,7 +159,7 @@ async function filmView(chatId, slug) {
   const f = films.get(slug);
   const pub = pipeline.publishInfo(slug);
   const lines = [
-    `🎞 ${s.title}`, `Sản phẩm: ${s.product || '(không)'}`, `Trạng thái: ${STATE[s.state] ?? s.state}${s.step ? ` — ${s.step}` : ''}`,
+    `🎞 ${s.title}`, `Loại phim: ${kindOf(f).label}`, `Sản phẩm: ${s.product || '(không)'}`, `Trạng thái: ${STATE[s.state] ?? s.state}${s.step ? ` — ${s.step}` : ''}`,
     s.duration ? `Thời lượng: ${Math.floor(s.duration / 60)} phút ${Math.round(s.duration % 60)} giây` : '',
     `Giọng: ${voices.labelOf(f.voice || 'nu')}`,
     s.error ? `Lỗi gần nhất: ${s.error.slice(0, 300)}` : '',
@@ -169,7 +171,7 @@ async function filmView(chatId, slug) {
 async function listView(chatId) {
   const list = films.list().slice(0, 12);
   if (!list.length) return say(chatId, 'Chưa có phim nào. Gõ /moi để tạo phim mới.');
-  await say(chatId, 'Phim gần đây (bấm để mở):', list.map((f) => [btn(`${f.state === 'done' ? '✓' : f.state === 'error' ? '✗' : '•'} ${f.title}${f.product ? ` — ${f.product}` : ''}`.slice(0, 60), `f:${sk(f.slug)}:view`)]));
+  await say(chatId, 'Phim gần đây (bấm để mở):', list.map((f) => [btn(`${f.state === 'done' ? '✓' : f.state === 'error' ? '✗' : '•'} ${f.kind === 'tinh-nang' ? '[Tính năng] ' : ''}${f.title}${f.product ? ` — ${f.product}` : ''}`.slice(0, 60), `f:${sk(f.slug)}:view`)]));
 }
 function statusText() {
   const s = jobs.snapshot(Number.MAX_SAFE_INTEGER);
@@ -189,23 +191,54 @@ const start = (chatId, slug, action, opts = {}) => {
 // ───────── tạo phim mới (hỏi từng bước)
 const ask = (chatId, st) => waiting.set(chatId, { ...st, at: Date.now() });
 const waitingFor = (chatId) => { const w = waiting.get(chatId); if (w && Date.now() - w.at > 30 * 60000) { waiting.delete(chatId); return null; } return w ?? null; };
+// lời nhắc theo loại phim (mỗi loại một nhánh hỏi)
+const SOURCE_ASK = {
+  hdsd: 'Nguồn phim: dán link Google Drive (thư mục/file chứa bản quay màn hình + kịch bản) hoặc đường dẫn thư mục trên máy.',
+  'tinh-nang': 'Nguồn phim: dán link Google Drive hoặc đường dẫn thư mục trên máy chứa video quay màn hình và/hoặc ảnh chụp màn hình (png, jpg — kể cả ảnh xuất từ Figma), kèm kịch bản nếu có.',
+};
+const DEFAULTS_TEXT = {
+  hdsd: 'Mặc định: 16:9 Full HD, có intro/outro MISA, tag Dữ liệu mẫu, không nhạc nền.',
+  'tinh-nang': 'Mặc định: 16:9 Full HD, không intro (chỉ outro MISA), tag Dữ liệu minh họa, che mọi thông tin định danh, không nhạc nền. Lời đọc theo quy tắc phim tính năng mới (không dùng từ ngữ quảng cáo).',
+};
+const SUBS = { none: 'Không có phụ đề', burn: 'In phụ đề lên hình', srt: 'Kèm file phụ đề .srt' };
+const typeButtons = () => [Object.values(KINDS).map((k) => btn(k.label, `n:type:${k.id}`))];
+
 async function newStep(chatId, w, input) {
   const v = String(input ?? '').trim();
+  if (w.step === 'type') {
+    if (!KINDS[v]) return say(chatId, 'Chọn loại phim:', typeButtons());
+    ask(chatId, { ...w, filmKind: v, step: 'product' });
+    return say(chatId, `Phim ${KINDS[v].label.toLowerCase()}. ${KINDS[v].desc}
+Tên sản phẩm? (ví dụ: AMIS Lịch, CRM, AMIS Kế toán; gõ - để bỏ qua)`);
+  }
   if (w.step === 'product') {
     if (!v) return say(chatId, 'Nhập tên sản phẩm (ví dụ: AMIS Lịch), hoặc gõ - để bỏ qua.');
     if (v === '-') { ask(chatId, { ...w, product: '', step: 'title' }); return say(chatId, 'Không ghi sản phẩm. Tên phim?'); }
     const lg = assets.logoFor(v);
     ask(chatId, { ...w, product: v, step: 'title' });
-    return say(chatId, `${lg ? '✓ Có logo sản phẩm trong kho.' : '! Kho logo chưa có logo cho tên này — intro chỉ hiện chữ.'}\nTên phim?`);
+    return say(chatId, `${lg ? '✓ Có logo sản phẩm trong kho.' : `! Kho logo chưa có logo cho tên này — ${kindOf({ kind: w.filmKind }).intro ? 'intro chỉ hiện chữ' : 'thẻ tiêu đề không có logo'}.`}\n${w.filmKind === 'tinh-nang' ? 'Tên phim? (tên tính năng + ngắn gọn lợi ích, ví dụ: Kiểm tra bận rảnh, tìm giờ họp phù hợp chỉ với một thao tác)' : 'Tên phim?'}`);
   }
   if (w.step === 'title') {
     if (!v) return say(chatId, 'Nhập tên phim.');
+    // phim tính năng: tên phim vi phạm quy định quảng cáo → không nhận, hỏi lại (ứng dụng sẽ từ chối dựng phim có tên này)
+    const bad = kindOf({ kind: w.filmKind }).adBlock ? adScan(v) : [];
+    if (bad.length) return say(chatId, `✗ Tên phim vi phạm quy định quảng cáo: ${bad.map((i) => `"${i.term}" (${AD_LABEL[i.type]})`).join(', ')} — ${bad[0].hint}.
+Phim có tên này sẽ bị từ chối dựng. Nhập lại tên phim:`);
     ask(chatId, { ...w, title: v, step: 'source' });
-    return say(chatId, 'Nguồn phim: dán link Google Drive (thư mục/file chứa bản quay màn hình + kịch bản) hoặc đường dẫn thư mục trên máy.');
+    return say(chatId, SOURCE_ASK[w.filmKind] ?? SOURCE_ASK.hdsd);
   }
   if (w.step === 'source') {
+    // phim tính năng: hỏi thêm release note / mô tả tính năng (AI viết lời từ đó khi chưa có kịch bản)
+    if (w.filmKind === 'tinh-nang') {
+      ask(chatId, { ...w, sourcePath: v, step: 'note' });
+      return say(chatId, 'Dán release note / mô tả tính năng (vấn đề của khách hàng, tính năng giải quyết gì, lợi ích) để AI viết lời — hoặc bỏ qua nếu nguồn đã có kịch bản.', [[btn('Bỏ qua', 'n:note:-')]]);
+    }
     ask(chatId, { ...w, sourcePath: v, step: 'help' });
     return say(chatId, 'Link trang help (để AI hiểu nghiệp vụ, hoặc sinh kịch bản nếu nguồn không có kịch bản)?', [[btn('Bỏ qua', 'n:help:-')]]);
+  }
+  if (w.step === 'note') {
+    ask(chatId, { ...w, featureNote: v === '-' ? '' : String(input ?? '').slice(0, 20000), step: 'help' });
+    return say(chatId, 'Link trang help của tính năng (tuỳ chọn)?', [[btn('Bỏ qua', 'n:help:-')]]);
   }
   if (w.step === 'help') {
     ask(chatId, { ...w, helpUrl: v === '-' ? '' : v, step: 'voice' });
@@ -213,8 +246,16 @@ async function newStep(chatId, w, input) {
   }
   if (w.step === 'voice') {
     const voice = newVoices()[+v]?.id ?? 'nu';
-    ask(chatId, { ...w, voice, step: 'confirm' });
-    return say(chatId, ['Tạo phim:', `• Sản phẩm: ${w.product || '(không)'}`, `• Tên phim: ${w.title}`, `• Nguồn: ${w.sourcePath || '(chưa có)'}`, `• Trang help: ${w.helpUrl || '(không)'}`, `• Giọng: ${voices.labelOf(voice)}`, 'Mặc định: 16:9 Full HD, tag Dữ liệu mẫu, không phụ đề, không nhạc nền.'].join('\n'),
+    ask(chatId, { ...w, voice, step: 'subs' });
+    return say(chatId, 'Phụ đề:', [Object.entries(SUBS).map(([k, label]) => btn(label, `n:subs:${k}`))]);
+  }
+  if (w.step === 'subs') {
+    const subtitles = SUBS[v] ? v : 'none';
+    ask(chatId, { ...w, subtitles, step: 'confirm' });
+    const fk = w.filmKind ?? 'hdsd';
+    return say(chatId, ['Tạo phim:', `• Loại phim: ${KINDS[fk].label}`, `• Sản phẩm: ${w.product || '(không)'}`, `• Tên phim: ${w.title}`, `• Nguồn: ${w.sourcePath || '(chưa có)'}`,
+      ...(fk === 'tinh-nang' ? [`• Release note: ${w.featureNote ? `${w.featureNote.slice(0, 80)}${w.featureNote.length > 80 ? '…' : ''}` : '(không)'}`] : []),
+      `• Trang help: ${w.helpUrl || '(không)'}`, `• Giọng: ${voices.labelOf(w.voice)}`, `• Phụ đề: ${SUBS[subtitles]}`, DEFAULTS_TEXT[fk]].join('\n'),
       [[btn('✓ Tạo và dựng phim', 'n:go:make'), btn('Chỉ tạo', 'n:go:save')], [btn('Huỷ', 'n:go:cancel')]]);
   }
   return undefined;
@@ -223,7 +264,7 @@ async function newDone(chatId, how) {
   const w = waitingFor(chatId);
   waiting.delete(chatId);
   if (!w || w.kind !== 'new' || how === 'cancel') return say(chatId, 'Đã huỷ.');
-  const f = films.create({ product: w.product, title: w.title, sourcePath: w.sourcePath, helpUrl: w.helpUrl, voice: w.voice });
+  const f = films.create({ kind: w.filmKind ?? 'hdsd', product: w.product, title: w.title, sourcePath: w.sourcePath, helpUrl: w.helpUrl, featureNote: w.featureNote ?? '', voice: w.voice, options: { subtitles: w.subtitles ?? 'none' } });
   if (how === 'make') return start(chatId, f.slug, 'make');
   return filmView(chatId, f.slug);
 }
@@ -252,8 +293,8 @@ async function command(chatId, text) {
       const f = films.create({ product, title, sourcePath, helpUrl, voice: 'nu' });
       return start(chatId, f.slug, 'make');
     }
-    ask(chatId, { kind: 'new', step: 'product' });
-    return say(chatId, 'Tạo phim mới. Tên sản phẩm? (ví dụ: AMIS Lịch, CRM, AMIS Kế toán; gõ - để bỏ qua)');
+    ask(chatId, { kind: 'new', step: 'type' });
+    return say(chatId, 'Tạo phim mới. Chọn loại phim:', typeButtons());
   }
   return say(chatId, `Không hiểu lệnh ${cmd}.\n\n${HELP}`);
 }

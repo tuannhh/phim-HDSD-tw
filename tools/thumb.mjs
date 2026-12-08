@@ -49,10 +49,18 @@ export async function fromFrame(slug, video, t) {
   return render(['-ss', s.toFixed(3), '-i', video], thumbPath(slug));
 }
 
-/** giây có tên sản phẩm + tên phim hiện rõ trong intro (tiêu đề hiện từ giây ~4,6; intro mờ dần 0,5 giây cuối) */
+/** giây có tên sản phẩm + tên phim hiện rõ trong intro (tiêu đề hiện từ giây ~4,6; intro mờ dần 0,5 giây cuối).
+ *  Phim không có intro (phim giới thiệu tính năng mới): giữa thẻ tiêu đề (lower-third) đầu tiên của phim, không có thẻ thì giây 2. */
 export function introAt(slug) {
-  const intro = readJSON(P(slug).timeline, {})?.intro;
-  return Number.isFinite(intro) && intro > 3 ? Math.max(5.5, +(intro - 1.5).toFixed(2)) : 6;
+  const tl = readJSON(P(slug).timeline, {});
+  if (Number.isFinite(tl?.intro) && tl.intro > 3) return Math.max(5.5, +(tl.intro - 1.5).toFixed(2));
+  if (tl?.lines?.length) {
+    const L = tl.lines.find((l) => l.card && tl.cards?.[l.card]?.type === 'lower-third');
+    // thẻ lower-third hiện sau ~0,5 giây đầu câu: lấy khoảng 60% câu, tối đa 3 giây sau đầu câu
+    if (L) return +Math.min(L.start + 3, L.start + (L.end - L.start) * 0.6).toFixed(2);
+    return 2;
+  }
+  return 6;
 }
 
 /** sau khi render xong: chụp lại thumbnail theo cách đã chọn trên form. Trả câu báo cho nhật ký (hoặc null). */
@@ -63,7 +71,7 @@ export async function auto(slug, film, video) {
   const t = mode === 'intro' ? introAt(slug) : Math.max(0, +film.publish?.thumbAt || 0);
   try {
     await fromFrame(slug, video, t);
-    return `thumbnail: khung hình ${mode === 'intro' ? 'tiêu đề ở intro' : ''} giây ${t}.`.replace('  ', ' ');
+    return `thumbnail: khung hình ${mode === 'intro' ? 'tiêu đề phim' : ''} giây ${t}.`.replace('  ', ' ');
   } catch (e) {
     return `chưa chụp được thumbnail (${e.message})`;
   }

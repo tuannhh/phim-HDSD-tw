@@ -25,6 +25,8 @@ import VoiceUploadPanel from '../components/VoiceUploadPanel.vue';
 import ThumbnailCard from '../components/ThumbnailCard.vue';
 import MRadioGroup from '../components/mds/MRadioGroup.vue';
 import { stopSample } from '../lib/sample.js';
+import { kindOf, publishTitles } from '../../../tools/kinds.mjs';
+import { scan as adScan, TYPE_LABEL as AD_LABEL } from '../../../tools/ad-rules.mjs';
 
 const props = defineProps({ slug: { type: String, required: true }, tab: { type: String, default: '' } });
 const toast = useToast();
@@ -49,6 +51,14 @@ onMounted(() => load());
 watch(() => store.jobTick, () => load(true));
 
 const film = computed(() => d.value?.film);
+const kind = computed(() => kindOf(film.value));
+const feature = computed(() => kind.value.id === 'tinh-nang');
+// phim tính năng mới: chỗ cần xem lại theo quy định quảng cáo — kiểm ngay trên chữ đang sửa (tools/ad-rules.mjs)
+const adOf = (text) => (feature.value ? adScan(text) : []);
+// chữ trên hình (thẻ chữ, nhãn) do máy chủ kiểm từ storyboard; ghi chú AI cũ về từ quảng cáo bỏ đi vì danh sách này luôn mới
+const adRows = computed(() => (feature.value ? d.value?.adWarnings ?? [] : [])); // chỗ vi phạm → máy chủ từ chối dựng/đẩy lên
+const aiNotes = computed(() => (d.value?.scriptNotes ?? []).filter((n) => !feature.value || !n.startsWith('Từ ngữ quảng cáo — ')));
+const pubTitles = computed(() => (film.value ? publishTitles(film.value) : { vimeo: '', youtube: '' }));
 const st = computed(() => d.value?.status ?? {});
 // đường dẫn video kết thúc bằng "<tên phim>.mp4": nút tải của trình phát video / Lưu thành… đặt đúng tên phim (không ra "file")
 const videoUrl = (dl = false) => `/api/films/${props.slug}/video/${encodeURIComponent(String(film.value?.title ?? 'phim').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'phim')}.mp4?${dl ? 'dl=1' : `v=${bust.value}`}`;
@@ -227,6 +237,7 @@ async function pushYoutube() {
       <div class="min-w-0">
         <h1 class="truncate text-[20px] font-semibold leading-7">{{ film?.title ?? '…' }}</h1>
       </div>
+      <MTag v-if="film" size="sm" :color="feature ? 'success' : 'brand'">{{ kind.label }}</MTag>
       <MTag v-if="film?.product" size="sm">{{ film.product }}</MTag>
       <MTag v-if="film" size="sm" :color="stateTag.color">{{ stateTag.label }}</MTag>
       <div class="ml-auto flex shrink-0 items-center gap-2">
@@ -250,6 +261,21 @@ async function pushYoutube() {
         <div class="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
           <!-- ═════ PHIM -->
           <template v-if="tab === 'film'">
+            <!-- phim tính năng: còn chỗ vi phạm quy định quảng cáo thì máy chủ TỪ CHỐI dựng phim và đẩy lên (tools/ad-gate.mjs) -->
+            <div v-if="adRows.length" class="mds-card flex items-start gap-3 bg-[var(--mds-danger-soft)] p-4" data-section="ad-rules">
+              <MIcon name="alert-circle" :size="20" class="text-[var(--mds-danger)]" />
+              <div class="min-w-0 flex-1">
+                <div class="font-semibold">Từ chối dựng phim: còn {{ adRows.length }} chỗ vi phạm quy định quảng cáo</div>
+                <p class="mt-1 text-[var(--mds-text-secondary)]">Phim giới thiệu tính năng phải tuân thủ Luật Quảng cáo: không dùng từ tuyệt đối, số liệu chưa có nguồn, lời kêu gọi mua hàng. Chỉ một chỗ vi phạm là ứng dụng không dựng phim, không đẩy lên Drive/Vimeo/YouTube. Sửa lời ở tab Kịch bản và giọng, tên phim ở Sửa thông tin, tiêu đề/mô tả ở tab Xuất bản. Chữ trên hình do AI đặt: bấm Dựng phim là AI lập lại kế hoạch hình và bắt buộc sửa, hoặc góp ý cho AI sửa.</p>
+                <ul class="mt-2 list-disc pl-5">
+                  <li v-for="r in adRows" :key="r.id + r.text">
+                    <b>{{ r.where }}:</b>
+                    <MTooltip v-for="i in r.issues" :key="i.term" :content="i.hint"><MTag size="sm" color="danger" class="ml-1">{{ AD_LABEL[i.type] }}: {{ i.term }}</MTag></MTooltip>
+                    <span class="ml-1 text-[var(--mds-text-secondary)]">{{ r.text }}</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
             <div v-if="d.maskStale && !busy" class="mds-card flex items-start gap-3 p-4">
               <MIcon name="eye-off" :size="20" class="text-[var(--mds-warning)]" />
               <div class="min-w-0 flex-1">
@@ -314,10 +340,10 @@ async function pushYoutube() {
               <MImageViewer v-model="viewer" :initial-index="viewerIndex" :images="stillImages" />
             </section>
 
-            <section v-if="d.planNotes || d.scriptNotes.length" class="mds-card p-4">
+            <section v-if="d.planNotes || aiNotes.length" class="mds-card p-4">
               <h2 class="mb-2 text-[16px] font-semibold">Ghi chú của AI cho TW</h2>
-              <ul v-if="d.scriptNotes.length" class="mb-2 list-disc pl-5 text-[var(--mds-text-secondary)]">
-                <li v-for="(n, i) in d.scriptNotes" :key="i">{{ n }}</li>
+              <ul v-if="aiNotes.length" class="mb-2 list-disc pl-5 text-[var(--mds-text-secondary)]">
+                <li v-for="(n, i) in aiNotes" :key="i">{{ n }}</li>
               </ul>
               <p v-if="d.planNotes" class="whitespace-pre-wrap text-[var(--mds-text-secondary)]">{{ d.planNotes }}</p>
             </section>
@@ -353,7 +379,7 @@ async function pushYoutube() {
                   <p class="text-[var(--mds-text-secondary)]">Sửa chữ từng câu; "Cách đọc" dùng khi giọng đọc sai một từ trong riêng câu đó.</p>
                 </div>
                 <div class="flex shrink-0 items-center gap-2">
-                  <MButton variant="ai" :disabled="busy" :loading="running === 'script'" @click="genScript(film.helpUrl ? 'help' : 'auto')">
+                  <MButton variant="ai" :disabled="busy" :loading="running === 'script'" @click="genScript(film.helpUrl || (feature && film.featureNote) ? 'help' : 'auto')">
                     <template #icon><MIcon name="sparkles" :size="16" /></template>
                     {{ draft.length ? 'AI viết lại kịch bản' : 'AI viết kịch bản' }}
                   </MButton>
@@ -373,6 +399,7 @@ async function pushYoutube() {
                     <div class="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-[var(--mds-text-muted)]">
                       <span v-if="!l.open && l.say && l.say !== l.text">Đọc là: {{ l.say }}</span>
                       <MTag v-for="w in l.warnings" :key="w" size="sm" color="warning">{{ w }}</MTag>
+                      <MTooltip v-for="a in adOf(l.text)" :key="`ad-${a.term}`" :content="a.hint"><MTag size="sm" color="danger">{{ AD_LABEL[a.type] }}: {{ a.term }}</MTag></MTooltip>
                       <MButton variant="link" @click="l.open = !l.open">{{ l.open ? 'Ẩn cách đọc' : 'Sửa cách đọc' }}</MButton>
                     </div>
                     <div v-if="l.open" class="mt-2">
@@ -459,7 +486,8 @@ async function pushYoutube() {
               <div class="mt-4 grid grid-cols-2 gap-x-6 gap-y-4">
                 <div>
                   <label class="field-label">Tiêu đề</label>
-                  <MInput v-model="vimeoForm.title" :placeholder="film.product ? `${film.product} - ${film.title}` : film.title" />
+                  <MInput v-model="vimeoForm.title" :placeholder="pubTitles.vimeo" />
+                  <div v-if="adOf(vimeoForm.title).length" class="mt-1 flex flex-wrap gap-1"><MTooltip v-for="a in adOf(vimeoForm.title)" :key="a.term" :content="a.hint"><MTag size="sm" color="danger">{{ AD_LABEL[a.type] }}: {{ a.term }}</MTag></MTooltip></div>
                 </div>
                 <div>
                   <label class="field-label">Quyền xem</label>
@@ -471,6 +499,7 @@ async function pushYoutube() {
                     <MButton variant="link" :loading="suggesting" :disabled="!draft.length" @click="suggest"><template #icon><MIcon name="sparkles" :size="16" /></template>AI gợi ý mô tả</MButton>
                   </div>
                   <MTextarea v-model="vimeoForm.description" :rows="4" :maxlength="5000" />
+                  <div v-if="adOf(vimeoForm.description).length" class="mt-1 flex flex-wrap gap-1"><MTooltip v-for="a in adOf(vimeoForm.description)" :key="a.term" :content="a.hint"><MTag size="sm" color="danger">{{ AD_LABEL[a.type] }}: {{ a.term }}</MTag></MTooltip></div>
                 </div>
               </div>
               <div class="mt-4 flex items-center justify-end gap-3">
@@ -497,7 +526,8 @@ async function pushYoutube() {
               <div class="mt-4 grid grid-cols-2 gap-x-6 gap-y-4">
                 <div>
                   <label class="field-label">Tên video</label>
-                  <MInput v-model="ytForm.title" :maxlength="100" :placeholder="vimeoForm.title || (film.product ? `${film.product} - ${film.title}` : film.title)" />
+                  <MInput v-model="ytForm.title" :maxlength="100" :placeholder="feature ? pubTitles.youtube : vimeoForm.title || pubTitles.youtube" />
+                  <div v-if="adOf(ytForm.title).length" class="mt-1 flex flex-wrap gap-1"><MTooltip v-for="a in adOf(ytForm.title)" :key="a.term" :content="a.hint"><MTag size="sm" color="danger">{{ AD_LABEL[a.type] }}: {{ a.term }}</MTag></MTooltip></div>
                 </div>
                 <div>
                   <label class="field-label">Chế độ hiển thị</label>
@@ -509,6 +539,7 @@ async function pushYoutube() {
                     <MButton variant="link" :loading="ytSuggesting" :disabled="!draft.length" @click="suggestYt"><template #icon><MIcon name="sparkles" :size="16" /></template>AI gợi ý mô tả</MButton>
                   </div>
                   <MTextarea v-model="ytForm.description" :rows="4" :maxlength="5000" :placeholder="vimeoForm.description ? 'Để trống: dùng mô tả của Vimeo' : ''" />
+                  <div v-if="adOf(ytForm.description).length" class="mt-1 flex flex-wrap gap-1"><MTooltip v-for="a in adOf(ytForm.description)" :key="a.term" :content="a.hint"><MTag size="sm" color="danger">{{ AD_LABEL[a.type] }}: {{ a.term }}</MTag></MTooltip></div>
                 </div>
               </div>
               <div class="mt-4 flex items-center justify-end gap-3">

@@ -1,5 +1,9 @@
 # 05 — Quy trình nghiệp vụ
 
+**Rẽ nhánh theo loại phim** (`tools/kinds.mjs`, `kindOf(film)`): các bước dưới đây dùng chung, chỗ khác nhau đọc từ bảng loại phim — quy chuẩn AI (`plan.skillsFor`: phim tính năng đọc `skill/TINH-NANG.md` trước `skill/SKILL.md`), vai trò trong lời nhắc (`role`), intro (`brandFor`: phim tính năng intro = 0), tag (`film.tag {file, side}` truyền vào Remotion), nhạc nền, nhận ảnh làm nguồn, mặc định che, tên khi đẩy lên (`publishTitles`). Thêm loại phim mới: thêm mục vào `KINDS` rồi tìm `kindOf(` để xem các chỗ rẽ nhánh.
+
+**Chốt chặn quy định quảng cáo** (loại phim có `adBlock: true`, hiện chỉ phim tính năng; `tools/ad-gate.mjs`): chỉ một chỗ vi phạm (tên phim, câu lời đọc, chữ trên hình, tiêu đề/mô tả đẩy lên) là ứng dụng từ chối thực thi, lỗi 422 `code: 'AD_RULES'`, message "Từ chối <việc>: còn N chỗ vi phạm…", hint liệt kê chỗ và nơi sửa. Chốt ở: `runFilm` (từ chối trước khi xếp hàng), `make` sau bước viết lời (trước sinh giọng), `voiceFix` đầu, `aiFix` sau khi AI sửa, `render.video` đầu (mọi lần render, kể cả CLI), `publishDrive/Vimeo/Youtube` đầu (tự đẩy sau render cũng bị từ chối, ghi "! Vimeo: Từ chối…" vào nhật ký). Lệnh `check`: chữ trên hình vi phạm là **lỗi** (AI phải sửa, lập kế hoạch hình thất bại nếu còn; `make` thấy check lỗi thì cho AI lập lại kế hoạch hình), lời đọc vi phạm chỉ là cảnh báo vì AI giữ nguyên lời TW. Phim HDSD không bị chốt.
+
 Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy một việc. Mỗi phim chỉ có một việc trong hàng đợi (trùng thì báo 409). Hàng đợi tối đa 20 việc. Các bước nằm trong `tools/pipeline.mjs` và `tools/steps/*`.
 
 ## 1. Dựng phim — `pipeline.make(slug, { replan })`
@@ -8,6 +12,7 @@ Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy m�
    - Lấy nguồn: thư mục trên máy, link Google Drive (`drive.fetchMaterial`, giới hạn 4 GB) hoặc file đã tải lên.
    - Lọc video theo `sourceFile` (tên file, cách nhau bằng `;`, theo thứ tự nhập). Bỏ trống thì lấy **tất cả** video trong thư mục, xếp theo tên kiểu Explorer (buoc1, buoc2, buoc10). Khớp tên (`ingest.pick`): đúng tên đầy đủ trước, rồi tới tên không có phần đuôi (Explorer ẩn phần đuôi). Mọi lần so khớp chuẩn hoá NFC và không phân biệt hoa thường. Trùng nhiều file thì báo lỗi; không thấy thì báo kèm danh sách file đang có.
    - Một video: dùng thẳng, hoặc chuẩn hoá sang H.264 30 fps khi cần. Nhiều video: ghép thành `source/screen-ghep.mp4` (khung theo video đầu, video khác cỡ thì thu vừa và thêm viền đen). Mốc từng đoạn lưu ở `film.video.parts` và ghi vào `frames/index.md` cho AI.
+   - **Ảnh làm nguồn (chỉ phim tính năng, `K.images`)**: png/jpg/webp được lấy cùng video, sắp theo tên. Mỗi ảnh thành đoạn tĩnh `IMAGE_SECONDS` = 5 giây (`-loop 1 -framerate 30 -t 5`, thu vừa khung, viền trắng), ghép trong `join()`; nguồn bắt đầu bằng ảnh thì khung Full HD (`IMAGE_FRAME`). Một ảnh duy nhất cũng đi qua `join`. `parts[].image = true`; `frames/index.md` ghi đoạn đó là `[ẢNH tĩnh]` để AI dùng `hold` + camera + highlight, không đặt tiếng thao tác. Phim HDSD bỏ qua ảnh như cũ.
    - Kịch bản (`gatherScripts`): có `scriptPath` thì chỉ lấy file kịch bản ở đó (lọc theo `scriptFile`); không có thì lấy file kịch bản trong thư mục nguồn quay. Cộng thêm file tải lên. Nút "Sinh kịch bản" gọi hàm này cả khi chưa có video.
    - Sheet Excel (`scriptSheet`, `script.resolveSheets`): trống = đọc mọi sheet. Có chọn thì chỉ đưa các sheet đó cho AI; file Excel không chứa sheet nào đã chọn thì bỏ qua; tên sheet không có trong file Excel nào → lỗi 400 kèm danh sách sheet thật, báo ngay ở `gatherScripts` (trước bước AI). So tên không phân biệt hoa/thường, chuẩn NFC. Không có file Excel thì tên sheet bị bỏ qua.
    - Xử lý logo: `films.resolveLogo` theo thứ tự link logo → ảnh tải lên → logo theo sản phẩm trong kho.
@@ -22,13 +27,14 @@ Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy m�
    - Mọi lần gọi `claude -p` đều truyền `film: slug`: AI bị chặn đọc/ghi thư mục của phim khác và thùng rác (`ai.otherFilmsDeny`). Bash chỉ mở `node tools/phim.mjs *`, ffmpeg, ffprobe, mkdir (xem bẫy #9, #10).
    - AI ghi `script.ai.json`, sau đó kiểm tra và lưu thành `script.json` + `script-notes.json`.
    - Kịch bản TW viết sẵn: giữ nguyên câu chữ, chỉ tách câu.
+   - **Phim tính năng** (`featurePrompt`): AI viết lời theo cấu trúc mở đầu bằng khó khăn của khách hàng → giá trị tính năng → kết bằng lợi ích, từ release note (`featureNote`, ghi ra `source/mo-ta-tinh-nang.txt`), trang help và hình. Có `featureNote` là đủ để chạy chế độ viết lời (không cần link help). Sau khi AI trả về, câu vi phạm quy định quảng cáo được thêm vào đầu `script-notes` ("Từ ngữ quảng cáo — …").
 4. **voice** và **plan** chạy **song song** (`both()`); một bên lỗi thì huỷ bên còn lại.
    - **voice** (`steps/voice.mjs`): chuẩn hoá cách đọc (`speakable`) rồi chạy VieNeu `tts_lines.py`. Chỉ đọc lại câu có chữ hoặc giọng đã đổi, nhờ cache theo nội dung. Kết quả ở `voice/manifest.json`.
    - **plan** (`steps/plan.mjs`): `claude -p` vai trò `plan` (mặc định Opus, effort cao) đọc `frames/index.md`, `script.json`, `skill/SKILL.md` rồi ghi `storyboard.json`. AI tự kiểm tra bằng:
-     - `phim.mjs check`: kiểm tra schema, đủ id câu, dựng thử timeline. Nếu giọng chưa xong thì dùng độ dài ước lượng (số từ / 3,7 + 0,5 giây). Cảnh báo khi tốc độ tua > 1,9×.
+     - `phim.mjs check`: kiểm tra schema, đủ id câu, dựng thử timeline. Nếu giọng chưa xong thì dùng độ dài ước lượng (số từ / 3,7 + 0,5 giây). Cảnh báo khi tốc độ tua > 1,9×. Phim tính năng: thêm cảnh báo "Từ ngữ quảng cáo — …" (lời và chữ trên hình) và "Phim dài …" khi > 200 giây.
      - `stills`: ảnh khung hình thật.
      - `frame`: ảnh nguồn kèm lưới 100 px.
-   - Che thông tin: lời dặn AI có mục "Che thông tin" sinh từ `film.options.mask` (`tools/mask.mjs` → `maskRules`). Chỉ che loại TW chọn; email chỉ che phần tên, số điện thoại/số tài khoản chỉ che 4 số cuối. Sau `plan`/`fix` thành công ghi `mask.json`; TW đổi lựa chọn sau đó thì trang phim hiện nút "AI che lại thông tin" (action `remask`).
+   - Che thông tin: lời dặn AI có mục "Che thông tin" sinh từ `film.options.mask` (`tools/mask.mjs` → `maskRules`). Chỉ che loại TW chọn; email chỉ che phần tên, số điện thoại/số tài khoản chỉ che 4 số cuối. Sau `plan`/`fix` thành công ghi `mask.json`; TW đổi lựa chọn sau đó thì trang phim hiện nút "AI che lại thông tin" (action `remask`). Phim chưa có `mask.json` so với mặc định của **đúng loại phim** (`maskStale`).
    - Bước plan bị bỏ qua khi đã có storyboard và không có `--replan`.
 5. **timeline** (`steps/timeline.mjs`): ghép độ dài lời thật với đoạn nguồn (`segs`/`hold`), tính tốc độ tua (tối đa 2,2×), camera, thẻ chữ, vùng che, hiệu ứng âm → `public/timeline.json`.
 6. **render** (`steps/render.mjs`):
@@ -38,7 +44,8 @@ Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy m�
    - Nếu `size=source` và nguồn rộng hơn 1920 px thì đặt `scale` theo nguồn.
    - Ghép tiếng, chuẩn hoá loudness.
    - Nền phía sau thẻ `steps`/`notes`/`recap` theo `options.backdrop` (`BACKDROP` trong `remotion/Tutorial.tsx`): light = phủ trắng 50%, không nhoè (mặc định); none = không phủ; strong = phủ 60% + nhoè 10 px (bản cũ).
-   - Ghi `out/rendered.json { visual }`. `visualKey(tl, film)` gồm cả tuỳ chọn hiển thị (nhãn dữ liệu mẫu, nền phía sau thẻ, kích thước, logo) để "chỉ sửa giọng" không dùng lại hình cũ khi các tuỳ chọn này đã đổi.
+   - Ghi `out/rendered.json { visual }`. `visualKey(tl, film)` gồm cả tuỳ chọn hiển thị (nhãn dữ liệu mẫu, nền phía sau thẻ, kích thước, logo) để "chỉ sửa giọng" không dùng lại hình cũ khi các tuỳ chọn này đã đổi. Loại phim chỉ được thêm vào khoá khi khác `hdsd` (khoá phim HDSD cũ giữ nguyên).
+   - Phim tính năng: `tl.intro = 0` → `Tutorial.tsx` bỏ Sequence intro; tag lấy từ `film.tag` (`tags/…` → `<repo>/assets/tags`); không truyền nhạc nền. Thumbnail chế độ `intro` lấy giữa thẻ lower-third đầu phim (`thumb.introAt`; không có thẻ thì giây 2).
 7. **deliver**:
    - Chép sang `outputDir/<sản phẩm>/<tên phim>.mp4`, kèm `.srt` nếu chọn.
    - `status.json` = done.
@@ -86,6 +93,7 @@ Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy m�
   - Thư mục gốc "Phim HDSD TW", mỗi sản phẩm một thư mục con.
   - Đẩy lại thì cập nhật đúng file cũ (giữ link).
   - Nếu file trên Drive đã bị xoá thì tạo file mới.
+- **Tên mặc định khi ô tiêu đề trống** (`publishTitles`): HDSD "Tên phim | Sản phẩm" cho cả Vimeo và YouTube; phim tính năng Vimeo "[Sản phẩm] Tên phim", YouTube "Tên phim | Sản phẩm" (YouTube không mượn tiêu đề Vimeo). Mô tả AI viết (`describe`) với phim tính năng cũng theo quy định quảng cáo.
 - **Vimeo** (`tools/web/vimeo.mjs`):
   - Upload kiểu tus, mỗi phần 32 MB, có thử lại.
   - Đẩy lại dùng `/videos/{id}/versions` để giữ link.
