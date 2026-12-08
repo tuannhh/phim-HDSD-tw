@@ -1,6 +1,6 @@
 <script setup>
 // Màn hình Chi tiết phim: nút thao tác ghim góc trên phải (MDS). Tab: Phim · Kịch bản và giọng · Góp ý cho AI · Xuất bản.
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import MButton from '../components/mds/MButton.vue';
 import MIcon from '../components/mds/MIcon.vue';
 import MTabs from '../components/mds/MTabs.vue';
@@ -23,6 +23,8 @@ import SampleButton from '../components/SampleButton.vue';
 import SampleHint from '../components/SampleHint.vue';
 import VoiceUploadPanel from '../components/VoiceUploadPanel.vue';
 import ThumbnailCard from '../components/ThumbnailCard.vue';
+import VersionHistory from '../components/VersionHistory.vue';
+import FixAttachments from '../components/FixAttachments.vue';
 import MRadioGroup from '../components/mds/MRadioGroup.vue';
 import { stopSample } from '../lib/sample.js';
 
@@ -39,11 +41,22 @@ const tabs = [
 ];
 const bust = ref(Date.now());
 
+// tải lại khi một việc chạy xong: phần nào TW đang sửa dở (chưa lưu) thì giữ nguyên, không ghi đè
 async function load(quiet = false) {
   if (!quiet) loading.value = true;
-  try { d.value = await get(`/api/films/${props.slug}`); bust.value = Date.now(); resetDraft(); }
-  catch (e) { toast.error(e.message); if (e.status === 404) location.hash = '#/'; }
+  try {
+    const keep = { lines: linesDirty.value, pron: pronDirty.value, voice: voiceDirty.value };
+    setDetail(await get(`/api/films/${props.slug}`), keep);
+  } catch (e) { toast.error(e.message); if (e.status === 404) location.hash = '#/'; }
   finally { loading.value = false; }
+}
+function setDetail(x, keep = {}) {
+  d.value = x;
+  bust.value = Date.now();
+  if (!keep.lines) resetLines();
+  if (!keep.pron) resetPron();
+  if (!keep.voice) resetVoice();
+  if (viewing.value && !(x.versions ?? []).some((v) => v.id === viewing.value && !v.current)) viewing.value = '';
 }
 onMounted(() => load());
 watch(() => store.jobTick, () => load(true));
@@ -58,6 +71,26 @@ const stateTag = computed(() => (store.job.current?.slug === props.slug ? STATE.
 
 // ───── thao tác chính
 const running = ref('');
+// việc dựng/sửa phim: còn phần chưa lưu thì hỏi trước (dựng luôn sẽ dùng bản đã lưu, phần đang sửa dở bị bỏ qua)
+const askUnsaved = ref(null); // { action, extra }
+function guarded(action, extra = {}) {
+  if (unsaved.value.length) { askUnsaved.value = { action, extra }; return Promise.resolve(false); }
+  return run(action, extra);
+}
+const savingAll = ref(false);
+async function saveAllAndRun() {
+  const a = askUnsaved.value;
+  savingAll.value = true;
+  try {
+    if (voiceDirty.value && !(await saveVoice(true))) return;
+    if (uploadPanel.value?.dirty && !(await uploadPanel.value.saveCuts(true))) return;
+    if (linesDirty.value && !(await saveLines(true))) return;
+    if (pronDirty.value && !(await savePron(true))) return;
+    askUnsaved.value = null;
+    const ok = await run(a.action, a.extra);
+    if (ok && a.action === 'fix') note.value = '';
+  } finally { savingAll.value = false; }
+}
 async function run(action, extra = {}) {
   running.value = action;
   try {
@@ -78,7 +111,7 @@ const moreItems = computed(() => [
 ]);
 const confirmDel = ref(false);
 async function onMore(key) { // MDropdownMenu phát key của mục
-  if (key === 'render' || key === 'replan') run(key);
+  if (key === 'render' || key === 'replan') guarded(key);
   else if (key === 'reveal') { try { await post(`/api/films/${props.slug}/reveal`); } catch (e) { toast.error(e.message); } }
   else if (key === 'download') window.open(videoUrl(true), '_blank');
   else if (key === 'delete') confirmDel.value = true;
@@ -95,20 +128,19 @@ const viewer = ref(false);
 const viewerIndex = ref(0);
 const stillImages = computed(() => (d.value?.stills ?? []).map((s) => ({ src: `/api/films/${props.slug}/file?p=stills/${s}&v=${bust.value}`, name: `Giây ${parseFloat(s.slice(2))}` })));
 
-// ───── kịch bản
+// ───── kịch bản và giọng: mỗi phần (giọng đọc · lời thoại · cách đọc riêng) có nút Lưu riêng, chỉ lưu phần đó.
+// Lưu xong phim chưa đổi: dải "Đã lưu nhưng phim chưa cập nhật" có nút Áp dụng vào phim (hoặc bấm Dựng lại).
 const draft = ref([]);
 const pron = ref([]);
-function resetDraft() {
-  draft.value = (d.value?.lines ?? []).map((l) => ({ ...l, sayEdit: l.manual ? l.say : '', open: l.manual }));
-  pron.value = Object.entries(d.value?.film?.pronounce ?? {}).map(([k, v]) => ({ k, v }));
-}
-const dirty = computed(() => {
+function resetLines() { draft.value = (d.value?.lines ?? []).map((l) => ({ ...l, sayEdit: l.manual ? l.say : '', open: l.manual })); }
+function resetPron() { pron.value = Object.entries(d.value?.film?.pronounce ?? {}).map(([k, v]) => ({ k, v })); }
+const linesDirty = computed(() => {
   const a = d.value?.lines ?? [];
   if (a.length !== draft.value.length) return true;
-  if (draft.value.some((l, i) => l.id !== a[i].id || l.text !== a[i].text || (l.sayEdit || '') !== (a[i].manual ? a[i].say : ''))) return true;
-  const p0 = JSON.stringify(d.value?.film?.pronounce ?? {});
-  return JSON.stringify(Object.fromEntries(pron.value.filter((x) => x.k.trim() && x.v.trim()).map((x) => [x.k.trim(), x.v.trim()]))) !== p0;
+  return draft.value.some((l, i) => l.id !== a[i].id || l.text !== a[i].text || (l.sayEdit || '') !== (a[i].manual ? a[i].say : ''));
 });
+const pronValue = () => Object.fromEntries(pron.value.filter((x) => x.k.trim() && x.v.trim()).map((x) => [x.k.trim(), x.v.trim()]));
+const pronDirty = computed(() => JSON.stringify(pronValue()) !== JSON.stringify(d.value?.film?.pronounce ?? {}));
 const structural = computed(() => {
   const a = (d.value?.lines ?? []).map((l) => l.id).join(',');
   return d.value?.hasStoryboard && draft.value.map((l) => l.id).join(',') !== a;
@@ -117,17 +149,24 @@ const newId = () => `n${Date.now().toString(36).slice(-6)}`;
 function addAfter(i) { draft.value.splice(i + 1, 0, { id: newId(), text: '', sayEdit: '', open: false, warnings: [], isNew: true }); }
 function removeLine(i) { draft.value.splice(i, 1); }
 const savingScript = ref('');
-async function saveScript(then = '') {
-  savingScript.value = then || 'save';
+const savedHint = () => (d.value?.hasStoryboard && d.value?.pending ?' Phim chưa đổi: bấm "Áp dụng vào phim" khi đã lưu xong các phần.' : '');
+async function saveLines(quiet = false) {
+  savingScript.value = 'lines';
   try {
     const lines = draft.value.filter((l) => l.text.trim()).map((l) => (l.sayEdit?.trim() ? { id: l.id, text: l.text, say: l.sayEdit } : { id: l.id, text: l.text }));
-    const pronounce = Object.fromEntries(pron.value.filter((x) => x.k.trim() && x.v.trim()).map((x) => [x.k.trim(), x.v.trim()]));
-    d.value = await put(`/api/films/${props.slug}/script`, { lines, pronounce });
-    resetDraft();
-    if (then === 'voice') await run('voice');
-    else if (then === 'replan') await run('replan');
-    else toast.success('Đã lưu kịch bản.');
-  } catch (e) { toast.error(e.message); }
+    setDetail(await put(`/api/films/${props.slug}/script`, { lines }), { pron: pronDirty.value, voice: voiceDirty.value });
+    if (!quiet) toast.success(`Đã lưu lời thoại.${savedHint()}`);
+    return true;
+  } catch (e) { toast.error(e.message); return false; }
+  finally { savingScript.value = ''; }
+}
+async function savePron(quiet = false) {
+  savingScript.value = 'pron';
+  try {
+    setDetail(await put(`/api/films/${props.slug}`, { pronounce: pronValue() }), { lines: linesDirty.value, voice: voiceDirty.value });
+    if (!quiet) toast.success(`Đã lưu cách đọc riêng.${savedHint()}`);
+    return true;
+  } catch (e) { toast.error(e.message); return false; }
   finally { savingScript.value = ''; }
 }
 let audio = null;
@@ -157,30 +196,59 @@ const voiceOptions = computed(() => [
   { value: 'nu', label: voiceLabel('nu') }, { value: 'nam', label: voiceLabel('nam') },
   ...(store.meta?.voices ?? []).map((v) => ({ value: v.id, label: `${v.kind === 'clone' ? '★ ' : ''}${v.name} — ${GENDER[v.gender] ?? ''}, ${store.meta.regions?.[v.region] ?? ''}${v.kind === 'clone' ? ' (clone)' : ''}` })),
 ]);
-const voicePick = ref(null);
-watch(film, (f) => { voicePick.value = f?.voice ?? 'nu'; }, { immediate: true });
-const changingVoice = ref(false);
-async function changeVoice() {
-  changingVoice.value = true;
-  try {
-    await put(`/api/films/${props.slug}`, { voice: voicePick.value, voiceSource: 'vieneu' });
-    if (d.value?.hasStoryboard) await run('voice'); else { toast.success('Đã đổi giọng. Bấm Dựng phim để áp dụng.'); load(true); }
-  } catch (e) { toast.error(e.message); }
-  finally { changingVoice.value = false; }
-}
-const sampleId = computed(() => store.meta?.defaults?.[voicePick.value] ?? voicePick.value);
-// nguồn lời đọc: VieNeu (mặc định) hoặc voice TW thu sẵn — chỉ là lựa chọn hiển thị; phim đổi nguồn khi bấm nút áp dụng
+const voicePick = ref('nu');
+// nguồn lời đọc: VieNeu (mặc định) hoặc voice TW thu sẵn — chỉ là lựa chọn trên trang; phim đổi nguồn khi bấm Lưu
 const srcOptions = [{ value: 'vieneu', label: 'Giọng máy VieNeu' }, { value: 'upload', label: 'Voice thu sẵn (tải file lên)' }];
 const srcPick = ref('vieneu');
-watch(() => film.value?.voiceSource, (v) => { srcPick.value = v === 'upload' ? 'upload' : 'vieneu'; }, { immediate: true });
-async function applyUpload() {
-  if (d.value?.hasStoryboard) await run('voice');
-  else { toast.success('Phim sẽ dùng voice thu sẵn. Bấm Dựng phim để dựng.'); load(true); }
+function resetVoice() {
+  voicePick.value = d.value?.film?.voice ?? 'nu';
+  srcPick.value = d.value?.film?.voiceSource === 'upload' ? 'upload' : 'vieneu';
+}
+// chọn giọng VieNeu khác giọng đã lưu (hoặc chuyển từ voice thu sẵn về VieNeu) mà chưa bấm Lưu
+const voiceDirty = computed(() => !!film.value && srcPick.value === 'vieneu' && (voicePick.value !== (film.value.voice ?? 'nu') || film.value.voiceSource === 'upload'));
+const savingVoice = ref(false);
+async function saveVoice(quiet = false) {
+  savingVoice.value = true;
+  try {
+    setDetail(await put(`/api/films/${props.slug}`, { voice: voicePick.value, voiceSource: 'vieneu' }), { lines: linesDirty.value, pron: pronDirty.value });
+    if (!quiet) toast.success(`Đã lưu giọng đọc.${savedHint()}`);
+    return true;
+  } catch (e) { toast.error(e.message); return false; }
+  finally { savingVoice.value = false; }
+}
+const sampleId = computed(() => store.meta?.defaults?.[voicePick.value] ?? voicePick.value);
+const uploadPanel = ref(null);
+function savedUpload() { toast.success(`Đã lưu: phim dùng voice thu sẵn.${savedHint()}`); }
+// phần đang sửa dở, chưa lưu (hỏi trước khi dựng, cảnh báo khi rời trang)
+const unsaved = computed(() => [
+  voiceDirty.value && 'Giọng đọc', uploadPanel.value?.dirty && 'Điểm cắt voice thu sẵn',
+  linesDirty.value && 'Lời thoại', pronDirty.value && 'Cách đọc riêng',
+].filter(Boolean));
+const onLeave = (e) => { if (unsaved.value.length) { e.preventDefault(); e.returnValue = ''; } };
+onMounted(() => window.addEventListener('beforeunload', onLeave));
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onLeave));
+
+// ───── lịch sử bản dựng: xem lại bản cũ ngay trên trình phát
+const viewing = ref(''); // '' = bản đang dùng
+const versions = computed(() => d.value?.versions ?? []);
+const viewingRec = computed(() => versions.value.find((v) => v.id === viewing.value) ?? null);
+const currentRec = computed(() => versions.value.find((v) => v.current) ?? null);
+const safeTitle = computed(() => String(film.value?.title ?? 'phim').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'phim');
+const playerUrl = computed(() => (viewingRec.value ? `/api/films/${props.slug}/versions/${viewingRec.value.id}/${encodeURIComponent(safeTitle.value)}.mp4?v=${bust.value}` : videoUrl()));
+const historyBox = ref(null);
+function viewVersion(id) {
+  viewing.value = id;
+  document.querySelector('#film-player')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 // ───── góp ý cho AI
 const note = ref('');
-async function sendFix() { if (await run('fix', { note: note.value })) note.value = ''; }
+const replaces = ref({}); // video đính kèm → tên file quay cũ được thay ('' = chỉ để AI xem)
+const attachBox = ref(null);
+async function sendFix() {
+  const attachments = (d.value?.attachDraft ?? []).map((x) => ({ name: x.name, replace: replaces.value[x.name] || null }));
+  if (await guarded('fix', { note: note.value, attachments })) note.value = '';
+}
 
 // ───── xuất bản
 const pub = computed(() => d.value?.publish ?? {});
@@ -234,7 +302,7 @@ async function pushYoutube() {
           <template #icon><MIcon name="pencil" :size="16" /></template>
           Sửa thông tin
         </MButton>
-        <MButton variant="primary" :loading="running === 'make'" :disabled="busy" @click="run('make')">
+        <MButton variant="primary" :loading="running === 'make'" :disabled="busy" @click="guarded('make')">
           <template #icon><MIcon name="player-play" :size="16" /></template>
           {{ st.state === 'done' ? 'Dựng lại' : 'Dựng phim' }}
         </MButton>
@@ -248,6 +316,23 @@ async function pushYoutube() {
 
       <div class="relative min-h-0 flex-1 overflow-y-auto">
         <div class="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
+          <!-- đã lưu thay đổi (giọng, lời, cách đọc, tuỳ chọn hiển thị) nhưng phim đang dùng chưa có -->
+          <div v-if="d.pending && !busy && (tab === 'film' || tab === 'script')" class="mds-card flex items-start gap-3 bg-[var(--mds-warning-soft)] p-4">
+            <MIcon name="alert-triangle" :size="20" class="shrink-0 text-[var(--mds-warning)]" />
+            <div class="min-w-0 flex-1">
+              <div class="font-semibold">Đã lưu nhưng phim chưa cập nhật</div>
+              <div class="mt-1 text-[var(--mds-text-secondary)]">
+                Phim đang dùng vẫn theo {{ d.pending.labels.join(', ') }} cũ.
+                {{ d.pending.action === 'replan' ? 'Lời thoại đã thêm/bớt câu nên AI sẽ lập lại kế hoạch hình rồi dựng.' : 'Ứng dụng chỉ sinh lại câu đã đổi; nếu hình không đổi thì chỉ render lại phần tiếng.' }}
+                Lưu xong hết các phần rồi hãy áp dụng.
+              </div>
+            </div>
+            <MButton variant="primary" :loading="running === d.pending.action" :disabled="!!running" @click="guarded(d.pending.action)">
+              <template #icon><MIcon name="player-play" :size="16" /></template>
+              Áp dụng vào phim
+            </MButton>
+          </div>
+
           <!-- ═════ PHIM -->
           <template v-if="tab === 'film'">
             <div v-if="d.maskStale && !busy" class="mds-card flex items-start gap-3 p-4">
@@ -271,9 +356,19 @@ async function pushYoutube() {
             </div>
 
             <div class="grid grid-cols-[minmax(0,1fr)_300px] gap-4">
-              <section class="mds-card overflow-hidden">
-                <div v-if="st.hasVideo" class="bg-black">
-                  <video :key="bust" :src="videoUrl()" controls preload="metadata" class="aspect-video w-full" />
+              <section id="film-player" class="mds-card overflow-hidden">
+                <div v-if="viewingRec" class="flex items-center gap-2 bg-[var(--mds-info-soft)] px-4 py-2">
+                  <MIcon name="history" :size="16" class="shrink-0 text-[var(--mds-info)]" />
+                  <span class="min-w-0 flex-1">Đang xem <b>bản {{ viewingRec.n }}</b> ({{ fmtDate(viewingRec.at) }} · {{ viewingRec.label }}) — chưa phải phim chính.</span>
+                  <MButton variant="link" @click="viewing = ''">Về bản đang dùng</MButton>
+                  <MButton variant="secondary" :disabled="busy" @click="historyBox?.askUse(viewingRec)">Dùng bản này</MButton>
+                </div>
+                <div v-else-if="currentRec" class="flex items-center gap-2 px-4 py-2 text-[var(--mds-text-secondary)]">
+                  <MIcon name="circle-check" :size="16" class="shrink-0 text-[var(--mds-success)]" />
+                  <span class="min-w-0 flex-1 truncate">Đang dùng <b class="text-[var(--mds-text)]">bản {{ currentRec.n }}</b> · dựng {{ fmtDate(currentRec.at) }} · {{ currentRec.label }}<template v-if="currentRec.note">: "{{ currentRec.note }}"</template></span>
+                </div>
+                <div v-if="st.hasVideo || viewingRec" class="bg-black">
+                  <video :key="`${bust}-${viewing}`" :src="playerUrl" controls preload="metadata" class="aspect-video w-full" />
                 </div>
                 <div v-else class="p-10">
                   <MEmptyState type="initial" :title="busy ? 'Đang dựng phim…' : 'Chưa có phim thành phẩm'" :description="busy ? 'Theo dõi tiến độ ở dải dưới cùng màn hình. Có thể tắt trang, việc vẫn chạy.' : 'Bấm Dựng phim: ứng dụng nhận nguồn, xem video, viết/tách lời thoại, sinh giọng, lập kế hoạch hình và render.'" />
@@ -282,6 +377,7 @@ async function pushYoutube() {
               <section class="mds-card flex flex-col gap-3 p-4">
                 <h2 class="text-[16px] font-semibold">Thông tin</h2>
                 <dl class="grid grid-cols-[120px_1fr] gap-x-2 gap-y-2">
+                  <template v-if="currentRec"><dt class="text-[var(--mds-text-secondary)]">Bản đang dùng</dt><dd>Bản {{ currentRec.n }} / {{ versions.length }} bản</dd></template>
                   <dt class="text-[var(--mds-text-secondary)]">Thời lượng</dt><dd>{{ fmtTime(st.duration) || '—' }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Dựng lúc</dt><dd>{{ fmtDate(st.renderedAt) || '—' }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Thời gian render</dt><dd>{{ st.renderSeconds ? `${Math.floor(st.renderSeconds / 60)} phút ${st.renderSeconds % 60} giây` : '—' }}</dd>
@@ -300,6 +396,9 @@ async function pushYoutube() {
                 </div>
               </section>
             </div>
+
+            <VersionHistory v-if="versions.length" ref="historyBox" :slug="slug" :detail="d" :busy="busy" :viewing="viewing" :title="safeTitle"
+              @view="viewVersion" @update:detail="(x) => setDetail(x, { lines: linesDirty, pron: pronDirty, voice: voiceDirty })" />
 
             <section v-if="stillImages.length" class="mds-card p-4">
               <div class="mb-3 flex items-center justify-between">
@@ -326,7 +425,10 @@ async function pushYoutube() {
           <!-- ═════ KỊCH BẢN VÀ GIỌNG -->
           <template v-else-if="tab === 'script'">
             <section class="mds-card p-4">
-              <h2 class="mb-2 text-[16px] font-semibold">Giọng đọc của phim</h2>
+              <div class="mb-2 flex items-center justify-between gap-3">
+                <h2 class="text-[16px] font-semibold">Giọng đọc của phim</h2>
+                <MTag v-if="voiceDirty" size="sm" color="warning">Chưa lưu</MTag>
+              </div>
               <MRadioGroup v-model="srcPick" :options="srcOptions" class="mb-3" />
               <template v-if="srcPick === 'vieneu'">
                 <div class="flex flex-wrap items-end gap-3">
@@ -335,15 +437,17 @@ async function pushYoutube() {
                     <MCombobox v-model="voicePick" :options="voiceOptions" />
                   </div>
                   <SampleButton :voice-id="sampleId" />
-                  <MButton variant="secondary" :disabled="(voicePick === film.voice && film.voiceSource !== 'upload') || busy" :loading="changingVoice" @click="changeVoice">
-                    <template #icon><MIcon name="refresh" :size="16" /></template>
-                    {{ film.voiceSource === 'upload' ? 'Dùng giọng VieNeu này' : 'Đổi giọng' }} {{ d.hasStoryboard ? 'và dựng lại tiếng' : '' }}
+                  <span class="flex-1" />
+                  <MButton v-if="voiceDirty" variant="secondary" :disabled="savingVoice" @click="resetVoice">Hủy</MButton>
+                  <MButton variant="primary" :disabled="!voiceDirty || busy" :loading="savingVoice" @click="saveVoice()">
+                    <template #icon><MIcon name="device-floppy" :size="16" /></template>
+                    Lưu
                   </MButton>
                 </div>
                 <SampleHint :voice-id="sampleId" />
-                <p v-if="film.voiceSource === 'upload'" class="mt-2 text-[var(--mds-text-secondary)]">Phim đang dùng voice thu sẵn. File thu vẫn được giữ, chuyển lại lúc nào cũng được.</p>
+                <p v-if="film.voiceSource === 'upload'" class="mt-2 text-[var(--mds-text-secondary)]">Phim đang dùng voice thu sẵn. Chọn giọng VieNeu rồi bấm Lưu để chuyển lại; file thu vẫn được giữ.</p>
               </template>
-              <VoiceUploadPanel v-else :slug="slug" :detail="d" :busy="busy" @update:detail="(x) => { d = x; bust = Date.now(); }" @apply="applyUpload" />
+              <VoiceUploadPanel v-else ref="uploadPanel" :slug="slug" :detail="d" :busy="busy" @update:detail="(x) => setDetail(x, { lines: linesDirty, pron: pronDirty })" @apply="savedUpload" />
             </section>
 
             <section class="mds-card p-4">
@@ -353,11 +457,22 @@ async function pushYoutube() {
                   <p class="text-[var(--mds-text-secondary)]">Sửa chữ từng câu; "Cách đọc" dùng khi giọng đọc sai một từ trong riêng câu đó.</p>
                 </div>
                 <div class="flex shrink-0 items-center gap-2">
-                  <MButton variant="ai" :disabled="busy" :loading="running === 'script'" @click="genScript(film.helpUrl ? 'help' : 'auto')">
+                  <MButton variant="ai" :disabled="busy || linesDirty" :loading="running === 'script'" @click="genScript(film.helpUrl ? 'help' : 'auto')">
                     <template #icon><MIcon name="sparkles" :size="16" /></template>
                     {{ draft.length ? 'AI viết lại kịch bản' : 'AI viết kịch bản' }}
                   </MButton>
+                  <template v-if="linesDirty">
+                    <MButton variant="secondary" :disabled="!!savingScript" @click="resetLines">Hủy</MButton>
+                    <MButton variant="primary" :loading="savingScript === 'lines'" :disabled="!!savingScript" @click="saveLines()">
+                      <template #icon><MIcon name="device-floppy" :size="16" /></template>
+                      Lưu
+                    </MButton>
+                  </template>
                 </div>
+              </div>
+              <div v-if="linesDirty" class="mb-3 flex items-center gap-2 rounded-lg bg-[var(--mds-warning-soft)] px-3 py-2">
+                <MIcon name="alert-triangle" :size="16" class="shrink-0 text-[var(--mds-warning)]" />
+                <span>Lời thoại có thay đổi chưa lưu.{{ structural ? ' Đã thêm/bớt câu: sau khi lưu, AI cần lập lại kế hoạch hình cho khớp.' : '' }}</span>
               </div>
 
               <MEmptyState v-if="!draft.length" type="initial" title="Chưa có kịch bản" description="Bấm AI viết kịch bản (dùng kịch bản TW đã dán/tải lên, trang help và video), hoặc bấm Dựng phim để làm cả quy trình." />
@@ -391,7 +506,17 @@ async function pushYoutube() {
             </section>
 
             <section class="mds-card p-4">
-              <h2 class="text-[16px] font-semibold">Cách đọc riêng của phim</h2>
+              <div class="flex items-center justify-between gap-3">
+                <h2 class="text-[16px] font-semibold">Cách đọc riêng của phim</h2>
+                <div v-if="pronDirty" class="flex shrink-0 items-center gap-2">
+                  <MTag size="sm" color="warning">Chưa lưu</MTag>
+                  <MButton variant="secondary" :disabled="!!savingScript" @click="resetPron">Hủy</MButton>
+                  <MButton variant="primary" :loading="savingScript === 'pron'" :disabled="!!savingScript" @click="savePron()">
+                    <template #icon><MIcon name="device-floppy" :size="16" /></template>
+                    Lưu
+                  </MButton>
+                </div>
+              </div>
               <p class="mb-3 text-[var(--mds-text-secondary)]">Từ/tên tiếng Anh giọng đọc sai: ghi cách đọc, áp dụng cho mọi câu của phim (ví dụ Zimbra → Dim bra). Từ dùng cho nhiều phim thì ghi ở <a href="#/tu-dien" class="text-[var(--mds-text-link-brand)] hover:underline">Từ điển</a> (dùng chung); cách đọc ở đây được ưu tiên hơn từ điển chung.</p>
               <div class="flex flex-col gap-2">
                 <div v-for="(p, i) in pron" :key="i" class="flex items-center gap-2">
@@ -412,10 +537,11 @@ async function pushYoutube() {
           <template v-else-if="tab === 'fix'">
             <section class="mds-card p-4">
               <h2 class="text-[16px] font-semibold">Góp ý sửa phim</h2>
-              <p class="mb-3 text-[var(--mds-text-secondary)]">Viết như góp ý cho người dựng: "Câu s4 zoom to quá", "Che thêm email ở giây 1:12", "Đổi câu mở đầu thành …". AI sửa kế hoạch hình/lời thoại rồi dựng lại.</p>
+              <p class="mb-3 text-[var(--mds-text-secondary)]">Viết như góp ý cho người dựng: "Câu s4 zoom to quá", "Che thêm email ở giây 1:12", "Đổi câu mở đầu thành …", "Hiện ảnh mascot đính kèm ở góc phải khi đọc câu s2". AI sửa kế hoạch hình/lời thoại rồi dựng lại; bản mới hiện ở tab Phim (bản cũ vẫn giữ trong danh sách bản đã dựng).</p>
               <MTextarea v-model="note" :rows="5" :maxlength="4000" placeholder="Nhập góp ý…" />
+              <FixAttachments v-if="d.hasStoryboard" ref="attachBox" v-model="replaces" class="mt-3" :slug="slug" :detail="d" :busy="busy" @update:draft="(x) => { d.attachDraft = x; }" />
               <div class="mt-3 flex justify-end">
-                <MButton variant="ai" :disabled="!note.trim() || busy || !d.hasStoryboard" :loading="running === 'fix'" @click="sendFix">
+                <MButton variant="ai" :disabled="!note.trim() || busy || !d.hasStoryboard || attachBox?.busyUpload" :loading="running === 'fix'" @click="sendFix">
                   <template #icon><MIcon name="wand" :size="16" /></template>
                   Gửi AI sửa và dựng lại
                 </MButton>
@@ -523,19 +649,13 @@ async function pushYoutube() {
         </div>
       </div>
 
-      <!-- Lưu kịch bản: ghim cuối khi có thay đổi -->
-      <div v-if="tab === 'script' && dirty" class="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--mds-border-light)] bg-[var(--mds-bg)] px-4 py-3">
-        <span class="text-[var(--mds-text-secondary)]">{{ structural ? 'Đã thêm/bớt câu: cần AI lập lại kế hoạch hình cho khớp.' : 'Có thay đổi chưa lưu.' }}</span>
-        <div class="flex items-center gap-2">
-          <MButton variant="secondary" :disabled="!!savingScript" @click="resetDraft">Hủy</MButton>
-          <MButton variant="secondary" :loading="savingScript === 'save'" :disabled="!!savingScript" @click="saveScript()">Lưu</MButton>
-          <MButton v-if="d.hasStoryboard" variant="primary" :loading="savingScript === 'voice' || savingScript === 'replan'" :disabled="!!savingScript || busy" @click="saveScript(structural ? 'replan' : 'voice')">
-            <template #icon><MIcon name="microphone" :size="16" /></template>
-            {{ structural ? 'Lưu và dựng lại' : 'Lưu và sinh lại giọng' }}
-          </MButton>
-        </div>
-      </div>
     </template>
+
+    <MDialog :model-value="!!askUnsaved" type="confirm" title="Còn thay đổi chưa lưu" confirm-text="Lưu tất cả rồi dựng" width="520px"
+      @update:model-value="(x) => { if (!x && !savingAll) askUnsaved = null; }" @confirm="saveAllAndRun">
+      <p>Các phần sau đang sửa dở, chưa lưu: <b>{{ unsaved.join(', ') }}</b>.</p>
+      <p class="mt-2">Phim chỉ dựng theo những gì đã lưu. Bấm "Lưu tất cả rồi dựng" để lưu các phần này rồi chạy, hoặc Hủy để xem lại trước.</p>
+    </MDialog>
 
     <MDialog v-model="confirmDel" type="danger" title="Xoá phim?" confirm-text="Xoá" @confirm="removeFilm">
       Phim "{{ film?.title }}" sẽ được chuyển vào thùng rác của ứng dụng. File phim đã xuất, bản trên Drive/Vimeo vẫn giữ nguyên.

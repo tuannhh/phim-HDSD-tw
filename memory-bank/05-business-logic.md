@@ -54,11 +54,19 @@ Mọi việc nặng đi qua hàng đợi `tools/jobs.mjs`, mỗi lúc chạy m�
 5. Nếu `visualKey` của timeline không đổi và không in phụ đề lên hình → **chỉ render lại tiếng** (vài giây). Ngược lại render cả phim.
 6. Thêm hoặc bớt câu làm id không khớp storyboard → báo lỗi, gợi ý "AI lập lại kế hoạch hình" (`replan`).
 
-## 3. Sửa bằng AI theo góp ý — `pipeline.aiFix(slug, note)`
+## 3. Sửa bằng AI theo góp ý — `pipeline.aiFix(slug, note, { action, attachments })`
 
-1. Ghi góp ý vào `gop-y.md`.
-2. `claude -p` vai trò `fix` sửa storyboard, script hoặc pronounce, rồi tự chạy `check`.
-3. Kịch bản đổi thì sinh lại giọng, sau đó timeline và render.
+1. Ghi góp ý vào `gop-y.md` (kèm dòng "Đính kèm: …").
+2. Có video "thay cho bản quay" (1.2.5) → bước "Nhận bản quay mới" (`steps/swap.mjs`): ghi `film.replace`, chạy lại ingest + analyze (lỗi thì trả `replace`/`video` cũ), lưu `storyboard.truoc-khi-thay.json`, dời mọi mốc giây nguồn SAU đoạn bị thay theo độ dài mới (segs, hold, cam.src, hl.src, blur.t, sfx_src, typing_src), liệt kê câu dùng đoạn bị thay để AI đặt lại hình.
+3. `claude -p` vai trò `fix` sửa storyboard, script hoặc pronounce, rồi tự chạy `check`. Prompt có thêm mô tả bản quay đã thay và danh sách ảnh đính kèm (`attachNote`): ảnh dùng bằng `att/<lần gửi>/<tên>` trong `callout.image` (ảnh tròn) hoặc thẻ `picture`; `check` báo lỗi nếu ảnh không có thật.
+4. Kịch bản đổi thì sinh lại giọng, sau đó timeline và render.
+
+## 3b. Lịch sử bản dựng và "đã lưu nhưng chưa áp dụng" — `tools/versions.mjs` (1.2.5)
+
+- Mỗi lần `pipeline.finish` xong (make/replan/fix/remask/voice/render) → `versions.add`: chép mp4 (+ srt) vào `ban-dung/<id>.mp4`, chụp trạng thái, đặt `status.version` và `status.renderedWith = signature()`. Giữ 10 bản mới nhất (bỏ cả file).
+- Phim dựng trước 1.2.5: lần đầu `list()` lưu bản `legacy` (chỉ file phim) và đặt `renderedWith` từ `legacyBaseline` (giọng = giọng trong `voice/manifest.json`; lời thoại coi là đổi nếu `script.json` sửa sau max(renderedAt, lần sinh lời) quá 5 giây).
+- `pending()` so `signature()` hiện tại (giọng, lời thoại, cách đọc riêng, tuỳ chọn ảnh hưởng hình/tiếng) với `renderedWith` → nhãn phần đã đổi; id câu khác storyboard → `replan`, còn lại `voice` (voiceFix).
+- `use(id)`: chép file bản đó về `status.file` + thư mục đầu ra (`deliver`); cùng nguồn quay (`form.source`) thì trả lại script/storyboard/timeline/lời đọc/form (manifest bỏ khoá `raw` để VieNeu không dùng lại file raw của bản khác); khác nguồn chỉ lấy file phim. Bản đã đẩy Drive/Vimeo không tự đổi.
 
 ## 4. Sinh kịch bản — `pipeline.genScript(slug, mode)`
 

@@ -7,8 +7,9 @@ export type Line = {
 export type NoteItem = { text?: string; icon?: 'key' | 'shield' | 'alert' | 'check' | 'info'; at?: string; delay?: number;
   compare?: { head: string; val: string; tone?: 'green' | 'orange' | 'blue' | 'red' }[] };
 export type Card = {
-  type: 'lower-third' | 'steps' | 'callout' | 'notes' | 'recap';
+  type: 'lower-third' | 'steps' | 'callout' | 'notes' | 'recap' | 'picture';
   title?: string; subtitle?: string; footer?: string; blur?: boolean;
+  image?: string; width?: number; // ảnh TW gửi kèm góp ý ("att/…"): callout = ảnh tròn thay icon; picture = ảnh đặt lên khung phim
   tone?: 'blue' | 'green' | 'orange' | 'red'; icon?: 'product' | 'key' | 'shield' | 'alert' | 'check' | 'info';
   steps?: ({ title: string; desc?: string } | string)[]; items?: NoteItem[]; pos?: [number, number];
 };

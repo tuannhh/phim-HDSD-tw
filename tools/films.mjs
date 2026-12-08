@@ -145,7 +145,8 @@ export function update(slug, input) {
     if (!next.logoUrl) { const lg = logoFor(next.product); next.logoPath = lg ?? null; next.logoAuto = !!lg; }
   }
   if (o.logoUrl !== undefined && o.logoUrl && o.logoUrl !== f.logoUrl) { next.logoPath = null; next.logoAuto = false; } // tải ở bước dựng
-  if ((o.sourcePath !== undefined && o.sourcePath !== f.sourcePath) || (o.sourceFile !== undefined && o.sourceFile !== (f.sourceFile ?? ''))) delete next.video;
+  // đổi nguồn quay → ghép lại từ đầu; bỏ cả các bản quay thay thế đã gửi kèm góp ý (tên file có thể trùng file khác)
+  if ((o.sourcePath !== undefined && o.sourcePath !== f.sourcePath) || (o.sourceFile !== undefined && o.sourceFile !== (f.sourceFile ?? ''))) { delete next.video; delete next.replace; }
   writeJSON(P(slug).film, next);
   return next;
 }

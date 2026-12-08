@@ -50,4 +50,12 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
   - Thời gian không chạy 6 giây → dừng và báo lỗi (trình duyệt kẹt).
   - `components/SampleButton.vue` (nút) + `components/SampleHint.vue` (lời nhắc khi đang phát: kiểm tra tab bị tắt tiếng, âm lượng Windows, loa; link mở file mẫu ở tab mới). Dùng ở form phim và tab Kịch bản; trang Giọng đọc hiện đồng hồ + lời nhắc phía trên bảng.
 - Video thành phẩm dùng đường dẫn `/api/films/<mã>/video/<tên phim>.mp4` để nút tải của trình phát đặt đúng tên phim.
-- `components/mds/MUpload.vue`: đã sửa `@click.stop` trên input (bẫy #11). Đây là chỗ duy nhất sửa file MDS gốc.
+- `components/mds/MUpload.vue`: đã sửa `@click.stop` trên input (bẫy #11) và thêm prop tuỳ chọn `limitText` (1.2.5, chữ giới hạn dung lượng khi mỗi loại file có giới hạn khác nhau). Đây là chỗ duy nhất sửa file MDS gốc. Lưu ý: `remove`/`retry` phát **id** của mục, `oversized` phát **mảng File**.
+
+### Chi tiết phim (1.2.5)
+
+- **Lưu theo từng phần** (tab Kịch bản và giọng): Giọng đọc, Lời thoại, Cách đọc riêng mỗi phần có Lưu/Hủy + thẻ "Chưa lưu" riêng (`voiceDirty`, `linesDirty`, `pronDirty`); Lưu chỉ ghi phần đó (`saveVoice` PUT film `{voice, voiceSource}`, `saveLines` PUT script, `savePron` PUT film `{pronounce}`), không chạy gì. `load()` sau mỗi việc (`jobTick`) giữ nguyên phần đang sửa dở (`setDetail(x, keep)`).
+- **Chặn dựng khi chưa lưu**: Dựng lại / Áp dụng / Gửi AI sửa đi qua `guarded()`: còn phần chưa lưu thì hộp "Còn thay đổi chưa lưu" (Hủy · "Lưu tất cả rồi dựng"); rời trang khi còn phần chưa lưu thì trình duyệt hỏi (`beforeunload`).
+- **Băng "Đã lưu nhưng phim chưa cập nhật"** (tab Phim và Kịch bản) theo `detail.pending`, nút "Áp dụng vào phim" chạy `voice` hoặc `replan`.
+- **Lịch sử bản dựng**: `components/VersionHistory.vue` (Xem · Dùng bản này (hỏi lại) · Tải về · Xoá (hỏi, khoá với bản đang dùng)). Trình phát có dải "Đang dùng bản N" hoặc "Đang xem bản N — chưa phải phim chính · Về bản đang dùng · Dùng bản này"; khung Thông tin có dòng "Bản đang dùng".
+- **Đính kèm khi góp ý**: `components/FixAttachments.vue` (MUpload vào nháp, mỗi video một MSelect "Để AI xem tham khảo" / "Thay cho bản quay: X"; phim chỉ có một file quay thì mặc định thay). Gửi góp ý kèm `attachments: [{name, replace}]`.

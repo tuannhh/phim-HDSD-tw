@@ -6,12 +6,15 @@
 // Ra  : public/timeline.json
 import path from 'node:path';
 import { P, readJSON, writeJSON } from '../lib.mjs';
+import { resolveRel } from '../attachments.mjs';
 
 export const FPS = 30;
 const W = 1920, H = 1080; // khung dựng; xuất 2K/4K bằng hệ số phóng khi render
 
 /** kiểm tra storyboard; trả danh sách lỗi (chuỗi tiếng Việt) — AI đọc để tự sửa */
-export function validate(sb, { voiceIds, src }) {
+export const CARD_TYPES = ['lower-third', 'steps', 'callout', 'notes', 'recap', 'picture'];
+/** att(rel) → true nếu "att/…" là file đính kèm có thật của phim (ảnh TW gửi kèm góp ý) */
+export function validate(sb, { voiceIds, src, att = () => true }) {
   const err = [];
   const box4 = (b) => Array.isArray(b) && b.length === 4 && b.every((v) => Number.isFinite(v));
   if (!box4(sb.app)) err.push('"app" phải là [x0,y0,x1,y1] (vùng ứng dụng trong khung nguồn).');
@@ -29,7 +32,12 @@ export function validate(sb, { voiceIds, src }) {
     for (const k of L.cam ?? []) if (!(Array.isArray(k.at) && k.at.length === 3) || (!('src' in k) && !('dt' in k))) err.push(`${at}: cam cần {"src"|"dt", "at":[cx,cy,zoom]}.`);
     for (const h of L.hl ?? []) if (!box4(h.box)) err.push(`${at}: highlight cần "box":[x0,y0,x1,y1].`);
   }
-  for (const [k, c] of Object.entries(cards)) if (!['lower-third', 'steps', 'callout', 'notes', 'recap'].includes(c?.type)) err.push(`cards.${k}: "type" phải là lower-third | steps | callout | notes | recap.`);
+  for (const [k, c] of Object.entries(cards)) {
+    if (!CARD_TYPES.includes(c?.type)) err.push(`cards.${k}: "type" phải là ${CARD_TYPES.join(' | ')}.`);
+    if (c?.type === 'picture' && !c.image) err.push(`cards.${k}: thẻ picture cần "image": "att/…" (ảnh TW gửi kèm).`);
+    if (c?.image != null && (!/^att\/.+\.(png|jpe?g|webp|svg)$/i.test(String(c.image)) || !att(String(c.image)))) err.push(`cards.${k}: "image" ${JSON.stringify(c.image)} không phải ảnh đính kèm có thật (dạng "att/<lần gửi>/<tên>.png").`);
+    if (c?.pos != null && !(Array.isArray(c.pos) && c.pos.length === 2 && c.pos.every(Number.isFinite))) err.push(`cards.${k}: "pos" phải là [trái, trên] theo khung 1920×1080.`);
+  }
   for (const [i, b] of (sb.blur ?? []).entries()) if (!(Array.isArray(b.box) && b.box.length === 4 && Array.isArray(b.t) && b.t.length === 2)) err.push(`blur[${i}]: cần {"box":[x,y,w,h],"t":[a,b]}.`);
   return err;
 }
@@ -41,7 +49,7 @@ export function build(slug, { brand, src, keepSlots = null, manifest = null }) {
   // manifest: độ dài ước lượng khi lời đọc chưa sinh xong (AI kiểm tra kế hoạch hình song song với VieNeu)
   const man = manifest ?? readJSON(path.join(p.voice, 'manifest.json'));
   const voiceOf = Object.fromEntries(man.lines.map((l) => [l.id, l]));
-  const errs = validate(sb, { voiceIds: new Set(Object.keys(voiceOf)), src });
+  const errs = validate(sb, { voiceIds: new Set(Object.keys(voiceOf)), src, att: (r) => !!resolveRel(slug, r) });
   if (errs.length) throw Object.assign(new Error(`storyboard.json chưa đúng:\n- ${errs.join('\n- ')}`), { errors: errs });
 
   const GAP = sb.gap ?? 0.4;

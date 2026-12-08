@@ -21,6 +21,8 @@ const props = defineProps({
   maxSizeMB: { type: Number, default: 5 },
   disabled: { type: Boolean, default: false },
   label: { type: String, default: 'Đính kèm' },
+  // chữ giới hạn dung lượng tự viết (khi mỗi loại file có giới hạn khác nhau); bỏ trống thì hiện "Dung lượng tối đa ...MB"
+  limitText: { type: String, default: '' },
 })
 
 const emit = defineEmits(['select-files', 'oversized', 'remove', 'retry'])
@@ -74,7 +76,7 @@ function onDrop(e) {
     <div class="flex items-center gap-2 text-[var(--mds-text)]">
       <MIcon name="paperclip" :size="16" class="text-[var(--mds-icon-neutral)]" />
       <span class="font-medium">{{ label }}</span>
-      <span class="text-[12px] text-[var(--mds-text-secondary)]">Dung lượng tối đa {{ maxSizeMB }}MB</span>
+      <span class="text-[12px] text-[var(--mds-text-secondary)]">{{ limitText || `Dung lượng tối đa ${maxSizeMB}MB` }}</span>
     </div>
 
     <!-- Dropzone: click hoặc kéo-thả để chọn file -->

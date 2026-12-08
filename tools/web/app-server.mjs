@@ -30,6 +30,8 @@ import * as drive from './drive.mjs';
 import * as vimeo from './vimeo.mjs';
 import * as youtube from './youtube.mjs';
 import * as thumb from '../thumb.mjs';
+import * as versions from '../versions.mjs';
+import * as attach from '../attachments.mjs';
 import * as voiceSample from '../voice-sample.mjs';
 import * as dictionary from '../dictionary.mjs';
 import * as telegram from './telegram.mjs';
@@ -137,6 +139,10 @@ function filmDetail(slug) {
     uploads: exists(path.join(p.source, 'upload')) ? fs.readdirSync(path.join(p.source, 'upload')).filter((x) => !x.endsWith('.part')) : [],
     stills,
     publish: pipeline.publishInfo(slug),
+    versions: versions.list(slug), // lịch sử bản dựng, mới → cũ; current = bản đang dùng
+    pending: versions.pending(slug), // đã lưu nhưng chưa có trong phim: { labels, action: voice|replan }
+    attachDraft: attach.listDraft(slug), // file đã tải lên để gửi kèm góp ý (chưa gửi)
+    recordings: attach.recordings(f).map((x) => x.name), // tên các file quay màn hình — để chọn "video này thay cho file nào"
     usage: usage.forFilm(slug),
     log: jobs.lastLogOf(slug).slice(-400),
   };
@@ -165,7 +171,7 @@ function needClaude() {
 
 const PUBLISH_ACTIONS = ['drive', 'vimeo', 'youtube', 'thumb']; // việc xuất bản: không đổi trạng thái dựng của phim
 /** thêm việc của một phim vào hàng đợi */
-export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web' } = {}) {
+export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web', attachments = [] } = {}) {
   const f = films.get(slug);
   const T = { make: 'Dựng phim', script: 'Sinh kịch bản', voice: 'Sửa lời/giọng', fix: 'Sửa theo góp ý', render: 'Render lại', remask: 'AI che lại thông tin theo lựa chọn mới', drive: 'Đẩy lên Google Drive', vimeo: 'Đẩy lên Vimeo', youtube: 'Đẩy lên YouTube', thumb: 'Cập nhật thumbnail', replan: 'AI lập lại kế hoạch hình + dựng' };
   if (!T[action]) throw new HttpError(400, 'Thao tác không hợp lệ.');
@@ -176,11 +182,14 @@ export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web' } =
   if (action === 'youtube' && !youtube.status().connected) throw new HttpError(409, 'Chưa kết nối YouTube (Thiết lập › YouTube).');
   if (action === 'thumb' && !thumb.has(slug)) throw new HttpError(400, 'Phim chưa có ảnh thumbnail — chọn ảnh trước.');
   if (action === 'fix' && !String(note).trim()) throw new HttpError(400, 'Nhập góp ý cần sửa.');
+  if (action === 'fix' && attachments?.length && !exists(P(slug).storyboard)) throw new HttpError(409, 'Phim chưa có kế hoạch hình — bấm "Dựng phim" trước.');
+  // file kèm góp ý: chuyển khỏi nháp ngay lúc xếp hàng (việc giữ đường dẫn của lần gửi này)
+  const att = action === 'fix' ? attach.take(slug, attachments, f) : [];
   if (action === 'make' || action === 'replan') {
     if (!f.sourcePath && !exists(path.join(P(slug).source, 'upload'))) throw new HttpError(400, 'Chưa có nguồn phim: nhập thư mục/link Drive chứa bản quay màn hình, hoặc tải video lên.');
   }
   const run = action === 'make' ? pipeline.make(slug) : action === 'replan' ? pipeline.make(slug, { replan: true }) : action === 'script' ? pipeline.genScript(slug, mode)
-    : action === 'voice' ? pipeline.voiceFix(slug) : action === 'fix' ? pipeline.aiFix(slug, note) : action === 'remask' ? pipeline.aiFix(slug, planStep.REMASK_NOTE) : action === 'render' ? pipeline.rerender(slug)
+    : action === 'voice' ? pipeline.voiceFix(slug) : action === 'fix' ? pipeline.aiFix(slug, note, { attachments: att }) : action === 'remask' ? pipeline.aiFix(slug, planStep.REMASK_NOTE, { action: 'remask' }) : action === 'render' ? pipeline.rerender(slug)
       : action === 'drive' ? (ctx) => pipeline.publishDrive(slug, ctx) : action === 'youtube' ? (ctx) => pipeline.publishYoutube(slug, ctx)
         : action === 'thumb' ? (ctx) => pipeline.pushThumbnail(slug, ctx) : (ctx) => pipeline.publishVimeo(slug, ctx);
   const job = jobs.enqueue({ kind: action, slug, title: `${T[action]}: ${f.title}`, by, run });
@@ -243,7 +252,15 @@ on('DELETE', '/api/films/:slug', (req, q, m) => {
   return films.remove(m.slug);
 });
 on('PUT', '/api/films/:slug/script', async (req, q, m) => { const b = await body(req, 4 << 20); script.saveScript(m.slug, b.lines); if (b.pronounce) films.update(m.slug, { pronounce: b.pronounce }); return filmDetail(m.slug); });
-on('POST', '/api/films/:slug/run', async (req, q, m) => { const b = await body(req); return runFilm(m.slug, b.action, { note: b.note, mode: b.mode }); });
+on('POST', '/api/films/:slug/run', async (req, q, m) => { const b = await body(req); return runFilm(m.slug, b.action, { note: b.note, mode: b.mode, attachments: b.attachments }); });
+// ───────── file đính kèm khi góp ý cho AI: ảnh (mascot, logo…) hoặc bản quay màn hình mới thay cho file quay cũ
+on('POST', '/api/films/:slug/attach', async (req, q, m) => {
+  films.get(m.slug);
+  const dest = attach.draftPath(m.slug, q.get('name'));
+  await receive(req, dest, attach.LIMIT[attach.kindOf(dest)]);
+  return { attachDraft: attach.listDraft(m.slug) };
+});
+on('DELETE', '/api/films/:slug/attach', (req, q, m) => { films.get(m.slug); attach.removeDraft(m.slug, q.get('name')); return { attachDraft: attach.listDraft(m.slug) }; });
 on('POST', '/api/films/:slug/upload', async (req, q, m) => {
   const kind = q.get('kind');
   if (!LIMIT[kind] || kind === 'voice') throw new HttpError(400, 'Loại file không hợp lệ.');
@@ -331,6 +348,21 @@ on('GET', '/api/films/:slug/video/:name', (req, q, m, res) => {
   serveFile(req, res, f, { download: q.get('dl') === '1', name: `${outName(films.get(m.slug))}.mp4` });
   return undefined;
 });
+// ───────── lịch sử bản dựng: xem lại, dùng lại, xoá một bản
+on('GET', '/api/films/:slug/versions/:id/:name', (req, q, m, res) => {
+  const f = versions.file(m.slug, m.id);
+  const n = versions.list(m.slug).find((x) => x.id === m.id)?.n;
+  serveFile(req, res, f, { download: q.get('dl') === '1', name: `${outName(films.get(m.slug))}${n ? ` - ban ${n}` : ''}.mp4` });
+  return undefined;
+});
+on('POST', '/api/films/:slug/versions/:id/use', async (req, q, m) => {
+  notBusy(m.slug);
+  const r = versions.use(m.slug, m.id);
+  const t = await thumb.auto(m.slug, films.get(m.slug), r.final); // ảnh thumbnail theo bản vừa chọn
+  if (t) console.log(`${m.slug}: ${t}`);
+  return { ...filmDetail(m.slug), restored: r.restored, sameSource: r.sameSource };
+});
+on('DELETE', '/api/films/:slug/versions/:id', (req, q, m) => { notBusy(m.slug); versions.remove(m.slug, m.id); return filmDetail(m.slug); });
 // file trong thư mục phim cho trang xem: video thành phẩm, ảnh duyệt, lời đọc từng câu, logo
 on('GET', '/api/films/:slug/file', (req, q, m, res) => {
   const p = P(m.slug);

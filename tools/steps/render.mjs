@@ -13,8 +13,9 @@ import { ROOT } from '../platform.mjs';
 import { dataDir, settings } from '../config.mjs';
 import { P, readJSON, writeJSON, mustRun, run, exists, safeName } from '../lib.mjs';
 import { brandDir } from '../assets.mjs';
+import { resolveRel } from '../attachments.mjs';
 
-const MIME = { '.mp4': 'video/mp4', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.mov': 'video/quicktime', '.ogg': 'audio/ogg' };
+const MIME = { '.mp4': 'video/mp4', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.webm': 'video/webm', '.mov': 'video/quicktime', '.ogg': 'audio/ogg' };
 
 /** máy chủ file tạm cho một phim: /screen.mp4, /voice/*, /brand/*, /sfx/*, /logo.png, /music.* */
 export function fileServer(slug) {
@@ -27,6 +28,7 @@ export function fileServer(slug) {
     if (rel === 'logo.png') return film.logoPath ?? null;
     if (rel.startsWith('music')) return film.musicPath ?? null;
     if (rel.startsWith('voice/')) return path.join(p.voice, rel.slice(6));
+    if (rel.startsWith('att/')) return resolveRel(slug, rel); // ảnh TW gửi kèm góp ý (thẻ callout/picture)
     if (rel.startsWith('brand/')) return path.join(brandDir(), rel.slice(6));
     if (rel.startsWith('sfx/')) return path.join(ROOT, 'assets/sfx', rel.slice(4));
     return null;

@@ -81,10 +81,13 @@ Toạ độ đều theo **pixel khung nguồn** (trừ `pos` của thẻ callout
 | type | Khi dùng | Trường |
 |---|---|---|
 | `lower-third` | Mở đầu (tên nghiệp vụ) | `title`, `subtitle`, `icon` (`product` = logo sản phẩm, mặc định) |
-| `callout` | Chú thích ngắn cạnh thao tác | `title`, `subtitle`, `tone` (blue/green/orange/red), `icon`, `pos: [trái, trên]` theo khung phim 1920×1080 (mặc định [520, 735]) |
+| `callout` | Chú thích ngắn cạnh thao tác | `title`, `subtitle`, `tone` (blue/green/orange/red), `icon`, `pos: [trái, trên]` theo khung phim 1920×1080 (mặc định [520, 735]), `image` (ảnh tròn thay icon, ví dụ avatar mascot) |
+| `picture` | Chỉ khi TW gửi kèm ảnh và góp ý muốn hiện ảnh đó | `image` (bắt buộc), `title`, `subtitle` (chú thích dưới ảnh), `pos: [trái, trên]` (mặc định giữa, trên 200), `width` px (mặc định 560) |
 | `steps` | Tổng quan quy trình 2–4 bước | `title`, `subtitle`, `steps: [{title, desc}]`, `footer` |
 | `notes` | Lưu ý / so sánh | `title` (mặc định "Lưu ý"), `items: [{text, icon, at: "<id câu xuất hiện>"} | {compare: [{head, val, tone}], at}]` |
 | `recap` | Tóm tắt cuối phim | `title`, `steps: ["…", …]`, `footer` |
+
+`image`: chỉ dùng ảnh TW gửi kèm góp ý, ghi đúng đường dẫn `att/<lần gửi>/<tên file>` mà lời nhắn góp ý cung cấp (check báo lỗi nếu file không có). Không tự thêm ảnh khi góp ý không yêu cầu. Thẻ `callout`/`picture` có thể đặt trên đoạn video đang chạy (không cần hình tĩnh); đặt `pos` tránh che chỗ đang thao tác.
 
 `icon`: key, shield, alert, check, info. Thẻ `steps`/`notes`/`recap` tự phủ nền phía sau (mức phủ do TW chọn trên form; giao diện vẫn thấy được). Đặt `"blur": false` để tắt cho một thẻ.
 

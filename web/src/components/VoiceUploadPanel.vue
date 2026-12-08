@@ -23,7 +23,6 @@ const toast = useToast();
 
 const vu = computed(() => props.detail?.voiceUpload ?? null);
 const using = computed(() => props.detail?.film?.voiceSource === 'upload');
-const hasStoryboard = computed(() => !!props.detail?.hasStoryboard);
 
 // ───── tải file thu
 const items = ref([]);
@@ -105,6 +104,8 @@ async function play(c) {
   raf = requestAnimationFrame(tick);
 }
 onBeforeUnmount(() => { stop(); audio.removeAttribute('src'); });
+// trang cha hỏi "còn điểm cắt chưa lưu?" trước khi dựng, và lưu hộ khi TW chọn "Lưu tất cả"
+defineExpose({ dirty, saveCuts });
 watch(vu, (v) => { cuts.value = (v?.cuts ?? []).map((c) => ({ ...c, s: c.start.toFixed(2), e: c.end.toFixed(2) })); stop(); }, { immediate: true });
 </script>
 
@@ -161,9 +162,9 @@ watch(vu, (v) => { cuts.value = (v?.cuts ?? []).map((c) => ({ ...c, s: c.start.t
 
       <div v-if="cuts.length" class="flex items-center justify-end gap-2">
         <MButton variant="secondary" :disabled="!dirty || !!saving" :loading="saving === 'save'" @click="saveCuts()">Lưu điểm cắt</MButton>
-        <MButton variant="primary" :disabled="!!saving || busy || vu.stale" :loading="saving === 'apply'" @click="apply">
-          <template #icon><MIcon name="check" :size="16" /></template>
-          {{ hasStoryboard ? 'Dùng voice này và dựng lại tiếng' : 'Dùng voice này cho phim' }}
+        <MButton variant="primary" :disabled="!!saving || busy || vu.stale || (using && !dirty)" :loading="saving === 'apply'" @click="apply">
+          <template #icon><MIcon name="device-floppy" :size="16" /></template>
+          {{ using ? 'Lưu' : 'Lưu: dùng voice này cho phim' }}
         </MButton>
       </div>
     </template>

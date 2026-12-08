@@ -13,6 +13,7 @@ import { build, validate } from './timeline.mjs';
 import { estimate } from './voice.mjs';
 import { speakable } from './script.mjs';
 import { maskOf, maskKey, maskRules } from '../mask.mjs';
+import { resolveRel } from '../attachments.mjs';
 
 const rel = (f) => path.relative(ROOT, f).replaceAll('\\', '/');
 const addDirs = () => (path.resolve(dataDir()).startsWith(path.resolve(ROOT)) ? [] : [dataDir()]);
@@ -27,7 +28,7 @@ export async function check(slug, { log = console.log } = {}) {
   const brand = await assets.ensure(log);
   const man = estimate(slug);
   const src = film.video;
-  const errors = validate(sb, { voiceIds: new Set(man.lines.map((l) => l.id)), src });
+  const errors = validate(sb, { voiceIds: new Set(man.lines.map((l) => l.id)), src, att: (r) => !!resolveRel(slug, r) });
   const warnings = [];
   const scriptIds = speakable(slug).map((l) => l.id);
   const sbIds = new Set((sb.lines ?? []).map((l) => l.id));
@@ -97,24 +98,40 @@ export function maskStale(slug) {
 /** góp ý tự sinh khi TW đổi lựa chọn che */
 export const REMASK_NOTE = 'TW đã đổi lựa chọn che thông tin. Rà lại TOÀN BỘ "blur" trong storyboard theo mục "Che thông tin" ở trên: bỏ vùng che của loại không còn chọn, thu vùng che email/số điện thoại/số tài khoản về đúng phần cần che, thêm vùng che còn thiếu cho loại mới chọn. Không sửa phần khác (lời, camera, highlight, thẻ chữ).';
 
-/** sửa phim theo góp ý của TW (ghi thêm vào gop-y.md để giữ lịch sử) */
-export async function fix(slug, note, { log = console.log, signal } = {}) {
+/** lời nhắn cho AI về file TW gửi kèm góp ý (ảnh để xem/chèn vào phim, video tham khảo); bản quay thay thế do swap.mjs mô tả riêng */
+function attachNote(attachments) {
+  const imgs = attachments.filter((a) => a.kind === 'image');
+  const refs = attachments.filter((a) => a.kind === 'video' && !a.replace);
+  if (!imgs.length && !refs.length) return '';
+  const out = ['TW gửi kèm file:'];
+  for (const a of imgs) out.push(`- Ảnh "${a.name}": ${rel(a.abs)} — mở ra xem (Read). Dùng trong phim bằng đường dẫn "${a.rel}".`);
+  for (const a of refs) out.push(`- Video tham khảo "${a.name}": ${rel(a.abs)} (KHÔNG phải nguồn của phim; chỉ xem nếu góp ý nhắc tới).`);
+  if (imgs.length) out.push(`Hiện ảnh trong phim (xem mục "Thẻ chữ" của ${rel(skillPath())}): thẻ "callout" thêm "image": "<đường dẫn att/…>" (ảnh tròn thay cho icon — hợp với avatar/mascot), hoặc thẻ "picture" { "type": "picture", "image": "att/…", "title"?, "subtitle"?, "pos"?: [trái, trên], "width"?: px } để đặt ảnh lên khung phim. Chỉ dùng ảnh khi góp ý yêu cầu; không tự trang trí.`);
+  return out.join('\n');
+}
+
+/** sửa phim theo góp ý của TW (ghi thêm vào gop-y.md để giữ lịch sử).
+ *  attachments: file TW gửi kèm (attachments.take); sourceNote: mô tả bản quay đã thay (steps/swap.mjs) */
+export async function fix(slug, note, { log = console.log, signal, attachments = [], sourceNote = '' } = {}) {
   const p = P(slug);
   note = String(note ?? '').trim();
   if (!note) throw Object.assign(new Error('Nhập góp ý cần sửa.'), { status: 400 });
   const stamp = new Date().toLocaleString('vi-VN');
-  fs.appendFileSync(p.notes, `\n## Góp ý ${stamp}\n\n${note}\n`);
+  const kem = attachments.map((a) => (a.replace ? `${a.name} (thay cho ${a.replace})` : a.name));
+  fs.appendFileSync(p.notes, `\n## Góp ý ${stamp}\n\n${note}\n${kem.length ? `\nĐính kèm: ${kem.join(', ')}\n` : ''}`);
   const before = fs.existsSync(p.script) ? fs.readFileSync(p.script, 'utf8') : '';
   const prompt = [
     `Bạn là người dựng phim hướng dẫn sử dụng phần mềm MISA. Đọc ${rel(skillPath())} trước.`,
     context(slug),
     `Phim đã dựng xong một bản. TW góp ý (mục mới nhất ở cuối ${rel(p.notes)}):\n"""\n${note}\n"""`,
+    sourceNote,
+    attachNote(attachments),
     `Sửa đúng phần được góp ý, giữ nguyên phần khác:
 - sửa hình (camera, highlight, thẻ chữ, vùng che, đoạn video) → sửa ${rel(p.storyboard)};
 - sửa lời → sửa "text" trong ${rel(p.script)} (giữ id; câu mới đặt id mới không trùng, thêm vào storyboard);
 - cách đọc sai → thêm vào "pronounce" của ${rel(p.film)} (dạng {"Từ":"cách đọc"}), KHÔNG sửa text.
 Chạy check tới khi hết lỗi; chạy stills các câu đã sửa và xem lại. Trả lời ngắn: đã sửa gì.`,
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
   log('AI đang sửa phim theo góp ý…');
   const r = await runClaude(prompt, 'fix', { log, signal, addDirs: addDirs(), film: slug });
   const c = await check(slug, { log: () => {} });

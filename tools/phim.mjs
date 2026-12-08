@@ -7,7 +7,9 @@
 //   node tools/phim.mjs <mã> make [--replan]     dựng cả phim (nhận nguồn → … → render → xuất bản)
 //   node tools/phim.mjs <mã> script [tw|help]    AI viết kịch bản (từ kịch bản TW hoặc trang help)
 //   node tools/phim.mjs <mã> voicefix            chỉ sinh lại lời/giọng đã đổi rồi render (giữ hình nếu được)
-//   node tools/phim.mjs <mã> fix "góp ý"         AI sửa theo góp ý rồi dựng lại
+//   node tools/phim.mjs <mã> fix "góp ý" [--kem anh.png] [--thay buoc2.mp4=D:\Quay\buoc2-moi.mp4]
+//                                                AI sửa theo góp ý rồi dựng lại (kèm ảnh / bản quay mới thay file quay cũ)
+//   node tools/phim.mjs <mã> ban-dung | dung-ban <mã bản>   lịch sử bản dựng / dùng lại một bản cũ
 //   node tools/phim.mjs <mã> render              render lại (đổi tuỳ chọn hiển thị)
 //   node tools/phim.mjs <mã> publish drive|vimeo
 //   Từng bước: ingest | analyze | voice | plan | timeline | status
@@ -26,6 +28,10 @@ import { plan, check } from './steps/plan.mjs';
 import * as render from './steps/render.mjs';
 import * as assets from './assets.mjs';
 import { build } from './steps/timeline.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import * as versions from './versions.mjs';
+import * as attach from './attachments.mjs';
 
 const log = (l) => console.log(l);
 const ctx = () => ({ log, signal: new AbortController().signal, step: (s) => log(`── ${s}`) });
@@ -57,7 +63,7 @@ async function stillsCmd(slug, picks) {
 export async function main(argv = process.argv.slice(2)) {
   const a = args(argv);
   const [first, cmd, ...rest] = a._;
-  if (!first || first === 'help' || first === '-h') { log((await import('node:fs')).readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 21).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); return; }
+  if (!first || first === 'help' || first === '-h') { log((await import('node:fs')).readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 23).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); return; }
   if (first === 'list') { for (const f of films.list()) log(`${f.slug.padEnd(40)} ${f.state.padEnd(8)} ${f.product ? `${f.product} — ` : ''}${f.title}`); return; }
   if (first === 'new') {
     const f = films.create({ product: a.product, title: a.title, sourcePath: a.source, sourceFile: a['source-file'], scriptPath: a.script, scriptFile: a['script-file'], scriptSheet: a['script-sheet'], helpUrl: a.help, voice: a.voice });
@@ -72,7 +78,31 @@ export async function main(argv = process.argv.slice(2)) {
     case 'make': return void log(JSON.stringify(await run(pipeline.make(slug, { replan: !!a.replan }))));
     case 'script': return void (await run(pipeline.genScript(slug, rest[0] ?? 'auto')));
     case 'voicefix': return void (await run(pipeline.voiceFix(slug)));
-    case 'fix': return void (await run(pipeline.aiFix(slug, rest.join(' '))));
+    case 'fix': {
+      // file kèm: chép vào "nháp" của phim rồi lấy ra giống trang web (attachments.take kiểm tra tên/loại/file quay được thay)
+      const picks = [];
+      const stage = (file, replace = null) => {
+        if (!exists(file)) throw new Error(`Không thấy file: ${file}`);
+        fs.copyFileSync(file, attach.draftPath(slug, path.basename(file)));
+        picks.push({ name: attach.cleanName(path.basename(file)), replace });
+      };
+      if (typeof a.kem === 'string') stage(a.kem);
+      if (typeof a.thay === 'string') {
+        const i = a.thay.indexOf('=');
+        if (i < 1) throw new Error('--thay dạng <tên file quay cũ>=<file mới>');
+        stage(a.thay.slice(i + 1), a.thay.slice(0, i));
+      }
+      const attachments = attach.take(slug, picks, films.get(slug));
+      return void (await run(pipeline.aiFix(slug, rest.join(' '), { attachments })));
+    }
+    case 'ban-dung':
+      for (const v of versions.list(slug)) log(`${v.current ? '*' : ' '} ${v.id}  bản ${String(v.n).padEnd(3)} ${v.label}${v.note ? ` — ${v.note.slice(0, 60)}` : ''}`);
+      return;
+    case 'dung-ban': {
+      const r = versions.use(slug, rest[0], log);
+      log(r.restored ? 'Đã dùng lại bản này (cả lời thoại, kế hoạch hình, giọng).' : 'Đã dùng lại file phim của bản này.');
+      return;
+    }
     case 'render': return void (await run(pipeline.rerender(slug)));
     case 'publish': return void log(JSON.stringify(rest[0] === 'vimeo' ? await pipeline.publishVimeo(slug, ctx()) : await pipeline.publishDrive(slug, ctx())));
     case 'ingest': await ingest(slug, { log }); await films.resolveLogo(slug, log); return;

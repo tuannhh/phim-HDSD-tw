@@ -32,7 +32,7 @@ const groupBy = (tl: Timeline, key: (l: Line) => string | null | undefined) => {
   }
   return out;
 };
-const BLUR_DEFAULT: Record<string, boolean> = { 'lower-third': false, callout: false, steps: true, notes: true, recap: true };
+const BLUR_DEFAULT: Record<string, boolean> = { 'lower-third': false, callout: false, steps: true, notes: true, recap: true, picture: false };
 const makeGroups = (tl: Timeline) => {
   const card = groupBy(tl, (l) => l.card ?? null);
   return {
@@ -243,11 +243,30 @@ const CardView: React.FC<{ c: Card; g: Group; t: number; f: number }> = ({ c, g,
     const I = Ic ?? IconCheck;
     return (
       <div style={{ position: 'absolute', left, top, maxWidth: 1100, opacity: o * q, transform: `translateY(${(1 - q) * 24}px)`, background: '#fff', borderRadius: 18, padding: '22px 30px', boxShadow: SHADOW, borderLeft: `8px solid ${tone.fg}`, display: 'flex', gap: 20, alignItems: 'center' }}>
-        <div style={{ width: 58, height: 58, flex: '0 0 58px', borderRadius: 29, background: tone.bg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><I size={34} color={tone.fg} stroke={2.6} /></div>
+        {c.image
+          ? <Img src={url(c.image)} style={{ width: 96, height: 96, flex: '0 0 96px', borderRadius: 48, objectFit: 'cover', background: tone.bg, border: `4px solid ${tone.bg}` }} />
+          : <div style={{ width: 58, height: 58, flex: '0 0 58px', borderRadius: 29, background: tone.bg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><I size={34} color={tone.fg} stroke={2.6} /></div>}
         <div>
           <div style={{ fontFamily: FONT_TITLE, fontWeight: 800, fontSize: 36, color: C.ink }}>{c.title}</div>
           {c.subtitle && <div style={{ fontFamily: FONT_BODY, fontWeight: 500, fontSize: 26, color: C.sub, marginTop: 4 }}>{c.subtitle}</div>}
         </div>
+      </div>
+    );
+  }
+  // ảnh TW gửi kèm (mascot, sơ đồ…) đặt lên khung phim; có thể kèm chú thích bên dưới
+  if (c.type === 'picture' && c.image) {
+    const q = pIn(f, fps, g.start + 0.15);
+    const w = Math.max(120, Math.min(1600, c.width ?? 560));
+    const [left, top] = c.pos ?? [(1920 - w) / 2, 200];
+    return (
+      <div style={{ position: 'absolute', left, top, width: w, opacity: o * q, transform: `translateY(${(1 - q) * 24}px) scale(${0.96 + 0.04 * q})`, transformOrigin: 'center top' }}>
+        <Img src={url(c.image)} style={{ width: '100%', display: 'block', borderRadius: 18, boxShadow: SHADOW, background: '#fff' }} />
+        {(c.title || c.subtitle) && (
+          <div style={{ marginTop: 14, background: '#fff', borderRadius: 14, padding: '14px 22px', boxShadow: SHADOW, borderLeft: `6px solid ${tone.fg}` }}>
+            {c.title && <div style={{ fontFamily: FONT_TITLE, fontWeight: 800, fontSize: 32, color: C.ink }}>{c.title}</div>}
+            {c.subtitle && <div style={{ fontFamily: FONT_BODY, fontWeight: 500, fontSize: 24, color: C.sub, marginTop: 4 }}>{c.subtitle}</div>}
+          </div>
+        )}
       </div>
     );
   }
@@ -385,7 +404,7 @@ const Sound: React.FC = () => {
   const sfx = useMemo(() => [
     ...tl.sfx,
     ...groups.case.map((g) => ({ name: 'swish', t: g.start, vol: 0.3 })),
-    ...groups.card.map((g) => { const c = tl.cards[g.v]; const quiet = c?.type === 'lower-third' || c?.type === 'callout'; return { name: quiet ? 'pop' : 'swish', t: g.start + (c?.type === 'lower-third' ? 0.5 : 0), vol: 0.3 }; }),
+    ...groups.card.map((g) => { const c = tl.cards[g.v]; const quiet = c?.type === 'lower-third' || c?.type === 'callout' || c?.type === 'picture'; return { name: quiet ? 'pop' : 'swish', t: g.start + (c?.type === 'lower-third' ? 0.5 : 0), vol: 0.3 }; }),
   ] as { name: string; t: number; vol?: number; dur?: number }[], [tl, groups]);
   const bodyFrames = Math.round((tl.bodyEnd - tl.intro) * fps);
   const mv = film.musicVolume ?? 0.08;

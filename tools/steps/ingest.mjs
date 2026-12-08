@@ -121,8 +121,17 @@ export async function ingest(slug, { log = console.log, signal } = {}) {
   const files = src ? await collect(src, path.join(p.source, 'drive'), { log, signal, what: 'nguồn quay màn hình' }) : [];
 
   // video: lọc theo tên file đã nhập (nếu có), cộng video tải lên qua form
-  const videos = [...pick(files.filter((f) => VIDEO.test(f)), film.sourceFile, { what: 'video', where: 'thư mục nguồn quay' }), ...uploads.filter((f) => VIDEO.test(f)).sort(natural)];
-  if (!videos.length) throw bad('Không tìm thấy video quay màn hình (mp4, mov, mkv, webm) trong nguồn.');
+  const found = [...pick(files.filter((f) => VIDEO.test(f)), film.sourceFile, { what: 'video', where: 'thư mục nguồn quay' }), ...uploads.filter((f) => VIDEO.test(f)).sort(natural)];
+  if (!found.length) throw bad('Không tìm thấy video quay màn hình (mp4, mov, mkv, webm) trong nguồn.');
+  // bản quay mới TW gửi kèm góp ý thay cho file cùng tên (steps/swap.mjs); file thay mang đúng tên cũ nên tên đoạn giữ nguyên
+  const rep = film.replace ?? {};
+  const videos = found.map((f) => {
+    const r = rep[path.basename(f)];
+    if (!r) return f;
+    if (exists(r)) { log(`Dùng bản quay mới thay cho ${path.basename(f)}.`); return r; }
+    log(`  ! Không thấy bản quay thay cho ${path.basename(f)} (${r}) — dùng bản gốc.`);
+    return f;
+  });
   let videoPath, parts = null;
   if (videos.length === 1) videoPath = await single(videos[0], p, { log, signal });
   else ({ path: videoPath, parts } = await join(videos, p, { log, signal }));

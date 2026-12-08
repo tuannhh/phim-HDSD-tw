@@ -8,7 +8,7 @@ Ghi file JSON qua `writeJSON` trong `tools/lib.mjs`: ghi ra file tạm rồi đ�
 data/
   projects/<mã phim>/            P(slug) trong tools/lib.mjs
     film.json                    form của TW (nguồn sự thật)
-    status.json                  { state: draft|queued|running|done|error|stopped, step, error, hint (gợi ý sửa lỗi, vd danh sách file đang có), output, file, renderedAt, duration, renderSeconds }
+    status.json                  { state: draft|queued|running|done|error|stopped, step, error, hint (gợi ý sửa lỗi, vd danh sách file đang có), output, file, renderedAt, duration, renderSeconds, version (id bản đang dùng trong ban-dung/), renderedWith (chữ ký giọng/lời/cách đọc/tuỳ chọn lúc dựng bản đó — so với hiện tại để báo "đã lưu nhưng phim chưa cập nhật") }
     script.json                  { lines: [{ id, text, say? }], source: tw|help, at }   help = AI viết từ trang help (form phim hiện lại để sửa)
     script-notes.json            { notes: [] }       ghi chú AI cho TW khi viết kịch bản
     script.ai.json               bản AI trả về (trước khi kiểm tra)
@@ -25,6 +25,9 @@ data/
     public/                      thư mục public của Remotion cho phim (timeline.json, tư liệu render)
     stills/                      s_<giây>.jpg — ảnh khung hình thật để duyệt
     out/                         render tạm, rendered.json { visual } (khoá để biết chỉ cần render lại tiếng)
+    ban-dung/                    lịch sử bản dựng (1.2.5, `tools/versions.mjs`, giữ KEEP = 10 bản): index.json [{ id (yyyymmdd-hhmmss), n, action: make|replan|fix|remask|voice|render|legacy, note, at, duration, renderSeconds, size, state }], <id>.mp4 (+ <id>.srt), <id>/ ảnh chụp trạng thái: script.json, storyboard.json, timeline.json, voice/manifest.json + voice/final/*.wav, form.json { voice, voiceSource, pronounce, options, source (băm nguồn quay) }. Bản `legacy` = phim dựng trước khi có lịch sử, state false (chỉ có file phim)
+    dinh-kem/                    file TW đính kèm khi góp ý (1.2.5, `tools/attachments.mjs`): nhap/ (đã tải lên, chưa gửi), <yyyymmdd-hhmmss>/<tên> (một lần gửi; storyboard gọi ảnh bằng `att/<thư mục>/<tên>`), <lần gửi>/thay/<tên file quay cũ> (bản quay thay thế)
+    storyboard.truoc-khi-thay.json  storyboard trước khi thay bản quay (steps/swap.mjs)
   voices/.mau/<giọng>/final/sample.wav   mẫu giọng có sẵn sinh trên máy (chỉ dùng khi repo thiếu file mp3)
   voices/<id>/                   giọng clone: meta.json, original.*, ref.wav (≤ 8 giây), sample.wav, clone.json
   voices/.mau/<giọng>/           câu mẫu của giọng VieNeu có sẵn (sinh một lần cho cả 23 giọng, thư mục tạm `.mau/_lo/`)
@@ -65,6 +68,7 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | options | { dataTag, subtitles: none\|srt\|burn, music, musicVolume 0.02–0.3, backdrop: light\|none\|strong, mask: { face, email, phone, password, account } } | backdrop = nền phía sau thẻ steps/notes/recap (mặc định light). mask = loại thông tin AI che (`tools/mask.mjs`; thiếu khoá = che). `<phim>/mask.json { key }` ghi lựa chọn che lúc AI đặt vùng che |
 | pronounce | { từ: cách đọc } | ≤ 200 mục. Ưu tiên khi đọc lời: cách đọc riêng của phim › từ điển chung `tu-dien.json` › từ điển có sẵn (`tools/tts/lexicon-tw.json`, `lexicon.json`) — `lexiconOf()` trong `tools/steps/script.mjs` |
 | publish | { drive, vimeo, youtube, vimeoTitle, vimeoDescription, vimeoPrivacy, youtubeTitle, youtubePrivacy, thumbMode, thumbAt, autoDescribe } | thumbMode = cách lấy thumbnail: `intro` (khung tiêu đề ở intro, mặc định) \| `frame` (giây `thumbAt`) \| `upload` \| `none`; '' ở phim cũ → `thumb.modeOf()` suy ra. intro/frame chụp lại sau mỗi lần render. autoDescribe (mặc định true): mô tả trống thì AI viết từ lời thoại trước khi tự đẩy |
+| replace | { <tên file quay cũ>: <đường dẫn file thay> } | 1.2.5: bản quay TW gửi thay khi góp ý; ingest lấy file thay cho file cùng tên. Đổi `sourcePath`/`sourceFile` trên form thì bỏ |
 | musicPath, video, createdAt, updatedAt | | do hệ thống ghi |
 
 ## Cấu hình và mã bí mật — `CONF_DIR` = `%USERPROFILE%\.config\phim-hdsd-tw` (hoặc `PHIM_CONFIG_DIR`)
