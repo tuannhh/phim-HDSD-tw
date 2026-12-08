@@ -105,8 +105,11 @@ export async function installClaude({ log = console.log, signal } = {}) {
 // Mẫu "Bash(x:*)" khớp tiền tố THEO TỪ: "node tools/:*" KHÔNG khớp "node tools/phim.mjs …" (đã thử: bị từ chối,
 // AI không chạy được check/stills). Dùng dạng "*" và chỉ mở đúng CLI của ứng dụng.
 // Không cho cat/ls: AI đọc file qua Read/Glob/Grep để luật chặn otherFilmsDeny có hiệu lực.
+// Windows không có Git Bash (bộ cài chỉ kèm MinGit, không có bash.exe): Claude Code chạy lệnh bằng công cụ PowerShell,
+// luật "Bash(…)" không áp dụng → mọi lệnh bị "requires approval" (bẫy #43). Mở đúng các lệnh đó cho PowerShell.
 const TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep',
-  'Bash(node tools/phim.mjs *)', 'Bash(node tools\\phim.mjs *)', 'Bash(ffmpeg:*)', 'Bash(ffprobe:*)', 'Bash(mkdir:*)'];
+  'Bash(node tools/phim.mjs *)', 'Bash(node tools\\phim.mjs *)', 'Bash(ffmpeg:*)', 'Bash(ffprobe:*)', 'Bash(mkdir:*)',
+  'PowerShell(node tools/phim.mjs *)', 'PowerShell(node tools\\phim.mjs *)', 'PowerShell(ffmpeg *)', 'PowerShell(ffprobe *)', 'PowerShell(mkdir *)'];
 
 /** Đường dẫn trong luật quyền Claude Code: trong thư mục app → "./tương-đối"; ngoài → "//d/…" (Windows: ổ chữ thường, gạch xuôi — đã thử "//D:/…" không ăn). */
 export function permPath(abs) {
@@ -148,7 +151,7 @@ export function planLimits({ signal, maxAgeMs = 0 } = {}) {
   return new Promise((ok) => {
     let info = null, buf = '', done = false;
     const finish = () => { if (done) return; done = true; clearTimeout(timer); const v = info ? { five: toWin(info.unifiedWindows?.five_hour), week: toWin(info.unifiedWindows?.seven_day), at: new Date().toISOString() } : null; if (v) limitCache = { at: Date.now(), v }; ok(v); };
-    const ch = spawnBin(bin, ['-p', 'Trả lời đúng một chữ: OK', '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--model', 'haiku', '--effort', 'low', '--max-turns', '1', '--disallowedTools', 'Bash', 'Edit', 'Write', 'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch'], { env: childEnv(), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, signal });
+    const ch = spawnBin(bin, ['-p', 'Trả lời đúng một chữ: OK', '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--model', 'haiku', '--effort', 'low', '--max-turns', '1', '--disallowedTools', 'Bash', 'PowerShell', 'Edit', 'Write', 'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch'], { env: childEnv(), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, signal });
     const timer = setTimeout(() => { ch.kill(); finish(); }, 60000);
     ch.stdout.setEncoding('utf8');
     ch.stdout.on('data', (d) => {
@@ -240,7 +243,7 @@ export function ask(prompt, { role = 'quick', signal, film = null } = {}) {
   if (!bin) return Promise.reject(new Error('Máy chưa cài Claude Code.'));
   const c = aiConfig()[role];
   return new Promise((ok, no) => {
-    const ch = spawnBin(bin, ['-p', prompt, '--output-format', 'json', '--model', c.model, '--effort', c.effort, '--max-turns', '1', '--disallowedTools', 'Bash', 'Edit', 'Write', 'WebFetch', 'WebSearch'], { env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, signal });
+    const ch = spawnBin(bin, ['-p', prompt, '--output-format', 'json', '--model', c.model, '--effort', c.effort, '--max-turns', '1', '--disallowedTools', 'Bash', 'PowerShell', 'Edit', 'Write', 'WebFetch', 'WebSearch'], { env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, signal });
     let out = '';
     ch.stdout.setEncoding('utf8'); ch.stdout.on('data', (d) => { out += d; });
     ch.on('error', no);

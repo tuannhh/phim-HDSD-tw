@@ -103,8 +103,24 @@ async function health(port, want, ms = 120000, dead = () => false) {
   return null;
 }
 
+// Windows: mở máy chủ với cửa sổ lệnh ẨN giống start.cmd (Start-Process -WindowStyle Hidden, qua cmd /c … >> nhật ký).
+// KHÔNG dùng spawn detached: khi đó node.exe không có cửa sổ lệnh nào, nên mỗi chương trình console mà Remotion mở
+// (remotion.exe, ffmpeg — không đặt windowsHide) bật một cửa sổ đen riêng trong lúc dựng phim (bẫy #44).
+function startHiddenWin(plan, env, logPath, log) {
+  const node = plan.node ?? process.execPath;
+  const script = path.join(plan.root, 'tools', 'web', 'app-server.mjs');
+  const args = `/d /s /c ""${node}" "${script}" >> "${logPath}" 2>&1"`;
+  const ps = '$p = Start-Process -FilePath $env:ComSpec -ArgumentList $env:PHIM_SRV_ARGS -WorkingDirectory $env:PHIM_SRV_CWD -WindowStyle Hidden -PassThru; [string]$p.Id';
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true, env: { ...env, PHIM_SRV_ARGS: args, PHIM_SRV_CWD: plan.root }, timeout: 30000 });
+  const pid = +String(r.stdout ?? '').trim();
+  if (!(pid > 0)) { log(`  không mở ẩn qua PowerShell được (${String(r.stderr || r.error?.message || r.status).trim().slice(0, 200)}) → chạy thẳng`); return null; }
+  log(`  chạy máy chủ ẩn qua cmd (pid ${pid})`);
+  const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  return { pid, dead: () => !alive() };
+}
+
 /** mở lại máy chủ đúng cách nó đã chạy trước khi cập nhật */
-function start(plan, log) {
+export function start(plan, log) {
   const env = { ...process.env, ...plan.env };
   const r = plan.restart ?? {};
   if (r.mode === 'task') {
@@ -117,7 +133,10 @@ function start(plan, log) {
     log(`  chạy ${r.vbs}`);
     return null;
   }
-  const out = fs.openSync(plan.serverLog ?? path.join(plan.root, '.cap-nhat', 'server.log'), 'a');
+  const logPath = plan.serverLog ?? path.join(plan.root, '.cap-nhat', 'server.log');
+  fs.mkdirSync(path.dirname(logPath), { recursive: true });
+  if (process.platform === 'win32') { const h = startHiddenWin(plan, env, logPath, log); if (h) return h; }
+  const out = fs.openSync(logPath, 'a');
   const ch = spawn(plan.node ?? process.execPath, [path.join(plan.root, 'tools', 'web', 'app-server.mjs')], { cwd: plan.root, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
   let exited = null;
   ch.on('exit', (code) => { exited = code ?? -1; log(`  máy chủ (pid ${ch.pid}) thoát, mã ${exited}`); });
