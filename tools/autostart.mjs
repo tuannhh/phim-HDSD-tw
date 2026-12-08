@@ -14,19 +14,23 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { IS_WIN, isMain, which } from './platform.mjs';
 import { CONF_DIR, PORT } from './config.mjs';
+import { ID } from './channel.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const LABEL = 'vn.phim-hdsd-tw.web';
+// tên mục tự mở theo kênh (tools/channel.mjs): bản chính thức giữ tên cũ, bản Beta có tên riêng để hai bản chạy song song
+const NAME = ID.startup;
+export const LABEL = `vn.${NAME}.web`;
 const HOME = os.homedir();
 const PLIST = path.join(HOME, 'Library/LaunchAgents', `${LABEL}.plist`);
-const UNIT = path.join(HOME, '.config/systemd/user/phim-hdsd-tw.service');
-const STARTUP_VBS = IS_WIN ? path.join(process.env.APPDATA ?? path.join(HOME, 'AppData/Roaming'), 'Microsoft/Windows/Start Menu/Programs/Startup/phim-hdsd-tw.vbs') : '';
-const LOG = process.platform === 'darwin' ? path.join(HOME, 'Library/Logs/phim-hdsd-tw.log') : IS_WIN ? path.join(process.env.LOCALAPPDATA ?? path.join(HOME, 'AppData/Local'), 'phim-hdsd-tw/phim-hdsd-tw.log') : path.join(HOME, '.local/state/phim-hdsd-tw.log');
+const SERVICE = `${NAME}.service`;
+const UNIT = path.join(HOME, '.config/systemd/user', SERVICE);
+const STARTUP_VBS = IS_WIN ? path.join(process.env.APPDATA ?? path.join(HOME, 'AppData/Roaming'), `Microsoft/Windows/Start Menu/Programs/Startup/${NAME}.vbs`) : '';
+const LOG = process.platform === 'darwin' ? path.join(HOME, `Library/Logs/${NAME}.log`) : IS_WIN ? path.join(process.env.LOCALAPPDATA ?? path.join(HOME, 'AppData/Local'), NAME, `${NAME}.log`) : path.join(HOME, `.local/state/${NAME}.log`);
 // bản chạy khi bật máy ghi nhật ký riêng: tệp của bản "khi đăng nhập" đang bị cmd.exe của bản đó giữ (bẫy 30)
-const BOOT_LOG = path.join(path.dirname(LOG), 'phim-hdsd-tw-nen.log');
+const BOOT_LOG = path.join(path.dirname(LOG), `${NAME}-nen.log`);
 const run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true });
 const ps = (cmd) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd]);
-const TASK = 'Phim HDSD TW';
+const TASK = ID.task;
 const BOOT_CONF = path.join(CONF_DIR, 'chay-nen.json');
 const ADMIN_PS1 = path.join(ROOT, 'tools/windows/quan-tri.ps1');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -38,10 +42,15 @@ function servicePath() {
   return [...new Set(dirs.filter((d) => d && !d.includes('/.claude/') && fs.existsSync(d)))].join(':');
 }
 
-// Windows: dừng máy chủ Phim HDSD TW đang chạy (node … tools\web\app-server.mjs | tools\boot-tw.mjs), không đụng tiến trình khác
-// (Xưởng phim dùng server.mjs / boot.mjs riêng — hai ứng dụng chạy song song được)
+// Windows: dừng máy chủ của CHÍNH bản này (kênh này), không đụng tiến trình khác: tiến trình đang nghe cổng của kênh,
+// và node … app-server.mjs | boot-tw.mjs có đường dẫn thư mục ứng dụng hoặc thư mục cấu hình của kênh trong dòng lệnh.
+// (Bản chính thức và bản Beta chạy song song; Xưởng phim dùng server.mjs / boot.mjs riêng.)
 function killServer() {
-  const ps = `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'tools[/\\\\](web[/\\\\]app-server|boot-tw)\\.mjs' -and $_.ProcessId -ne ${process.pid} } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`;
+  const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
+  const ps = `$me = ${process.pid}; $port = ${+PORT}; $root = ${q(ROOT.toLowerCase())}; $conf = ${q(CONF_DIR.toLowerCase())}
+$ids = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { $_.OwningProcess })
+$ids += @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'tools[/\\\\](web[/\\\\]app-server|boot-tw)\\.mjs' -and ($_.CommandLine.ToLower().Contains($root) -or $_.CommandLine.ToLower().Contains($conf)) } | ForEach-Object { $_.ProcessId })
+$ids | Where-Object { $_ -and $_ -ne $me } | Sort-Object -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }`;
   run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps]);
 }
 /** chờ (tối đa 15 giây) tới khi không còn tiến trình nghe cổng của ứng dụng */
@@ -59,7 +68,7 @@ function writeBootConf() {
   const pass = ['PHIM_DATA_DIR', 'PHIM_OUTPUT_DIR', 'PHIM_CLAUDE_BIN', 'VIENEU_DIR', 'HF_HOME'].filter((k) => process.env[k]);
   const env = { PORT: String(+(PORT)), PATH: winPath(), ...Object.fromEntries(pass.map((k) => [k, process.env[k]])) };
   fs.mkdirSync(CONF_DIR, { recursive: true });
-  fs.writeFileSync(BOOT_CONF, JSON.stringify({ root: ROOT, log: BOOT_LOG, env, note: 'Phim HDSD TW: chay khi bat may (Task Scheduler "Phim HDSD TW") - tao boi tools/autostart.mjs' }, null, 1));
+  fs.writeFileSync(BOOT_CONF, JSON.stringify({ root: ROOT, log: BOOT_LOG, env, note: `${ID.name}: chay khi bat may (Task Scheduler "${TASK}") - tao boi tools/autostart.mjs` }, null, 1));
 }
 // chạy tools/windows/quan-tri.ps1 với quyền quản trị (Windows hiện hộp thoại UAC cho người dùng bấm) — không chặn máy chủ
 function elevate(action, extra = {}) {
@@ -91,12 +100,12 @@ export function bootStatus() {
 export async function bootEnable() {
   if (!IS_WIN) throw new Error('Chỉ dùng trên Windows (macOS/Linux: dùng "Tự mở khi đăng nhập").');
   writeBootConf();
-  await elevate('boot-on', { User: `${process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\` : ''}${process.env.USERNAME ?? os.userInfo().username}`, Node: process.execPath, Script: path.join(ROOT, 'tools/boot-tw.mjs'), Conf: CONF_DIR, Root: ROOT });
+  await elevate('boot-on', { User: `${process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\` : ''}${process.env.USERNAME ?? os.userInfo().username}`, Node: process.execPath, Script: path.join(ROOT, 'tools/boot-tw.mjs'), Conf: CONF_DIR, Root: ROOT, Task: TASK, Port: PORT });
   return { ...status(), boot: bootStatus() };
 }
 export async function bootDisable() {
   if (!IS_WIN) return status();
-  await elevate('boot-off');
+  await elevate('boot-off', { Task: TASK, Conf: CONF_DIR });
   fs.rmSync(BOOT_CONF, { force: true });
   return { ...status(), boot: bootStatus() };
 }
@@ -124,7 +133,7 @@ export function enable() {
     const q = (s) => `"${String(s).replace(/"/g, '""')}"`;
     const line = `cmd /c ""${process.execPath}" "${server}" >> "${LOG}" 2>&1"`;
     fs.mkdirSync(path.dirname(STARTUP_VBS), { recursive: true });
-    fs.writeFileSync(STARTUP_VBS, `' Phim HDSD TW: tu mo khi dang nhap - tao boi tools/autostart.mjs (tat: node tools/autostart.mjs off)\r\nSet sh = CreateObject("WScript.Shell")\r\nsh.CurrentDirectory = ${q(ROOT)}\r\nsh.Environment("Process")("PHIM_AUTOSTART") = "1"\r\nsh.Run ${q(line)}, 0, False\r\n`, 'utf8');
+    fs.writeFileSync(STARTUP_VBS, `' ${ID.name}: tu mo khi dang nhap - tao boi tools/autostart.mjs (tat: node tools/autostart.mjs off)\r\nSet sh = CreateObject("WScript.Shell")\r\nsh.CurrentDirectory = ${q(ROOT)}\r\nsh.Environment("Process")("PHIM_AUTOSTART") = "1"\r\nsh.Run ${q(line)}, 0, False\r\n`, 'utf8');
     if (!status().self && !serverAlive()) spawnSync('wscript.exe', [STARTUP_VBS], { windowsHide: true });
   } else if (process.platform === 'darwin') {
     fs.mkdirSync(path.dirname(PLIST), { recursive: true });
@@ -149,7 +158,7 @@ export function enable() {
   } else {
     fs.mkdirSync(path.dirname(UNIT), { recursive: true });
     fs.writeFileSync(UNIT, `[Unit]
-Description=Phim HDSD TW (http://localhost:4720)
+Description=${ID.name} (http://localhost:${PORT})
 
 [Service]
 WorkingDirectory=${ROOT}
@@ -165,7 +174,7 @@ StandardError=append:${LOG}
 WantedBy=default.target
 `);
     run('systemctl', ['--user', 'daemon-reload']);
-    const r = run('systemctl', ['--user', 'enable', '--now', 'phim-hdsd-tw.service']);
+    const r = run('systemctl', ['--user', 'enable', '--now', SERVICE]);
     if (r.status !== 0) throw new Error(`systemctl: ${r.stderr.trim()}`);
   }
   return status();
@@ -181,7 +190,7 @@ export function disable() {
     if (!self) run('launchctl', ['bootout', `gui/${process.getuid()}/${LABEL}`]);
     fs.rmSync(PLIST, { force: true });
   } else if (fs.existsSync(UNIT)) {
-    run('systemctl', ['--user', 'disable', ...(self ? [] : ['--now']), 'phim-hdsd-tw.service']);
+    run('systemctl', ['--user', 'disable', ...(self ? [] : ['--now']), SERVICE]);
     fs.rmSync(UNIT, { force: true });
     run('systemctl', ['--user', 'daemon-reload']);
   }
@@ -205,7 +214,7 @@ export function restart() {
     return false;
   }
   if (process.platform === 'darwin') return run('launchctl', ['kickstart', '-k', `gui/${process.getuid()}/${LABEL}`]).status === 0;
-  return run('systemctl', ['--user', 'restart', 'phim-hdsd-tw.service']).status === 0;
+  return run('systemctl', ['--user', 'restart', SERVICE]).status === 0;
 }
 
 /** Gỡ bộ cài: chỉ tắt tự mở nếu mục tự mở là của chính bản ứng dụng này (máy có thể còn bản khác đang dùng) */

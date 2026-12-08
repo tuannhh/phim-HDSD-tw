@@ -57,7 +57,7 @@ function start(id, url, toast) {
 
 function explain(name, toast) {
   if (name === 'AbortError') return; // người dùng bấm dừng / chọn giọng khác
-  if (name === 'NotAllowedError') toast.error('Trình duyệt đang chặn phát âm thanh. Bấm Nghe thử lần nữa, hoặc cho phép âm thanh với trang localhost:4720 (biểu tượng ổ khoá trên thanh địa chỉ).');
+  if (name === 'NotAllowedError') toast.error(`Trình duyệt đang chặn phát âm thanh. Bấm Nghe thử lần nữa, hoặc cho phép âm thanh với trang ${location.host} (biểu tượng ổ khoá trên thanh địa chỉ).`);
   else toast.error(`Không phát được câu mẫu (${name}). Kiểm tra loa/tai nghe rồi thử lại.`);
 }
 

@@ -160,7 +160,7 @@ function registry(plan, log) {
     const norm = (p) => path.resolve(p).replace(/[\\/]+$/, '').toLowerCase();
     if (q.status !== 0 || !loc || norm(loc) !== norm(plan.root)) continue; // bộ cài khác thư mục (hoặc bản thử) — không ghi
     spawnSync('reg.exe', ['add', key, '/v', 'DisplayVersion', '/d', plan.to, '/f'], { windowsHide: true });
-    spawnSync('reg.exe', ['add', key, '/v', 'DisplayName', '/d', `TW Film Agent ${plan.to}`, '/f'], { windowsHide: true });
+    spawnSync('reg.exe', ['add', key, '/v', 'DisplayName', '/d', `${plan.appName || 'TW Film Agent'} ${plan.to}`, '/f'], { windowsHide: true });
     log(`  ghi phiên bản ${plan.to} vào ${hive} (Cài đặt › Ứng dụng)`);
   }
 }

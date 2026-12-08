@@ -11,15 +11,17 @@ param(
   [string]$Script = '',
   [string]$Conf = '',
   [string]$Root = '',
+  [string]$Task = 'Phim HDSD TW',
+  [string]$Port = '4720',
   [string]$Log = ''
 )
 $ErrorActionPreference = 'Stop'
-$Task = 'Phim HDSD TW'
+# $Task: ten tac vu theo kenh (ban chinh thuc 'Phim HDSD TW', ban Beta 'TW Film Agent Beta') - tools/channel.mjs
 # dung tac vu dang chay + tat may chu nen con sot (tien trinh S4U: tai khoan thuong khong tat duoc)
 function Stop-Boot {
   Stop-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
   # chi tien trinh cua ung dung nay (Xuong phim dung boot.mjs / server.mjs rieng - khong dung toi)
-  Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.SessionId -eq 0 -and $_.CommandLine -match 'tools[\\/](boot-tw|web[\\/]app-server)\.mjs' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.SessionId -eq 0 -and $_.CommandLine -match 'tools[\\/](boot-tw|web[\\/]app-server)\.mjs' -and (-not $Conf -or $_.CommandLine.ToLower().Contains($Conf.ToLower())) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 try {
   switch ($Action) {
@@ -31,7 +33,7 @@ try {
       $t.Delay = 'PT20S'
       $p = New-ScheduledTaskPrincipal -UserId $User -LogonType S4U -RunLevel Limited
       $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
-      Register-ScheduledTask -TaskName $Task -Action $a -Trigger $t -Principal $p -Settings $s -Description 'Phim HDSD TW: mo may chu http://localhost:4720 khi bat may (tao boi tools/autostart.mjs)' -Force | Out-Null
+      Register-ScheduledTask -TaskName $Task -Action $a -Trigger $t -Principal $p -Settings $s -Description ($Task + ': mo may chu http://localhost:' + $Port + ' khi bat may (tao boi tools/autostart.mjs)') -Force | Out-Null
     }
     'boot-off' { Stop-Boot; Unregister-ScheduledTask -TaskName $Task -Confirm:$false -ErrorAction SilentlyContinue }
   }

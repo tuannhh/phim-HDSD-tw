@@ -9,6 +9,8 @@ import MDialog from './mds/MDialog.vue';
 import { useToast } from './mds/toast.js';
 import { post, fmtDate } from '../lib/api.js';
 import { store, loadUpdate } from '../lib/store.js';
+import { changesOf } from '../lib/notes.js';
+import ReleaseNotes from './ReleaseNotes.vue';
 
 const toast = useToast();
 const u = computed(() => store.update ?? {});
@@ -35,23 +37,9 @@ async function apply() {
   finally { starting.value = false; }
 }
 
-// ghi chú phát hành (Markdown đơn giản) → HTML: thoát ký tự trước rồi mới đổi tiêu đề/gạch đầu dòng/đậm/mã
-const notesHtml = computed(() => {
-  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
-  const out = [];
-  let list = false;
-  for (const raw of String(u.value.notes ?? '').split(/\r?\n/)) {
-    const l = raw.trimEnd();
-    const li = /^\s*[-*]\s+(.*)$/.exec(l);
-    if (!li && list) { out.push('</ul>'); list = false; }
-    if (li) { if (!list) { out.push('<ul>'); list = true; } out.push(`<li>${inline(li[1])}</li>`); }
-    else if (/^#{1,6}\s/.test(l)) out.push(`<h3>${inline(l.replace(/^#+\s*/, ''))}</h3>`);
-    else if (l.trim()) out.push(`<p>${inline(l)}</p>`);
-  }
-  if (list) out.push('</ul>');
-  return out.join('');
-});
+// ghi chú của mọi bản mới hơn bản đang dùng (mới → cũ), cùng kênh
+const changes = computed(() => changesOf(u.value));
+const isBeta = computed(() => (u.value.channel ?? store.meta?.channel) === 'beta');
 const last = computed(() => u.value.last);
 const openInstaller = () => window.open(u.value.installer.url, '_blank', 'noopener');
 </script>
@@ -62,12 +50,15 @@ const openInstaller = () => window.open(u.value.installer.url, '_blank', 'noopen
       <div>
         <h2 class="text-[16px] font-semibold">Phiên bản ứng dụng</h2>
         <p class="mt-1 text-[var(--mds-text-secondary)]">Ứng dụng tự hỏi GitHub 6 giờ một lần. Có bản mới thì biểu tượng loa trên thanh trên cùng có chấm đỏ.</p>
+        <p class="mt-1 text-[var(--mds-text-secondary)]">
+          {{ isBeta ? 'Đây là bản Beta (thử nghiệm): chỉ nhận các bản Beta mới (số bản có đuôi -rc). Bản chính thức là ứng dụng riêng, cài song song được.' : 'Đây là bản chính thức: chỉ nhận các bản chính thức đã ổn định. Bản Beta (thử nghiệm) là ứng dụng riêng, cài song song được.' }}
+        </p>
       </div>
       <MButton variant="secondary" :loading="checking" @click="check(true)"><template #icon><MIcon name="refresh" :size="16" /></template>Kiểm tra bản mới</MButton>
     </div>
     <dl class="mt-4 grid grid-cols-[160px_1fr] gap-y-2">
       <dt class="text-[var(--mds-text-secondary)]">Đang dùng</dt>
-      <dd class="font-semibold">{{ u.current || store.meta?.version }}</dd>
+      <dd class="flex items-center gap-2"><span class="font-semibold">{{ u.current || store.meta?.version }}</span><MTag size="sm" :color="isBeta ? 'warning' : 'neutral'">{{ isBeta ? 'Beta' : 'Chính thức' }}</MTag></dd>
       <dt class="text-[var(--mds-text-secondary)]">Bản mới nhất</dt>
       <dd class="flex flex-wrap items-center gap-2">
         <template v-if="u.latest">
@@ -89,10 +80,9 @@ const openInstaller = () => window.open(u.value.installer.url, '_blank', 'noopen
   </section>
 
   <section v-if="u.available" class="mds-card p-6">
-    <h2 class="text-[16px] font-semibold">Bản {{ u.latest }} có gì mới</h2>
-    <!-- eslint-disable-next-line vue/no-v-html — đã thoát ký tự HTML trong notesHtml -->
-    <div v-if="u.notes" class="release-notes mt-3" v-html="notesHtml"></div>
-    <p v-else class="mt-2 text-[var(--mds-text-muted)]">Bản phát hành không có ghi chú.</p>
+    <h2 class="text-[16px] font-semibold">Có gì mới so với bản {{ u.current }} đang dùng</h2>
+    <p v-if="changes.length > 1" class="mt-1 text-[var(--mds-text-secondary)]">Cập nhật lên {{ u.latest }} là nhận luôn {{ changes.length }} bản dưới đây.</p>
+    <ReleaseNotes class="mt-3" :changes="changes" />
     <div class="mt-5 border-t border-[var(--mds-border-light)] pt-4">
       <template v-if="u.canApply">
         <p class="text-[var(--mds-text-secondary)]">
@@ -123,12 +113,3 @@ const openInstaller = () => window.open(u.value.installer.url, '_blank', 'noopen
     Ứng dụng sẽ tải bản {{ u.latest }}, tắt khoảng 10–30 giây để thay file rồi tự mở lại. Trong lúc đó không làm phim được. Phim, giọng clone và thiết lập giữ nguyên.
   </MDialog>
 </template>
-
-<style scoped>
-.release-notes :deep(h3) { margin: 12px 0 4px; font-weight: 600; }
-.release-notes :deep(h3:first-child) { margin-top: 0; }
-.release-notes :deep(ul) { margin: 4px 0; padding-left: 20px; list-style: disc; }
-.release-notes :deep(li) { margin: 2px 0; }
-.release-notes :deep(p) { margin: 4px 0; }
-.release-notes :deep(code) { padding: 0 4px; border-radius: 4px; background: var(--mds-bg-disabled); font-size: 12px; }
-</style>

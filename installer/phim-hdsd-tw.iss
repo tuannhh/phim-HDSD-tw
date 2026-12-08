@@ -33,15 +33,31 @@
 #ifndef RemotionVer
   #define RemotionVer "?"
 #endif
+; Kênh phát hành (tools/channel.mjs): stable = bản chính thức, beta = bản thử nghiệm (số bản -rc.N).
+; Bản Beta là ỨNG DỤNG RIÊNG cài song song với bản chính thức: AppId, tên, thư mục, biểu tượng, tên bộ cài riêng.
+#ifndef Channel
+  #define Channel "stable"
+#endif
+#if Channel == "beta"
+  #define AppGuid "6F1D0C52-6A4B-4C1E-9E0B-2B7E5B1C8B21"
+  #define AppTitle "TW Film Agent Beta"
+  #define DirName "TWFilmAgentBeta"
+  #define SetupPrefix "TWFilmAgent-Beta-Setup-"
+#else
+  #define AppGuid "94115128-44C9-498C-9A61-E7A392A68EC9"
+  #define AppTitle "TW Film Agent"
+  #define DirName "TWFilmAgent"
+  #define SetupPrefix "TWFilmAgent-Setup-"
+#endif
 
 [Setup]
-AppId={{94115128-44C9-498C-9A61-E7A392A68EC9}
-AppName=TW Film Agent
+AppId={{{#AppGuid}}
+AppName={#AppTitle}
 AppVersion={#AppVersion}
-AppVerName=TW Film Agent {#AppVersion}
+AppVerName={#AppTitle} {#AppVersion}
 AppPublisher=MISA - Technical Writer
 DefaultDirName={code:DefaultDir}
-DefaultGroupName=TW Film Agent
+DefaultGroupName={#AppTitle}
 DisableProgramGroupPage=yes
 ; không cần quyền quản trị: Node.js, Git, ffmpeg, VieNeu đi kèm trong thư mục ứng dụng
 PrivilegesRequired=lowest
@@ -52,7 +68,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ; chỗ cho Claude Code cài sau khi chép file
 ExtraDiskSpaceRequired=536870912
 OutputDir={#OutDir}
-OutputBaseFilename=TWFilmAgent-Setup-{#AppVersion}
+OutputBaseFilename={#SetupPrefix}{#AppVersion}
 SetupIconFile={#Stage}\app\assets\app.ico
 UninstallDisplayIcon={app}\assets\app.ico
 Compression=lzma2/max
@@ -80,8 +96,8 @@ ButtonNo=&Không
 ButtonOK=OK
 ExitSetupTitle=Thoát cài đặt
 ExitSetupMessage=Chưa cài xong. Thoát bây giờ thì ứng dụng chưa dùng được.%n%nVẫn thoát?
-WinVersionTooLowError=TW Film Agent cần %1 bản %2 trở lên. Không cài được trên máy này.
-OnlyOnTheseArchitectures=TW Film Agent chỉ cài được trên Windows 64-bit. Không cài được trên máy này.
+WinVersionTooLowError={#AppTitle} cần %1 bản %2 trở lên. Không cài được trên máy này.
+OnlyOnTheseArchitectures={#AppTitle} chỉ cài được trên Windows 64-bit. Không cài được trên máy này.
 DiskSpaceWarningTitle=Không đủ dung lượng
 DiskSpaceWarning=Cần ít nhất %1 KB trống để cài, ổ đã chọn chỉ còn %2 KB.%n%nVẫn tiếp tục?
 SetupWindowTitle=Cài đặt %1
@@ -89,7 +105,7 @@ WelcomeLabel1=Cài đặt [name]
 WelcomeLabel2=Bộ cài sẽ cài [name/ver], kèm sẵn Remotion {#RemotionVer} (thư viện dựng phim và trình duyệt render), ffmpeg {#FfmpegVer}, VieNeu-TTS {#VieneuTag}, model giọng đọc, Node.js {#NodeVer} và Git {#GitVer}. Chỉ Claude Code được tải khi cài (khoảng 200 MB).%n%nMáy cần có mạng. Lần đầu mất khoảng 5–10 phút.
 SelectDirLabel3=Ứng dụng, phim đang làm, phim thành phẩm, VieNeu-TTS và model giọng đọc đều nằm trong thư mục này. Cần tối thiểu 15 GB trống, nên có 30 GB.
 SelectDirBrowseLabel=Bấm Tiếp để dùng thư mục này, hoặc bấm Chọn… để chọn thư mục khác.
-SelectDirDesc=Chọn nơi cài TW Film Agent
+SelectDirDesc=Chọn nơi cài {#AppTitle}
 SelectDirLabel1=Cài [name] vào thư mục:
 SelectTasksDesc=Tuỳ chọn thêm
 SelectTasksLabel2=Chọn những việc bộ cài làm thêm, rồi bấm Tiếp.
@@ -97,7 +113,7 @@ ReadyLabel1=Sẵn sàng cài [name].
 ReadyLabel2a=Bấm Cài đặt. Sau khi chép file, một cửa sổ lệnh sẽ mở để cài phần mềm và thư viện; đừng đóng cửa sổ đó.
 InstallingLabel=Đang cài [name]…
 FinishedHeadingLabel=Đã cài xong [name]
-FinishedLabel=Đã cài [name]. Mở ứng dụng bằng biểu tượng TW Film Agent. Lần đầu bấm "Đăng nhập Claude Code".%n%nNếu cửa sổ cài đặt báo còn mục chưa xong: chạy "TW Film Agent - cài lại thành phần" trong menu Start.
+FinishedLabel=Đã cài [name]. Mở ứng dụng bằng biểu tượng {#AppTitle}. Lần đầu bấm "Đăng nhập Claude Code".%n%nNếu cửa sổ cài đặt báo còn mục chưa xong: chạy "{#AppTitle} - cài lại thành phần" trong menu Start.
 ClickFinish=Bấm Hoàn tất để đóng.
 
 [Tasks]
@@ -112,10 +128,12 @@ Type: filesandordirs; Name: "{app}\node_modules"
 Type: filesandordirs; Name: "{app}\web\dist"
 Type: filesandordirs; Name: "{app}\runtime\node"
 Type: filesandordirs; Name: "{app}\runtime\git"
+#if Channel != "beta"
 ; biểu tượng mang tên cũ "Phim HDSD TW" (bản ≤ 1.1.1) — nay là TW Film Agent
 Type: files; Name: "{autodesktop}\Phim HDSD TW.lnk"
 Type: files; Name: "{autoprograms}\Phim HDSD TW.lnk"
 Type: files; Name: "{autoprograms}\Phim HDSD TW - cài lại thành phần.lnk"
+#endif
 
 [Files]
 Source: "{#Stage}\app\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -139,14 +157,14 @@ Source: "{#HfSrc}\*"; DestDir: "{app}\hf-cache\hub"; Excludes: "\.locks\*"; Flag
 #endif
 
 [Icons]
-Name: "{autoprograms}\TW Film Agent"; Filename: "{app}\start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"; Flags: runminimized
-Name: "{autoprograms}\TW Film Agent - cài lại thành phần"; Filename: "{app}\setup.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"
-Name: "{autodesktop}\TW Film Agent"; Filename: "{app}\start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"; Flags: runminimized; Tasks: desktopicon
+Name: "{autoprograms}\{#AppTitle}"; Filename: "{app}\start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"; Flags: runminimized
+Name: "{autoprograms}\{#AppTitle} - cài lại thành phần"; Filename: "{app}\setup.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"
+Name: "{autodesktop}\{#AppTitle}"; Filename: "{app}\start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app.ico"; Flags: runminimized; Tasks: desktopicon
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\windows\setup.ps1"" -Yes -FromInstaller -DataDir ""{app}"""; WorkingDir: "{app}"; StatusMsg: "Đang cài phần mềm và thư viện (xem cửa sổ lệnh)…"; Flags: waituntilterminated; Tasks: not autostart
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\windows\setup.ps1"" -Yes -FromInstaller -Autostart -DataDir ""{app}"""; WorkingDir: "{app}"; StatusMsg: "Đang cài phần mềm và thư viện (xem cửa sổ lệnh)…"; Flags: waituntilterminated; Tasks: autostart
-Filename: "{app}\start.cmd"; WorkingDir: "{app}"; Description: "Mở TW Film Agent"; Flags: postinstall nowait skipifsilent runminimized
+Filename: "{app}\start.cmd"; WorkingDir: "{app}"; Description: "Mở {#AppTitle}"; Flags: postinstall nowait skipifsilent runminimized
 
 [UninstallRun]
 ; tắt tự mở khi đăng nhập nếu đó là của bản này. Chế độ chạy khi bật máy (cần quyền quản trị) thì TW tắt ở Thiết lập trước khi gỡ.
@@ -242,7 +260,7 @@ begin
   Result := '';
   F := FreeGB(Dir);
   if (F >= 0) and (F < NeedGB(Dir)) then
-    Result := 'Ổ ' + ExtractFileDrive(Dir) + ' chỉ còn ' + IntToStr(F) + ' GB trống. TW Film Agent cần tối thiểu ' + IntToStr(NeedGB(Dir)) +
+    Result := 'Ổ ' + ExtractFileDrive(Dir) + ' chỉ còn ' + IntToStr(F) + ' GB trống. {#AppTitle} cần tối thiểu ' + IntToStr(NeedGB(Dir)) +
       ' GB (ứng dụng, VieNeu, model, thư viện và chỗ để dựng phim), nên có ' + IntToStr(REC_DISK_GB) + ' GB.' + NL + NL +
       'Chọn thư mục ở ổ khác, hoặc dọn bớt ổ này rồi chạy lại bộ cài.';
 end;
@@ -265,14 +283,14 @@ begin
   Cpu := CpuThreads();
   if (Ram > 0) and (Ram < MIN_RAM_GB) then
   begin
-    SuppressibleMsgBox('Máy có ' + IntToStr(Ram) + ' GB RAM. TW Film Agent cần tối thiểu ' + IntToStr(MIN_RAM_GB) +
+    SuppressibleMsgBox('Máy có ' + IntToStr(Ram) + ' GB RAM. {#AppTitle} cần tối thiểu ' + IntToStr(MIN_RAM_GB) +
       ' GB để sinh giọng và render phim.' + NL + NL + 'Không cài được trên máy này.', mbCriticalError, MB_OK, IDOK);
     Result := False;
     Exit;
   end;
   if (Cpu > 0) and (Cpu < MIN_CPU) then
   begin
-    SuppressibleMsgBox('CPU của máy có ' + IntToStr(Cpu) + ' luồng. TW Film Agent cần tối thiểu ' + IntToStr(MIN_CPU) + ' luồng (nên có ' + IntToStr(REC_CPU) +
+    SuppressibleMsgBox('CPU của máy có ' + IntToStr(Cpu) + ' luồng. {#AppTitle} cần tối thiểu ' + IntToStr(MIN_CPU) + ' luồng (nên có ' + IntToStr(REC_CPU) +
       ').' + NL + NL + 'Không cài được trên máy này.', mbCriticalError, MB_OK, IDOK);
     Result := False;
     Exit;
@@ -321,7 +339,7 @@ var
   Free, Total, Best: Int64;
 begin
   Sys := Uppercase(Copy(ExpandConstant('{sd}'), 1, 1));
-  Result := ExpandConstant('{sd}') + '\TWFilmAgent';
+  Result := ExpandConstant('{sd}') + '\{#DirName}';
   Best := MIN_DISK_GB * Int64(GB);
   for I := Ord('C') to Ord('Z') do
   begin
@@ -330,7 +348,7 @@ begin
       if GetSpaceOnDisk64(Drive + ':\', Free, Total) and (Free > Best) then
       begin
         Best := Free;
-        Result := Drive + ':\TWFilmAgent';
+        Result := Drive + ':\{#DirName}';
       end;
   end;
 end;

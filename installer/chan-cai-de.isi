@@ -5,7 +5,8 @@
 // Cần NL (xuống dòng) đã khai báo ở file gọi.
 
 const
-  UNINSTALL_KEY = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{94115128-44C9-498C-9A61-E7A392A68EC9}_is1';
+  // khoá gỡ cài đặt theo AppId của kênh (bản chính thức / bản Beta cài song song, mỗi bản một khoá)
+  UNINSTALL_KEY = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{{#AppGuid}}_is1';
 
 // Số bản đang cài trên máy ('' nếu chưa có) và thư mục cài. Đọc khoá gỡ cài đặt của Inno:
 // cài theo người dùng nằm ở HKCU, cài toàn máy ở HKLM. Ứng dụng tự cập nhật cũng sửa DisplayVersion ở đây.
@@ -47,7 +48,7 @@ begin
   end;
 end;
 
-// So hai số bản từng phần (1.2.10 mới hơn 1.2.9): âm nếu A cũ hơn B, 0 nếu bằng nhau, dương nếu A mới hơn B
+// So hai số bản từng phần (1.2.10 mới hơn 1.2.9; bản Beta 1.3.0-rc.2 tách thành 1.3.0(-rc).2 nên mới hơn 1.3.0-rc.1): âm nếu A cũ hơn B, 0 nếu bằng nhau, dương nếu A mới hơn B
 function CompareVersions(A, B: String): Integer;
 var
   I, X, Y: Integer;
@@ -79,7 +80,7 @@ begin
   if CompareVersions(Old, SetupVersion) <= 0 then Exit;
   Where := '';
   if OldDir <> '' then Where := ' (thư mục ' + RemoveBackslashUnlessRoot(OldDir) + ')';
-  SuppressibleMsgBox('Máy đang có TW Film Agent bản ' + Old + Where + '.' + NL +
+  SuppressibleMsgBox('Máy đang có {#AppTitle} bản ' + Old + Where + '.' + NL +
     'Bộ cài này là bản ' + SetupVersion + ', cũ hơn.' + NL + NL +
     'Không cài đè bản cũ lên bản mới, vì sẽ làm mất các tính năng mới. Hãy dùng bộ cài bản ' + Old + ' trở lên ' +
     '(trang Releases của kho TW Film Agent trên GitHub), và xoá bộ cài cũ này khỏi máy.', mbCriticalError, MB_OK, IDOK);

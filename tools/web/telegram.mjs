@@ -5,6 +5,7 @@
 // - Liên kết: gửi "/start <mã 6 số>" (mã hiện ở trang Thiết lập) → chat đó thành chủ bot; chat khác bị bỏ qua.
 // - Lệnh chạy cùng hàng đợi/kiểm tra với trang web (gọi thẳng runFilm của máy chủ).
 // - Nút bấm mang mã ngắn của phim (8 ký tự băm của mã phim) vì callback_data tối đa 64 byte.
+import { APP_NAME } from '../channel.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -93,7 +94,7 @@ export function forget() { gen++; abort?.abort(); polling = false; lastError = '
 export async function sendTest() {
   const c = read();
   if (!c.chatId) throw new TgError('Chưa liên kết — mở bot trên Telegram và gửi mã liên kết trước.', 400);
-  await call('sendMessage', { chat_id: c.chatId, text: `✓ TW Film Agent trên máy ${os.hostname()} gửi thử. Gõ /giup để xem các lệnh.` });
+  await call('sendMessage', { chat_id: c.chatId, text: `✓ ${APP_NAME} trên máy ${os.hostname()} gửi thử. Gõ /giup để xem các lệnh.` });
   return status();
 }
 
@@ -320,7 +321,7 @@ async function handle(u) {
     const code = /(\d{6})/.exec(msg.text ?? '')?.[1];
     if (code && code === c.code) {
       update({ chatId, chatName: [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || msg.from?.username || '', code: '' });
-      return say(chatId, `✓ Đã liên kết với TW Film Agent trên máy ${os.hostname()}. Phim dựng xong hoặc lỗi sẽ báo vào đây.\n\n${HELP}`);
+      return say(chatId, `✓ Đã liên kết với ${APP_NAME} trên máy ${os.hostname()}. Phim dựng xong hoặc lỗi sẽ báo vào đây.\n\n${HELP}`);
     }
     return say(chatId, 'Gửi mã liên kết 6 số hiện ở trang Thiết lập › Telegram của TW Film Agent (ví dụ: /start 123456).');
   }
@@ -367,7 +368,7 @@ async function loop(my) {
 function restart() { gen++; abort?.abort(); if (read().token) loop(gen); }
 
 // ───────── thông báo
-export function bootNotice() { notify('boot', `🟢 TW Film Agent đã chạy trên máy ${os.hostname()} (${new Date().toLocaleString('vi-VN')}). Trang: http://localhost:${PORT}`); }
+export function bootNotice() { notify('boot', `🟢 ${APP_NAME} đã chạy trên máy ${os.hostname()} (${new Date().toLocaleString('vi-VN')}). Trang: http://localhost:${PORT}`); }
 
 export function jobFinished(j, log = []) {
   const dur = j.startedAt && j.endedAt ? Math.round((Date.parse(j.endedAt) - Date.parse(j.startedAt)) / 1000) : 0;

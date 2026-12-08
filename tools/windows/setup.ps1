@@ -137,7 +137,7 @@ try {
   $ok = $false
 }
 
-if ($ok) { Write-Host "`nXong. Mo ung dung: bieu tuong TW Film Agent, start.cmd (hoac http://localhost:4720). Lan dau bam 'Dang nhap Claude Code'." -ForegroundColor Green }
+if ($ok) { Write-Host "`nXong. Mo ung dung: bieu tuong TW Film Agent, start.cmd. Lan dau bam 'Dang nhap Claude Code'." -ForegroundColor Green }
 else { Write-Host "`nCon muc chua xong (xem dau X hoac dong Loi o tren). Sua roi chay lai setup.cmd trong thu muc ung dung." -ForegroundColor Yellow }
 if ($FromInstaller) {
   if ($ok) { Write-Host 'Cua so tu dong sau 10 giay...'; Start-Sleep -Seconds 10 } else { Read-Host 'Nhan Enter de dong' | Out-Null }

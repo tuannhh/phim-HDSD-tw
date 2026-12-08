@@ -9,6 +9,9 @@ import MButton from './components/mds/MButton.vue';
 import MIcon from './components/mds/MIcon.vue';
 import MSpinner from './components/mds/MSpinner.vue';
 import MDropdownMenu from './components/mds/MDropdownMenu.vue';
+import MDialog from './components/mds/MDialog.vue';
+import ReleaseNotes from './components/ReleaseNotes.vue';
+import { changesOf } from './lib/notes.js';
 import FilmList from './pages/FilmList.vue';
 import FilmForm from './pages/FilmForm.vue';
 import FilmDetail from './pages/FilmDetail.vue';
@@ -55,10 +58,12 @@ const collapsed = ref(false);
 const go = (h) => { location.hash = h; };
 const search = ref('');
 
-// Tiêu đề tab trình duyệt: "<màn hình> - TW Film Agent" (quy ước MDS)
-watch(route, (r) => {
+// tên ứng dụng theo kênh (máy chủ trả trong /api/meta): "TW Film Agent" hoặc "TW Film Agent Beta" (tools/channel.mjs)
+const appName = computed(() => store.meta?.appName || 'TW Film Agent');
+// Tiêu đề tab trình duyệt: "<màn hình> - <tên ứng dụng>" (quy ước MDS)
+watch([route, appName], ([r, name]) => {
   const t = { list: 'Danh sách phim', form: r.slug ? 'Sửa thông tin phim' : 'Thêm phim', detail: 'Chi tiết phim', voices: 'Giọng đọc', dictionary: 'Từ điển cách đọc', usage: 'Thống kê token AI', settings: 'Thiết lập' }[r.page];
-  document.title = `${t} - TW Film Agent`;
+  document.title = `${t} - ${name}`;
 }, { immediate: true });
 
 const booting = ref(true);
@@ -111,6 +116,17 @@ function openHelp() { window.open('https://github.com/sdctw-bot/misa-video-asset
 
 // ───── cập nhật ứng dụng: chấm đỏ ở nút "Tính năng mới" khi GitHub có bản mới; màn chờ lúc máy chủ khởi động lại
 const updateAvailable = computed(() => !!store.update?.available);
+// hộp "Có bản mới" kèm ghi chú (tính năng mới, cải tiến, sửa lỗi) — hiện MỘT lần cho mỗi bản mới, nhớ theo kênh trên trình duyệt
+const newsKey = () => `tw-film-agent:da-bao-ban-moi:${store.update?.channel ?? 'stable'}`;
+const news = ref(false);
+const newsChanges = computed(() => changesOf(store.update));
+watch(() => store.update, (u) => {
+  if (!u?.available || !u.latest || store.updating || route.value.page === 'settings') return;
+  try { if (localStorage.getItem(newsKey()) === u.latest) return; } catch { /* trình duyệt chặn localStorage */ }
+  news.value = true;
+});
+watch(news, (open) => { if (!open && store.update?.latest) { try { localStorage.setItem(newsKey(), store.update.latest); } catch { /* bỏ qua */ } } });
+const openUpdate = () => { news.value = false; go('#/settings?tab=update'); };
 let updTimer = null;
 onMounted(() => {
   const poll = () => loadUpdate().catch(() => {});
@@ -157,7 +173,7 @@ const reloadPage = () => location.reload();
   <div class="relative flex h-full flex-col overflow-hidden">
     <MHeaderBar
       variant="brand"
-      app-name="TW Film Agent"
+      :app-name="appName"
       :show-search="false"
       :user="user"
       :show-whats-new="true"
@@ -237,6 +253,12 @@ const reloadPage = () => location.reload();
       </main>
     </div>
     <MToast />
+    <MDialog v-model="news" type="confirm" width="640px" :title="`Có bản mới ${store.update?.latest ?? ''}`" confirm-text="Xem và cập nhật" cancel-text="Để sau" @confirm="openUpdate">
+      <p class="mb-3 text-[var(--mds-text-secondary)]">
+        {{ store.update?.channel === 'beta' ? 'Bản Beta' : 'Bản chính thức' }} {{ store.update?.latest }} đã có. Có gì mới so với bản {{ store.update?.current }} đang dùng:
+      </p>
+      <div class="max-h-[50vh] overflow-y-auto pr-1"><ReleaseNotes :changes="newsChanges" /></div>
+    </MDialog>
 
     <!-- màn chờ khi ứng dụng tắt để thay file bản mới -->
     <div v-if="restart" class="absolute inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="restart-title">
@@ -249,7 +271,7 @@ const reloadPage = () => location.reload();
         <template v-else>
           <MIcon name="alert-triangle" :size="32" class="mx-auto text-[var(--mds-danger)]" />
           <h2 id="restart-title" class="mt-4 text-[16px] font-semibold">{{ restart.phase === 'failed' ? 'Chưa cập nhật được' : 'Ứng dụng chưa mở lại' }}</h2>
-          <p class="mt-1 text-[var(--mds-text-secondary)]">{{ restart.phase === 'failed' ? restart.message : 'Đã quá 4 phút. Mở lại ứng dụng bằng biểu tượng TW Film Agent trên màn hình nền rồi tải lại trang này.' }}</p>
+          <p class="mt-1 text-[var(--mds-text-secondary)]">{{ restart.phase === 'failed' ? restart.message : `Đã quá 4 phút. Mở lại ứng dụng bằng biểu tượng ${appName} trên màn hình nền rồi tải lại trang này.` }}</p>
           <div class="mt-5 flex justify-center gap-2">
             <MButton variant="secondary" @click="closeRestart">Đóng</MButton>
             <MButton v-if="restart.phase === 'timeout'" variant="primary" @click="reloadPage">Tải lại trang</MButton>

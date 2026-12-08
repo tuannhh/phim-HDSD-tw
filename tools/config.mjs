@@ -7,9 +7,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ROOT, IS_WIN } from './platform.mjs';
+import { ID } from './channel.mjs';
 
-export const PORT = +(process.env.PORT || 4720);
-export const CONF_DIR = process.env.PHIM_CONFIG_DIR || path.join(os.homedir(), '.config', 'phim-hdsd-tw');
+// cổng và thư mục cấu hình theo kênh (tools/channel.mjs): bản chính thức 4720 + phim-hdsd-tw, bản Beta 4725 + phim-hdsd-tw-beta
+export const PORT = +(process.env.PORT || ID.port);
+export const CONF_DIR = process.env.PHIM_CONFIG_DIR || path.join(os.homedir(), '.config', ID.conf);
 
 export function readConf(name, fallback = {}) {
   try { return JSON.parse(fs.readFileSync(path.join(CONF_DIR, name), 'utf8')); } catch { return fallback; }

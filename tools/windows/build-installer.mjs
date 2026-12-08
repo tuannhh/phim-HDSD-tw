@@ -26,6 +26,7 @@ import { assetsDir, pyEnv } from '../config.mjs';
 import { mustRun } from '../lib.mjs';
 import * as vn from '../vieneu-setup.mjs';
 import { lockHash } from '../updater.mjs';
+import { CHANNEL, ID } from '../channel.mjs';
 
 const OUT = path.resolve(process.env.PHIM_BUILD_DIR || path.join(ROOT, 'dist-installer'));
 const STAGE = path.join(OUT, 'stage');
@@ -293,14 +294,14 @@ if (!fs.existsSync(modTar)) {
   fs.renameSync(`${modTar}.part`, modTar);
 } else log(`Gói thư viện npm ${path.basename(modTar)}: đã có (package-lock không đổi)`);
 const asset = async (f) => ({ name: path.basename(f), size: fs.statSync(f).size, sha256: await sha256(f) });
-const manifest = { format: 1, version, vieneuTag: vn.VIENEU_TAG, remotion: rv, lockHash: lock, minFrom: '1.2.0', app: await asset(appTar), modules: { ...(await asset(modTar)), lockHash: lock } };
+const manifest = { format: 1, version, vieneuTag: vn.VIENEU_TAG, remotion: rv, lockHash: lock, channel: CHANNEL, minFrom: '1.2.0', app: await asset(appTar), modules: { ...(await asset(modTar)), lockHash: lock } };
 fs.writeFileSync(path.join(OUT, 'update.json'), `${JSON.stringify(manifest, null, 1)}\n`);
 log(`Gói cập nhật: ${manifest.app.name} (${(manifest.app.size / 2 ** 20).toFixed(1)} MB), ${manifest.modules.name} (${Math.round(manifest.modules.size / 2 ** 20)} MB), update.json`);
 
 // 4. Inno Setup
-const r = spawnSync(iscc, ['/Qp', `/DAppVersion=${version}`, `/DStage=${STAGE}`, `/DOutDir=${OUT}`, `/DFfmpegSrc=${ff.dir}`, `/DFfmpegVer=${ff.ver}`, `/DVieneuSrc=${vdir}`, `/DVieneuTag=${vn.VIENEU_TAG}`, `/DRemotionVer=${rv}`, `/DNodeSrc=${nd.dir}`, `/DNodeVer=${nd.ver}`, `/DGitSrc=${mg.dir}`, `/DGitVer=${mg.ver}`, `/DHfSrc=${path.join(hf, 'hub')}`, path.join(ROOT, 'installer', 'phim-hdsd-tw.iss')], { stdio: 'inherit' });
+const r = spawnSync(iscc, ['/Qp', `/DAppVersion=${version}`, `/DChannel=${CHANNEL}`, `/DStage=${STAGE}`, `/DOutDir=${OUT}`, `/DFfmpegSrc=${ff.dir}`, `/DFfmpegVer=${ff.ver}`, `/DVieneuSrc=${vdir}`, `/DVieneuTag=${vn.VIENEU_TAG}`, `/DRemotionVer=${rv}`, `/DNodeSrc=${nd.dir}`, `/DNodeVer=${nd.ver}`, `/DGitSrc=${mg.dir}`, `/DGitVer=${mg.ver}`, `/DHfSrc=${path.join(hf, 'hub')}`, path.join(ROOT, 'installer', 'phim-hdsd-tw.iss')], { stdio: 'inherit' });
 if (r.status !== 0) die('ISCC lỗi.');
 fs.rmSync(STAGE, { recursive: true, force: true });
-const exe = path.join(OUT, `TWFilmAgent-Setup-${version}.exe`);
+const exe = path.join(OUT, `${ID.setup}${version}.exe`);
 log(`Xong: ${exe} (${Math.round(fs.statSync(exe).size / 2 ** 20)} MB) — Remotion ${rv}, ffmpeg ${ff.ver}, VieNeu ${vn.VIENEU_TAG}, Node.js ${nd.ver}, MinGit ${mg.ver}`);
-log('Phát hành: gh release create v<bản> kèm bộ cài .exe, update.json, gói app-<bản>.tar.gz và gói modules-<lock>.tar.gz (xem memory-bank/07-deployment.md).');
+log(`Kênh ${CHANNEL}. Phát hành: gh release create v<bản>${CHANNEL === 'beta' ? ' --prerelease' : ''} kèm bộ cài .exe, update.json, gói app-<bản>.tar.gz và gói modules-<lock>.tar.gz (xem memory-bank/07-deployment-infrastructure.md).`);
