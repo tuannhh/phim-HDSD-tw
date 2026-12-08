@@ -3,6 +3,7 @@
 //
 //   node tools/phim.mjs list
 //   node tools/phim.mjs new --product "AMIS Lịch" --title "Kết nối Zimbra" --source "D:\Quay\zimbra" [--source-file "a.mp4; b.mp4"]
+//                          [--kind hdsd|tinh-nang]   loại phim (mặc định hdsd; tinh-nang = Giới thiệu tính năng mới)
 //        [--script "D:\Kich ban" [--script-file "zimbra.xlsx"]] [--script-sheet "Kịch bản"] [--help <url>] [--voice nu|nam|preset:Tên]
 //   node tools/phim.mjs <mã> make [--replan]     dựng cả phim (nhận nguồn → … → render → xuất bản)
 //   node tools/phim.mjs <mã> script [tw|help]    AI viết kịch bản (từ kịch bản TW hoặc trang help)
@@ -32,6 +33,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as versions from './versions.mjs';
 import * as attach from './attachments.mjs';
+import { brandFor } from './kinds.mjs';
 
 const log = (l) => console.log(l);
 const ctx = () => ({ log, signal: new AbortController().signal, step: (s) => log(`── ${s}`) });
@@ -66,7 +68,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (!first || first === 'help' || first === '-h') { log((await import('node:fs')).readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 23).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); return; }
   if (first === 'list') { for (const f of films.list()) log(`${f.slug.padEnd(40)} ${f.state.padEnd(8)} ${f.product ? `${f.product} — ` : ''}${f.title}`); return; }
   if (first === 'new') {
-    const f = films.create({ product: a.product, title: a.title, sourcePath: a.source, sourceFile: a['source-file'], scriptPath: a.script, scriptFile: a['script-file'], scriptSheet: a['script-sheet'], helpUrl: a.help, voice: a.voice });
+    const f = films.create({ kind: a.kind, product: a.product, title: a.title, sourcePath: a.source, sourceFile: a['source-file'], scriptPath: a.script, scriptFile: a['script-file'], scriptSheet: a['script-sheet'], helpUrl: a.help, voice: a.voice });
     log(`Đã tạo phim: ${f.slug}`);
     return;
   }
@@ -111,7 +113,7 @@ export async function main(argv = process.argv.slice(2)) {
     case 'plan': log(JSON.stringify(await plan(slug, { log }), null, 1)); return;
     case 'timeline': {
       const brand = await assets.ensure(log);
-      log(JSON.stringify(build(slug, { brand, src: films.get(slug).video }), null, 1));
+      log(JSON.stringify(build(slug, { brand: brandFor(films.get(slug), brand), src: films.get(slug).video }), null, 1));
       return;
     }
     case 'check': {

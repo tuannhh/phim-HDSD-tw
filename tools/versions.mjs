@@ -1,4 +1,4 @@
-// Lịch sử bản dựng của một phim (1.2.5). Mỗi lần render xong lưu một bản: file phim + trạng thái lúc dựng
+// Lịch sử bản dựng của một phim (1.3.0). Mỗi lần render xong lưu một bản: file phim + trạng thái lúc dựng
 // (lời thoại, kế hoạch hình, timeline, lời đọc, giọng/cách đọc/tuỳ chọn hiển thị). TW chọn lại một bản cũ thì
 // phim chính quay về bản đó, và lần sửa sau làm tiếp từ đúng trạng thái của bản đó.
 //
@@ -69,7 +69,7 @@ export function signature(slug) {
 }
 const SIG_LABEL = { voice: 'giọng đọc', script: 'lời thoại', pronounce: 'cách đọc riêng', options: 'tuỳ chọn hiển thị' };
 
-/** phần đã lưu nhưng chưa có trong phim đang dùng. null = không biết (phim dựng trước 1.2.5) */
+/** phần đã lưu nhưng chưa có trong phim đang dùng. null = không biết (phim dựng trước 1.3.0) */
 export function pending(slug) {
   const st = films.getStatus(slug);
   if (!st.renderedWith || !st.file || !exists(st.file)) return null;
@@ -149,7 +149,7 @@ export function add(slug, { final, action = 'make', note = '', duration = null, 
   return rec;
 }
 
-/** phim dựng trước 1.2.5 không ghi chữ ký lúc render → ước lượng: giọng lấy theo lần sinh lời đọc gần nhất (manifest),
+/** phim dựng trước 1.3.0 không ghi chữ ký lúc render → ước lượng: giọng lấy theo lần sinh lời đọc gần nhất (manifest),
  *  lời thoại sửa sau lúc dựng (file mới hơn) thì coi là chưa áp dụng; cách đọc/tuỳ chọn coi như đã có trong phim. */
 function legacyBaseline(slug, st) {
   const p = P(slug);
@@ -164,7 +164,7 @@ function legacyBaseline(slug, st) {
   return sig;
 }
 
-/** danh sách bản dựng (mới → cũ). Phim dựng trước 1.2.5: lần đầu mở thì lưu bản hiện có thành "bản trước khi có lịch sử" */
+/** danh sách bản dựng (mới → cũ). Phim dựng trước 1.3.0: lần đầu mở thì lưu bản hiện có thành "bản trước khi có lịch sử" */
 export function list(slug) {
   let idx = readIndex(slug);
   const st = films.getStatus(slug);

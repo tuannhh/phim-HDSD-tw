@@ -26,6 +26,8 @@ export type Timeline = {
 };
 export type Film = {
   product: string; title: string; icon?: string | null; dataTag?: boolean;
+  // loại phim (tools/kinds.mjs): hdsd | tinh-nang; tag dữ liệu: file (qua máy chủ file tạm) + góc dưới trái/phải
+  kind?: string; tag?: { file: string; side: 'left' | 'right' };
   subtitles?: 'none' | 'srt' | 'burn'; backdrop?: 'light' | 'none' | 'strong'; music?: string | null; musicVolume?: number;
   captions?: { id: string; text: string }[];
 };

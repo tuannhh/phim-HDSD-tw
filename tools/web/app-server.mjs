@@ -32,6 +32,8 @@ import * as youtube from './youtube.mjs';
 import * as thumb from '../thumb.mjs';
 import * as versions from '../versions.mjs';
 import * as attach from '../attachments.mjs';
+import { kindOf } from '../kinds.mjs';
+import * as adGate from '../ad-gate.mjs';
 import * as voiceSample from '../voice-sample.mjs';
 import * as dictionary from '../dictionary.mjs';
 import * as telegram from './telegram.mjs';
@@ -124,10 +126,12 @@ function filmDetail(slug) {
   const at = tl ? Object.fromEntries(tl.lines.map((l) => [l.id, +l.voice.toFixed(2)])) : {};
   const { scriptText: _s, ...form } = f;
   return {
-    film: { ...form, scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', hasLogo: !!(f.logoPath && exists(f.logoPath)), hasMusic: !!(f.musicPath && exists(f.musicPath)), musicName: f.musicPath ? path.basename(f.musicPath) : '' },
+    film: { ...form, kind: kindOf(f).id, scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', hasLogo: !!(f.logoPath && exists(f.logoPath)), hasMusic: !!(f.musicPath && exists(f.musicPath)), musicName: f.musicPath ? path.basename(f.musicPath) : '' },
     status: { ...st, file: undefined, output: st.output ?? null, hasVideo: !!(st.file && exists(st.file)) },
     lines: lines.map((l) => ({ ...l, duration: vd[l.id] ?? null, at: at[l.id] ?? null })),
     scriptSource: readJSON(p.script, {}).source ?? null, // help: AI viết từ trang help (form hiện lại để sửa) | tw
+    // phim tính năng: còn chỗ nào thì ứng dụng từ chối dựng/đẩy lên (tools/ad-gate.mjs) — [{ id, where, text, issues }]
+    adWarnings: adGate.collect(slug, { publish: true }),
 
     hasStoryboard: exists(p.storyboard),
     maskStale: planStep.maskStale(slug),
@@ -183,6 +187,10 @@ export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web', at
   if (action === 'youtube' && !youtube.status().connected) throw new HttpError(409, 'Chưa kết nối YouTube (Thiết lập › YouTube).');
   if (action === 'thumb' && !thumb.has(slug)) throw new HttpError(400, 'Phim chưa có ảnh thumbnail — chọn ảnh trước.');
   if (action === 'fix' && !String(note).trim()) throw new HttpError(400, 'Nhập góp ý cần sửa.');
+  // phim tính năng: còn chỗ vi phạm quy định quảng cáo → từ chối ngay, không xếp hàng (tools/ad-gate.mjs).
+  // make/replan chưa xét chữ trên hình (AI lập kế hoạch hình phải tự sửa); fix/remask/script được chạy vì đó là cách sửa.
+  const AD_GATE = { make: { storyboard: false }, replan: { storyboard: false }, voice: {}, render: {}, drive: { publish: true, what: 'đẩy lên Google Drive' }, vimeo: { publish: true, what: 'đẩy lên Vimeo' }, youtube: { publish: true, what: 'đẩy lên YouTube' } };
+  if (AD_GATE[action]) adGate.assertClean(slug, AD_GATE[action]);
   if (action === 'fix' && attachments?.length && !exists(P(slug).storyboard)) throw new HttpError(409, 'Phim chưa có kế hoạch hình — bấm "Dựng phim" trước.');
   // file kèm góp ý: chuyển khỏi nháp ngay lúc xếp hàng (việc giữ đường dẫn của lần gửi này)
   const att = action === 'fix' ? attach.take(slug, attachments, f) : [];
@@ -266,9 +274,11 @@ on('POST', '/api/films/:slug/upload', async (req, q, m) => {
   const kind = q.get('kind');
   if (!LIMIT[kind] || kind === 'voice') throw new HttpError(400, 'Loại file không hợp lệ.');
   const name = fileName(q);
-  if (!UPLOAD_EXT[kind].test(name)) throw new HttpError(400, `File không đúng loại cho mục này (${UPLOAD_EXT[kind].source.replace(/\\\.|\(|\)|\$|\/|i$/g, '').replace(/\|/g, ', ')}).`);
   const p = P(m.slug);
   const f0 = films.get(m.slug);
+  // phim giới thiệu tính năng mới: nguồn nhận cả ảnh chụp màn hình (steps/ingest.mjs ghép thành đoạn hình tĩnh)
+  const img = kind === 'source' && kindOf(f0).images;
+  if (!UPLOAD_EXT[kind].test(name) && !(img && ingest.IMAGE.test(name))) throw new HttpError(400, `File không đúng loại cho mục này (${UPLOAD_EXT[kind].source.replace(/\\\.|\(|\)|\$|\/|i$/g, '').replace(/\|/g, ', ')}${img ? ', png, jpg, webp' : ''}).`);
   if (kind === 'script' || kind === 'source') {
     const dest = path.join(p.source, 'upload', name);
     await receive(req, dest, LIMIT[kind]);

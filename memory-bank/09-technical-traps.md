@@ -395,25 +395,35 @@ Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` v�
 **Cách xử lý (1.2.3):** `startHiddenWin` trong `apply-update.mjs` mở `cmd /c "node app-server.mjs >> server.log"` qua `Start-Process -WindowStyle Hidden -PassThru` (tham số qua biến môi trường), theo dõi pid của cmd; PowerShell lỗi thì quay về cách cũ. Thử bằng máy chủ giả mở `cmd` có tiêu đề riêng: cách cũ hiện 1 cửa sổ, cách mới 0; PORT, thư mục, nhật ký, `dead()` đúng. Lưu ý: script thay file được chép từ bản ĐANG chạy (`updater.mjs`), nên lần cập nhật 1.2.2 → 1.2.3 vẫn dùng cách cũ; máy đang hiện cửa sổ thì phải KHỞI ĐỘNG LẠI MÁY rồi mở bằng shortcut (bấm shortcut khi máy chủ đang chạy KHÔNG mở lại máy chủ: `start.cmd` thấy cổng 4720 đang nghe thì chỉ mở trình duyệt; app chưa có nút tắt máy chủ). Máy TW 08/12: cập nhật lên 1.2.3 vẫn hiện cửa sổ, đúng như dự kiến.
 **Cách xử lý (1.2.4), lớp chính:** không phụ thuộc máy chủ được mở thế nào. `tools/win-hide.mjs` (import ĐẦU TIÊN trong `tools/web/app-server.mjs`) bọc `spawn/spawnSync/execFile/execFileSync/exec/execSync/fork` của `node:child_process` để mặc định `windowsHide: true` rồi `syncBuiltinESMExports()` (binding `import { spawn }` của Remotion cũng đổi theo); lời gọi đặt rõ `windowsHide: false` (cửa sổ `claude auth login`) giữ nguyên; giữ `util.promisify.custom` của execFile/exec. Vì bản cập nhật mở máy chủ bằng code bản MỚI, lên 1.2.4 là hết cửa sổ ngay, không cần khởi động lại máy. Thử Remotion thật trong tiến trình mở kiểu cũ (detached): không bọc → 1 cửa sổ đen, có bọc → 0, ảnh duyệt và phim dựng đủ. Test `tests/win-hide.test.mjs`. Thêm điểm vào máy chủ mới (ngoài app-server/boot-tw) thì cũng import `win-hide.mjs` đầu tiên.
 
+## 45. Thêm loại phim / loại che mới làm phim HDSD cũ bị nhắc "che lại" hoặc render lại cả hình
+
+**Triệu chứng (tránh được khi làm loại phim "Giới thiệu tính năng mới", 12/2026):** thêm khoá che `identity` với mặc định `true` thì mọi phim HDSD đã dựng có `maskKey` khác `mask.json` → trang phim hiện "Lựa chọn che thông tin đã đổi". Thêm `kind` vào `visualKey` cho mọi phim thì phim HDSD cũ mất khoá hình → "chỉ sửa giọng" phải render lại cả phim. Ngược lại, phim tính năng chưa có `mask.json` bị so với mặc định HDSD → nhắc che lại ngay khi vừa tạo.
+**Cách xử lý:** mặc định che theo loại phim (`maskDefault(kind)`: HDSD giữ như cũ, `identity` tắt); `maskStale` so phim chưa ghi `mask.json` với mặc định của đúng loại; `visualKey` chỉ thêm loại phim khi khác `hdsd`. Test ở `tests/kinds.test.mjs`. Thêm trường mới vào khoá/mặc định thì giữ giá trị cũ cho phim cũ.
+
+## 46. Bộ kiểm "từ ngữ quảng cáo" bắt nhầm "thống nhất", "ít nhất", "mới nhất"
+
+**Bối cảnh:** quy tắc "không dùng từ tuyệt đối" của phim tính năng hay bị hiểu là chặn mọi "… nhất". Tiếng Việt có nhiều từ ghép với "nhất" không phải so sánh tuyệt đối.
+**Cách xử lý:** `tools/ad-rules.mjs` có danh sách cụm rõ ràng (tốt nhất, số 1, duy nhất, 100%…) cộng một luật chung "X nhất" loại trừ thống/hợp/đồng/ít/thứ/duy/mới/gần/sớm/muộn/trễ/đầu/cuối/không/là/thì/và và "nhất định/là/quán/thiết/trí". Regex dùng `\p{L}` với lookbehind (không dùng `\b`, vì `\b` của JS không hiểu chữ có dấu). Ngày giờ ("15/3", "9 giờ") không bị coi là số liệu. **Từ 08/12 bộ kiểm CHẶN dựng phim tính năng** (`tools/ad-gate.mjs`), nên bắt nhầm là TW không dựng được: thêm luật mới phải thử cả câu bình thường trong `tests/kinds.test.mjs`. Luật số liệu bắt mọi "<số>%", "<số> lần" — câu nghiệp vụ như "thuế suất 10%", "bấm 2 lần" cũng bị chặn, TW phải viết lại (chưa có cách khai báo nguồn để bỏ qua).
+
 ## 36. Menu ⋯ (MDropdownMenu) bấm mục nào cũng ra hộp "Xoá", mục "Xoá" không hiện
 
 **Triệu chứng:** Trang Giọng đọc bấm "Sửa thông tin giọng" (hay "Đặt làm giọng mặc định") lại mở hộp "Xoá giọng clone?"; menu ⋯ ở danh sách phim, chi tiết phim, menu tài khoản không làm gì; mục "Xoá"/"Xoá phim" không có trong menu, chỉ thấy một đường kẻ.
 **Nguyên nhân:** `MDropdownMenu` (bộ MDS) phát `select` với **key của mục (chuỗi)**, không phải cả mục, nên `it.key` luôn `undefined` và rơi vào nhánh `else`. Mục có `divider: true` được vẽ THAY bằng đường kẻ (không phải kẻ trên mục đó) và không chọn được.
 **Cách xử lý:** handler nhận `key` (chuỗi). Muốn kẻ phân nhóm thì thêm mục riêng `{ key: 'sep', divider: true }` trước mục cần ngăn. Nhánh xoá phải so đúng `key === 'delete'`, không dùng `else` cho thao tác nguy hiểm. Đã sửa ở App.vue, FilmList.vue, FilmDetail.vue, Voices.vue (12/2026).
 
-## 45. "Đổi giọng rồi dựng lại vẫn ra giọng cũ"
+## 47. "Đổi giọng rồi dựng lại vẫn ra giọng cũ"
 
 **Triệu chứng:** TW chọn giọng khác ở tab Kịch bản và giọng, bấm Dựng lại; phim vẫn giọng cũ.
 **Nguyên nhân:** Không phải máy chủ (hash VieNeu có cả giọng, đổi giọng là sinh lại). Chọn trong ô giọng mà chưa bấm "Đổi giọng" thì chưa lưu gì, Dựng lại dùng giọng đã lưu. Thêm nữa, mỗi lần một việc xong (`jobTick`) trang tải lại và xoá mọi chỗ đang sửa dở.
-**Cách xử lý (1.2.5):** mỗi phần một nút Lưu riêng, hộp "Còn thay đổi chưa lưu" trước mọi lệnh dựng, băng "Đã lưu nhưng phim chưa cập nhật" (so `status.renderedWith`), `load()` giữ phần đang sửa dở.
+**Cách xử lý (1.3.0):** mỗi phần một nút Lưu riêng, hộp "Còn thay đổi chưa lưu" trước mọi lệnh dựng, băng "Đã lưu nhưng phim chưa cập nhật" (so `status.renderedWith`), `load()` giữ phần đang sửa dở.
 
-## 46. Lịch sử bản dựng: id trùng, file raw cũ, phim dựng trước khi có lịch sử
+## 48. Lịch sử bản dựng: id trùng, file raw cũ, phim dựng trước khi có lịch sử
 
 - **Id bản = giây hiện tại** (`yyyymmdd-hhmmss`): hai bản trong cùng một giây → `newId()` thêm hậu tố `-2`, `-3` khi file id đó còn; bản đã xoá thì id có thể được dùng lại. Test so theo số bản `n`, không theo id.
 - **Dùng lại bản cũ phải bỏ khoá `raw` trong `voice/manifest.json`**: thư mục `voice/raw/` chỉ có file của lần sinh gần nhất; manifest cũ trỏ tới raw cùng hash sẽ làm VieNeu bỏ qua sinh lại và lấy nhầm tiếng của bản khác.
-- **Phim cũ (trước 1.2.5) không có `renderedWith`** → `legacyBaseline` dựng mốc từ giọng trong manifest và mốc thời gian. Mốc phải là max(`renderedAt`, mtime `voice/manifest.json`), không chỉ `renderedAt`: dữ liệu chép sang máy khác/thư mục khác có mtime mới hơn `renderedAt` làm báo nhầm "lời thoại đã đổi".
+- **Phim cũ (trước 1.3.0) không có `renderedWith`** → `legacyBaseline` dựng mốc từ giọng trong manifest và mốc thời gian. Mốc phải là max(`renderedAt`, mtime `voice/manifest.json`), không chỉ `renderedAt`: dữ liệu chép sang máy khác/thư mục khác có mtime mới hơn `renderedAt` làm báo nhầm "lời thoại đã đổi".
 - **Khác nguồn quay thì không trả kế hoạch hình**: storyboard cũ trỏ mốc giây của video cũ. `form.source` (băm đường dẫn, độ dài, parts, replace) phải khớp mới trả script/storyboard/lời đọc.
 
-## 47. File đính kèm góp ý được lấy khỏi nháp lúc xếp việc
+## 49. File đính kèm góp ý được lấy khỏi nháp lúc xếp việc
 
 `run` với `fix` gọi `attach.take` NGAY khi xếp việc (để việc sau trong hàng đợi không lấy nhầm nháp mới). Việc lỗi hoặc bị dừng thì file nằm ở `dinh-kem/<lần gửi>/`, không về nháp: TW phải tải lại nếu gửi lại góp ý. Telegram `fix` chưa có đính kèm.

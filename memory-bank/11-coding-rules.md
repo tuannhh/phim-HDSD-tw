@@ -33,6 +33,9 @@ Các quy tắc riêng của dự án này:
   - `tools/steps/timeline.mjs`
   - `tools/steps/plan.mjs` (hàm `check`)
   - `skill/SKILL.md`
+  - `skill/TINH-NANG.md` nếu chỗ đổi liên quan phim giới thiệu tính năng mới
+- **Loại phim:** khác biệt giữa các loại phim khai báo trong `tools/kinds.mjs` và đọc qua `kindOf(film)`; không rải `if (film.kind === …)` mới khi một thuộc tính trong `KINDS` làm được. Đổi quy tắc phim tính năng (quy định quảng cáo, cấu trúc lời) thì sửa cùng lúc `skill/TINH-NANG.md`, `tools/ad-rules.mjs`, lời nhắc `featurePrompt` trong `tools/steps/script.mjs`. Phim cũ không có `kind` phải chạy y như trước (mặc định, khoá hình, khoá che).
+- **Chốt quảng cáo (phim tính năng):** đường mới nào dẫn tới render hoặc đẩy video lên (bước pipeline, lệnh CLI, nút Telegram) phải đi qua `render.video` / `publish*` hoặc gọi `adGate.assertClean` — không được có đường vòng qua chốt. Chỉ chặn loại phim có `adBlock`, không đụng nhánh HDSD.
 
 ## Giao diện
 

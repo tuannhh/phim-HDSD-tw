@@ -21,6 +21,9 @@ import * as youtube from './web/youtube.mjs';
 import * as thumb from './thumb.mjs';
 import * as ai from './ai.mjs';
 import * as versions from './versions.mjs';
+import { kindOf, brandFor, publishTitles } from './kinds.mjs';
+import * as adRules from './ad-rules.mjs';
+import { assertClean } from './ad-gate.mjs';
 
 const noop = () => {};
 
@@ -37,8 +40,8 @@ async function both(a, b, signal) {
 async function timeline(slug, { keepSlots = null, log = noop } = {}) {
   const film = films.get(slug);
   const brand = await assets.ensure(log);
-  const r = build(slug, { brand: { intro: brand.intro, outro: brand.outro }, src: film.video, keepSlots });
-  log(`Timeline: ${r.lines.length} câu, phim dài ${r.total.toFixed(1)} giây (cả intro/outro).`);
+  const r = build(slug, { brand: brandFor(film, brand), src: film.video, keepSlots });
+  log(`Timeline: ${r.lines.length} câu, phim dài ${r.total.toFixed(1)} giây (${kindOf(film).intro ? 'cả intro/outro' : 'cả outro'}).`);
   return r;
 }
 
@@ -79,7 +82,8 @@ export async function describe(slug, { signal } = {}) {
   const f = films.get(slug);
   const lines = script.speakable(slug).map((l) => l.text).join(' ');
   if (!lines.trim()) throw new Error('phim chưa có kịch bản');
-  const text = await ai.ask(`Viết mô tả ngắn (2–4 câu, tiếng Việt, giọng trang trọng của MISA, không emoji, không hashtag) cho video hướng dẫn sử dụng "${f.title}"${f.product ? ` của phần mềm ${f.product}` : ' của phần mềm MISA'} để đăng Vimeo và YouTube. Nội dung video: ${lines.slice(0, 3000)}\nChỉ trả về đoạn mô tả.`, { film: slug, signal });
+  const feature = kindOf(f).id === 'tinh-nang';
+  const text = await ai.ask(`Viết mô tả ngắn (2–4 câu, tiếng Việt, giọng trang trọng của MISA, không emoji, không hashtag) cho video ${feature ? 'giới thiệu tính năng mới' : 'hướng dẫn sử dụng'} "${f.title}"${f.product ? ` của phần mềm ${f.product}` : ' của phần mềm MISA'} để đăng Vimeo và YouTube.${feature ? ` Tuân thủ Luật Quảng cáo: nêu vấn đề tính năng giải quyết và lợi ích cho khách hàng; KHÔNG dùng từ tuyệt đối/phóng đại (${adRules.BANNED_LABELS.join(', ')}…), không đưa số liệu, tỷ lệ chưa có nguồn, không kêu gọi mua hàng.` : ''} Nội dung video: ${lines.slice(0, 3000)}\nChỉ trả về đoạn mô tả.`, { film: slug, signal });
   return String(text).trim().slice(0, 5000);
 }
 
@@ -107,6 +111,8 @@ export const make = (slug, { replan = false } = {}) => wrap(slug, async ({ log, 
   await prepare(slug, { log, signal, step });
   const p = P(slug);
   if (!exists(p.script)) { step('Viết kịch bản lời đọc'); await script.write(slug, { log, signal }); }
+  // phim tính năng: tên phim/lời đọc vi phạm quy định quảng cáo → dừng trước khi sinh giọng (chữ trên hình: AI phải sửa qua check)
+  assertClean(slug, { storyboard: false });
   const needPlan = replan || !exists(p.storyboard) || !(await check(slug, { log: noop })).ok;
   step(needPlan ? 'Sinh lời đọc + AI lập kế hoạch hình (song song)' : 'Sinh lời đọc');
   const tag = (k) => (l) => log(`${k} ${l}`);
@@ -124,6 +130,7 @@ export const make = (slug, { replan = false } = {}) => wrap(slug, async ({ log, 
 export const voiceFix = (slug) => wrap(slug, async ({ log, signal, step }) => {
   const p = P(slug);
   if (!exists(p.storyboard) || !exists(p.timeline)) throw new Error('Phim chưa dựng lần nào — bấm "Dựng phim" trước.');
+  assertClean(slug);
   const old = readJSON(p.timeline);
   const keepSlots = Object.fromEntries(old.lines.map((l) => [l.id, l.end - l.start]));
   step('Sinh lại lời đọc (chỉ câu đã đổi)');
@@ -153,6 +160,7 @@ export const aiFix = (slug, note, { action = 'fix', attachments = [] } = {}) => 
   }
   step('AI sửa theo góp ý');
   await fix(slug, note, { log, signal, attachments, sourceNote });
+  assertClean(slug); // AI sửa xong mà còn vi phạm → không sinh giọng, không render
   step('Sinh lời đọc (câu đã đổi)');
   await voice(slug, { log, signal });
   step('Dựng timeline');
@@ -192,6 +200,7 @@ const pubFile = (slug) => path.join(P(slug).dir, 'publish.json');
 
 export async function publishDrive(slug, { log, signal, step = noop }) {
   step('Đẩy lên Google Drive');
+  assertClean(slug, { what: 'đẩy lên Google Drive', publish: true });
   const { mp4, srt } = outFiles(slug);
   const f = films.get(slug);
   const rec = readJSON(pubFile(slug), {});
@@ -201,10 +210,11 @@ export async function publishDrive(slug, { log, signal, step = noop }) {
 }
 export async function publishVimeo(slug, { log, signal, step = noop }) {
   step('Đẩy lên Vimeo');
+  assertClean(slug, { what: 'đẩy lên Vimeo', publish: true });
   const { mp4 } = outFiles(slug);
   const f = films.get(slug);
   const rec = readJSON(pubFile(slug), {});
-  rec.vimeo = await vimeo.upload({ file: mp4, title: f.publish?.vimeoTitle || (f.product ? `${f.title} | ${f.product}` : f.title), description: f.publish?.vimeoDescription ?? '', privacy: f.publish?.vimeoPrivacy, thumbnail: thumbOf(slug), prev: rec.vimeo ?? {}, log, signal });
+  rec.vimeo = await vimeo.upload({ file: mp4, title: f.publish?.vimeoTitle || publishTitles(f).vimeo, description: f.publish?.vimeoDescription ?? '', privacy: f.publish?.vimeoPrivacy, thumbnail: thumbOf(slug), prev: rec.vimeo ?? {}, log, signal });
   writeJSON(pubFile(slug), rec);
   return rec.vimeo;
 }
@@ -212,12 +222,13 @@ const thumbOf = (slug) => (thumb.has(slug) ? thumb.thumbPath(slug) : null);
 /** YouTube không cho thay file video → mỗi lần đẩy là một video mới; bản ghi giữ cả các lần trước (để TW biết link cũ) */
 export async function publishYoutube(slug, { log, signal, step = noop }) {
   step('Đẩy lên YouTube');
+  assertClean(slug, { what: 'đẩy lên YouTube', publish: true });
   const { mp4 } = outFiles(slug);
   const f = films.get(slug);
   const p = f.publish ?? {};
   const rec = readJSON(pubFile(slug), {});
   const r = await youtube.upload({
-    file: mp4, title: p.youtubeTitle || p.vimeoTitle || (f.product ? `${f.title} | ${f.product}` : f.title),
+    file: mp4, title: p.youtubeTitle || (kindOf(f).id === 'hdsd' ? p.vimeoTitle : '') || publishTitles(f).youtube, // phim tính năng: tiêu đề YouTube khác mẫu Vimeo
     description: p.youtubeDescription || p.vimeoDescription || '', privacy: p.youtubePrivacy, thumbnail: thumbOf(slug), log, signal,
   });
   rec.youtube = { ...r, previous: [...(rec.youtube ? [{ id: rec.youtube.id, link: rec.youtube.link, uploadedAt: rec.youtube.uploadedAt }] : []), ...(rec.youtube?.previous ?? [])].slice(0, 10) };

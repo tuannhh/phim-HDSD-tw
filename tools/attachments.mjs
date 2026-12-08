@@ -1,4 +1,4 @@
-// File đính kèm khi góp ý cho AI sửa phim (1.2.5):
+// File đính kèm khi góp ý cho AI sửa phim (1.3.0):
 //   - ảnh (png/jpg/webp/svg): AI mở ra xem; muốn hiện trong phim thì dùng ở thẻ chữ ("image": "att/<...>"), ví dụ avatar mascot
 //   - video: bản quay màn hình mới THAY CHO một file quay cũ của phim (ứng dụng ghép + phân tích lại, AI sửa lại các câu
 //     dùng đoạn đó), hoặc chỉ để AI xem tham khảo.

@@ -1,5 +1,5 @@
 <script setup>
-// Đính kèm file khi góp ý cho AI (1.2.5): ảnh (mascot, logo, sơ đồ… để AI xem và chèn vào phim)
+// Đính kèm file khi góp ý cho AI (1.3.0): ảnh (mascot, logo, sơ đồ… để AI xem và chèn vào phim)
 // hoặc video quay màn hình mới (thay cho một file quay cũ, hoặc chỉ để AI xem tham khảo).
 // File tải lên nằm ở "nháp" của phim cho tới khi bấm Gửi AI sửa. v-model: { <tên file video>: <tên file quay cũ được thay> | '' }
 import { computed, reactive, ref, watch } from 'vue';

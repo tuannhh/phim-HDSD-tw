@@ -1,4 +1,4 @@
-// Bước "thay bản quay màn hình" (1.2.5): TW gửi góp ý kèm video quay lại để THAY CHO một (vài) file quay cũ.
+// Bước "thay bản quay màn hình" (1.3.0): TW gửi góp ý kèm video quay lại để THAY CHO một (vài) file quay cũ.
 //   1. ghi film.replace { <tên file cũ>: <file mới> } → ingest ghép lại video nguồn với bản mới, analyze phân tích lại
 //   2. mọi mốc thời gian nguồn trong storyboard nằm SAU đoạn bị thay được dời theo độ dài mới (máy làm, không cần AI);
 //      mốc nằm TRONG đoạn bị thay giữ vị trí tương đối (kẹp trong độ dài mới) — AI phải xem lại các câu này

@@ -1,5 +1,5 @@
 <script setup>
-// Lịch sử bản dựng (1.2.5): mỗi lần dựng xong là một bản, mới → cũ. Xem lại bản cũ ngay trên trình phát,
+// Lịch sử bản dựng (1.3.0): mỗi lần dựng xong là một bản, mới → cũ. Xem lại bản cũ ngay trên trình phát,
 // "Dùng bản này" để bản cũ thành phim chính (file đầu ra + trạng thái lời/kế hoạch hình/giọng quay về bản đó).
 import { computed, ref } from 'vue';
 import MButton from './mds/MButton.vue';

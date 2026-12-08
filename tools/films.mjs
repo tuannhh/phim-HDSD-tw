@@ -7,6 +7,7 @@ import { projectsDir, dataDir } from './config.mjs';
 import { logoFor } from './assets.mjs';
 import * as voices from './voices.mjs';
 import { cleanMask } from './mask.mjs';
+import { KINDS, DEFAULT_KIND, kindOf } from './kinds.mjs';
 import { MODES as THUMB_MODES } from './thumb.mjs';
 
 const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
@@ -34,10 +35,11 @@ export const YT_PRIVACY = ['public', 'unlisted', 'private'];
 /** nền phía sau thẻ tóm tắt/các bước/lưu ý: light = phủ trắng nhẹ (vẫn thấy giao diện), none = không phủ, strong = phủ đậm + làm nhoè (bản cũ) */
 export const BACKDROPS = ['light', 'none', 'strong'];
 
-/** chuẩn hoá các trường form; partial=true khi sửa một phần */
-function clean(input, partial = false) {
+/** chuẩn hoá các trường form; partial=true khi sửa một phần. kind: loại phim (chọn lúc tạo, không đổi khi sửa) */
+function clean(input, partial = false, kind = DEFAULT_KIND) {
   const o = {};
   const has = (k) => input[k] !== undefined || !partial;
+  const K = KINDS[kind] ?? KINDS[DEFAULT_KIND];
   if (has('product')) o.product = str(input.product, 80); // không bắt buộc: trống thì intro chỉ hiện tên phim, phim xuất vào thư mục "Khac"
   if (has('title')) { o.title = str(input.title, 150); if (!o.title) throw bad('Nhập tên phim.'); }
   if (has('sourcePath')) {
@@ -57,6 +59,8 @@ function clean(input, partial = false) {
   if (has('helpUrl')) { o.helpUrl = str(input.helpUrl, 1000); if (o.helpUrl && !/^https?:\/\/[^\s]+$/i.test(o.helpUrl)) throw bad('Link trang help phải bắt đầu bằng http:// hoặc https://'); }
   if (has('size')) o.size = input.size === 'source' ? 'source' : 'fhd';
   if (has('scriptText')) o.scriptText = String(input.scriptText ?? '').slice(0, 100000);
+  // phim tính năng mới: release note / mô tả tính năng TW dán vào để AI viết lời (steps/script.mjs)
+  if (has('featureNote')) o.featureNote = K.id === 'tinh-nang' ? String(input.featureNote ?? '').slice(0, 20000) : '';
   if (has('logoUrl')) { o.logoUrl = str(input.logoUrl, 1000); if (o.logoUrl && !/^https?:\/\//i.test(o.logoUrl) && !path.isAbsolute(o.logoUrl)) throw bad('Logo: nhập link ảnh (https://…) hoặc đường dẫn file trên máy.'); }
   if (has('voice')) {
     o.voice = voices.migrate(str(input.voice || 'nu', 120));
@@ -69,10 +73,10 @@ function clean(input, partial = false) {
     o.options = {
       dataTag: bool(x.dataTag, true),
       subtitles: ['none', 'srt', 'burn'].includes(x.subtitles) ? x.subtitles : 'none',
-      music: bool(x.music, false),
+      music: K.music ? bool(x.music, false) : false, // phim tính năng mới: không dùng nhạc nền
       musicVolume: Math.min(0.3, Math.max(0.02, +x.musicVolume || 0.08)),
       backdrop: BACKDROPS.includes(x.backdrop) ? x.backdrop : 'light',
-      mask: cleanMask(x.mask),
+      mask: cleanMask(x.mask, K.id),
     };
   }
   if (input.pronounce !== undefined) {
@@ -111,7 +115,7 @@ export function summary(slug) {
   const f = readJSON(p.film, null);
   if (!f) return null;
   const st = readJSON(path.join(p.dir, 'status.json'), {});
-  return { slug, title: f.title, product: f.product, updatedAt: f.updatedAt, createdAt: f.createdAt, state: st.state ?? 'draft', step: st.step ?? null, error: st.error ?? null, output: st.output ?? null, renderedAt: st.renderedAt ?? null, duration: st.duration ?? null };
+  return { slug, kind: kindOf(f).id, title: f.title, product: f.product, updatedAt: f.updatedAt, createdAt: f.createdAt, state: st.state ?? 'draft', step: st.step ?? null, error: st.error ?? null, output: st.output ?? null, renderedAt: st.renderedAt ?? null, duration: st.duration ?? null };
 }
 
 export function get(slug) {
@@ -122,8 +126,16 @@ export function get(slug) {
   return f;
 }
 
+/** loại phim lúc tạo: thiếu = HDSD; loại lạ → lỗi (không lặng lẽ dựng nhầm nhánh) */
+function kindIn(v) {
+  if (v === undefined || v === null || v === '') return DEFAULT_KIND;
+  if (!KINDS[v]) throw bad(`Loại phim không đúng (chọn một trong: ${Object.values(KINDS).map((k) => k.label).join(', ')}).`);
+  return v;
+}
+
 export function create(input) {
-  const o = clean(input);
+  const kind = kindIn(input.kind);
+  const o = { kind, ...clean(input, false, kind) };
   fs.mkdirSync(projectsDir(), { recursive: true });
   let slug = slugify(o.title).slice(0, 50);
   for (let i = 2; exists(path.join(projectsDir(), slug)); i++) slug = `${slugify(o.title).slice(0, 46)}-${i}`;
@@ -138,7 +150,9 @@ export function create(input) {
 
 export function update(slug, input) {
   const f = get(slug);
-  const o = clean(input, true);
+  // loại phim chọn lúc tạo, không đổi được (mỗi loại một nhánh pipeline: kịch bản, kế hoạch hình đã lập theo loại cũ)
+  if (input.kind !== undefined && input.kind !== kindOf(f).id) throw bad('Không đổi được loại phim sau khi đã tạo. Tạo phim mới với loại phim cần dùng.');
+  const o = clean(input, true, kindOf(f).id);
   const next = { ...f, ...o, updatedAt: new Date().toISOString() };
   // đổi sản phẩm → logo tự theo sản phẩm mới (trừ khi TW đã chỉ logo riêng)
   if ((o.product !== undefined && o.product !== f.product) || (o.logoUrl !== undefined && !o.logoUrl)) {

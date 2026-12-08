@@ -6,6 +6,8 @@
 //   (film.scriptPath + film.scriptFile) thì chỉ lấy kịch bản ở đó.
 // Video chuẩn (H.264, khung hình đều, yuv420p) dùng thẳng, không chép; video khác chuẩn hoặc nhiều video được
 // chuyển một lần sang H.264 30 fps (GOP ngắn để Remotion tua nhanh).
+// Phim giới thiệu tính năng mới (kinds.images) nhận thêm ẢNH chụp màn hình (png/jpg/webp, kể cả ảnh xuất từ Figma): mỗi ảnh thành
+// một đoạn hình tĩnh IMAGE_SECONDS giây, ghép chung với video theo tên/thứ tự nhập → các bước sau (phân tích, AI, render) giữ nguyên.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -14,8 +16,14 @@ import * as drive from '../web/drive.mjs';
 import { dataDir } from '../config.mjs';
 import { sheetNames } from '../xlsx.mjs';
 import { resolveSheets } from './script.mjs';
+import { kindOf } from '../kinds.mjs';
 
 const VIDEO = /\.(mp4|mov|mkv|webm|avi|m4v)$/i;
+export const IMAGE = /\.(png|jpe?g|webp)$/i;
+/** mỗi ảnh chụp màn hình thành đoạn hình tĩnh dài chừng này (AI dùng "hold"/camera để trình bày, timeline tự giữ khung) */
+export const IMAGE_SECONDS = 5;
+/** khung khi nguồn bắt đầu bằng ảnh (ảnh Figma có cỡ tuỳ ý): Full HD, ảnh thu vừa khung, viền trắng như nền phim */
+export const IMAGE_FRAME = [1920, 1080];
 export const SCRIPT_FILE = /\.(xlsx|xls|docx|txt|md|csv|srt|pdf)$/i;
 const bad = (msg, hint) => Object.assign(new Error(msg), { status: 400, hint });
 
@@ -91,20 +99,29 @@ async function single(main, p, { log, signal }) {
   return out;
 }
 
-/** nhiều video: ghép lần lượt thành một (khung theo video đầu, video khác cỡ thì thu vừa + viền đen). Trả { path, parts } */
+/** nhiều video (và/hoặc ảnh): ghép lần lượt thành một (khung theo video đầu, video khác cỡ thì thu vừa + viền đen;
+ *  ảnh thành đoạn tĩnh IMAGE_SECONDS giây, viền trắng; nguồn bắt đầu bằng ảnh thì khung Full HD). Trả { path, parts } */
 async function join(list, p, { log, signal }) {
   const infos = [];
-  for (const f of list) infos.push(await probe(f));
-  const W = infos[0].width - (infos[0].width % 2), H = infos[0].height - (infos[0].height % 2);
+  for (const f of list) {
+    const i = await probe(f);
+    if (IMAGE.test(f)) i.duration = IMAGE_SECONDS;
+    if (!i.width || !i.height || !(i.duration > 0)) throw bad(`Không đọc được file "${path.basename(f)}".`, 'File có thể hỏng hoặc chưa tải xong; mở thử bằng trình xem ảnh/video rồi chép lại.');
+    infos.push(i);
+  }
+  const [w0, h0] = IMAGE.test(list[0]) ? IMAGE_FRAME : [infos[0].width, infos[0].height];
+  const W = w0 - (w0 % 2), H = h0 - (h0 % 2);
   let t = 0;
-  const parts = list.map((f, i) => { const s = { name: path.basename(f), start: +t.toFixed(2), end: +(t + infos[i].duration).toFixed(2) }; t += infos[i].duration; return s; });
+  const parts = list.map((f, i) => { const s = { name: path.basename(f), start: +t.toFixed(2), end: +(t + infos[i].duration).toFixed(2), ...(IMAGE.test(f) ? { image: true } : {}) }; t += infos[i].duration; return s; });
   const out = path.join(p.source, 'screen-ghep.mp4');
   const stamp = stampOf(list);
   if (readJSON(path.join(p.source, 'convert.json'), {}).stamp !== stamp || !exists(out)) {
-    log(`Ghép ${list.length} video thành một (khung ${W}×${H}, 30 fps)…`);
-    const chains = list.map((_, i) => `[${i}:v]fps=30,scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v${i}]`);
+    const nImg = list.filter((f) => IMAGE.test(f)).length, nVid = list.length - nImg;
+    log(`Ghép ${[nVid ? `${nVid} video` : '', nImg ? `${nImg} ảnh (mỗi ảnh ${IMAGE_SECONDS} giây)` : ''].filter(Boolean).join(' + ')} thành một (khung ${W}×${H}, 30 fps)…`);
+    const chains = list.map((f, i) => `[${i}:v]fps=30,scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=${IMAGE.test(f) ? 'white' : 'black'},setsar=1,format=yuv420p${IMAGE.test(f) ? `,trim=duration=${IMAGE_SECONDS},setpts=PTS-STARTPTS` : ''}[v${i}]`);
     const filter = `${chains.join(';')};${list.map((_, i) => `[v${i}]`).join('')}concat=n=${list.length}:v=1:a=0[v]`;
-    await mustRun('ffmpeg', ['-v', 'error', '-stats', '-y', ...list.flatMap((f) => ['-i', f]), '-filter_complex', filter, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '60', '-an', out], { onLine: ffLog(log), signal });
+    const inputs = list.flatMap((f) => (IMAGE.test(f) ? ['-loop', '1', '-framerate', '30', '-t', String(IMAGE_SECONDS), '-i', f] : ['-i', f]));
+    await mustRun('ffmpeg', ['-v', 'error', '-stats', '-y', ...inputs, '-filter_complex', filter, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '60', '-an', out], { onLine: ffLog(log), signal });
     writeJSON(path.join(p.source, 'convert.json'), { stamp });
   }
   return { path: out, parts };
@@ -117,12 +134,15 @@ export async function ingest(slug, { log = console.log, signal } = {}) {
   const src = String(film.sourcePath ?? '').trim();
   const up = path.join(p.source, 'upload');
   const uploads = exists(up) ? walk(up) : []; // tệp tải lên qua form
-  if (!src && !uploads.some((f) => VIDEO.test(f))) throw bad('Chưa nhập nguồn phim (thư mục trên máy hoặc link Google Drive).');
+  // phim tính năng mới: nguồn là video và/hoặc ảnh chụp màn hình; phim HDSD: chỉ video
+  const images = kindOf(film).images;
+  const isMedia = (f) => VIDEO.test(f) || (images && IMAGE.test(f));
+  if (!src && !uploads.some(isMedia)) throw bad('Chưa nhập nguồn phim (thư mục trên máy hoặc link Google Drive).');
   const files = src ? await collect(src, path.join(p.source, 'drive'), { log, signal, what: 'nguồn quay màn hình' }) : [];
 
-  // video: lọc theo tên file đã nhập (nếu có), cộng video tải lên qua form
-  const found = [...pick(files.filter((f) => VIDEO.test(f)), film.sourceFile, { what: 'video', where: 'thư mục nguồn quay' }), ...uploads.filter((f) => VIDEO.test(f)).sort(natural)];
-  if (!found.length) throw bad('Không tìm thấy video quay màn hình (mp4, mov, mkv, webm) trong nguồn.');
+  // video (+ ảnh): lọc theo tên file đã nhập (nếu có), cộng file tải lên qua form
+  const found = [...pick(files.filter(isMedia), film.sourceFile, { what: images ? 'video/ảnh' : 'video', where: 'thư mục nguồn quay' }), ...uploads.filter(isMedia).sort(natural)];
+  if (!found.length) throw bad(images ? 'Không tìm thấy video quay màn hình (mp4, mov, mkv, webm) hay ảnh chụp màn hình (png, jpg, webp) trong nguồn.' : 'Không tìm thấy video quay màn hình (mp4, mov, mkv, webm) trong nguồn.');
   // bản quay mới TW gửi kèm góp ý thay cho file cùng tên (steps/swap.mjs); file thay mang đúng tên cũ nên tên đoạn giữ nguyên
   const rep = film.replace ?? {};
   const videos = found.map((f) => {
@@ -133,13 +153,13 @@ export async function ingest(slug, { log = console.log, signal } = {}) {
     return f;
   });
   let videoPath, parts = null;
-  if (videos.length === 1) videoPath = await single(videos[0], p, { log, signal });
+  if (videos.length === 1 && !IMAGE.test(videos[0])) videoPath = await single(videos[0], p, { log, signal });
   else ({ path: videoPath, parts } = await join(videos, p, { log, signal }));
   const v = await probe(videoPath);
 
   film.video = { path: videoPath, original: videos.length === 1 ? videos[0] : videoPath, ...(parts ? { parts } : {}), width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100 };
   writeJSON(p.film, film);
-  if (parts) log(`Video ghép từ ${parts.length} file: ${parts.map((x) => `${x.name} (${x.start}–${x.end}s)`).join(', ')}`);
+  if (parts) log(`Video ghép từ ${parts.length} file: ${parts.map((x) => `${x.name}${x.image ? ' [ảnh]' : ''} (${x.start}–${x.end}s)`).join(', ')}`);
   else log(`Video: ${path.basename(videos[0])} · ${v.width}×${v.height} · ${v.duration.toFixed(1)} giây`);
   await gatherScripts(slug, files, { log, signal });
   return film.video;

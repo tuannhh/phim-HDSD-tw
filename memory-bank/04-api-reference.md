@@ -11,14 +11,14 @@
 | GET | /api/auth[?fresh=1] | trạng thái đăng nhập Claude Code `{ installed, loggedIn, email, org, plan, method, expires }` |
 | POST | /api/auth/login | mở cửa sổ `claude auth login` trên máy |
 | GET | /api/meta | sản phẩm, giọng, giọng mặc định, vùng miền, kích thước, quyền xem Vimeo, trạng thái kết nối |
-| GET / POST | /api/films | danh sách / tạo phim |
+| GET / POST | /api/films | danh sách (mỗi phim có `kind`) / tạo phim (`kind`: `hdsd` mặc định \| `tinh-nang`; loại lạ → 400) |
 | POST | /api/script-sheets | `{ slug?, sourcePath, scriptPath, scriptFile }` → `{ files: [{ name, sheets: [{ name, hidden }] \| null, error? }] }`: tên sheet của file Excel kịch bản, tìm như bước dựng phim (`ingest.listSheets`). Không gọi AI; link Drive chỉ tải file kịch bản vào `<dataDir>/cache/sheets/` |
-| GET / PUT / DELETE | /api/films/:slug | chi tiết (filmDetail, có `versions` (mới → cũ), `pending` { changed, labels, action: voice\|replan } hoặc null, `attachDraft`, `recordings` (tên các file quay), `maskStale`: lựa chọn che đã đổi sau khi AI đặt vùng che; `scriptSource`: `help` khi kịch bản do AI viết từ trang help) / sửa / chuyển vào thùng rác |
+| GET / PUT / DELETE | /api/films/:slug | chi tiết (filmDetail, có `film.kind`, `versions` (mới → cũ), `pending` { changed, labels, action: voice\|replan } hoặc null, `attachDraft`, `recordings` (tên các file quay), `maskStale`: lựa chọn che đã đổi sau khi AI đặt vùng che; `scriptSource`: `help` khi kịch bản do AI viết từ trang help) / sửa / chuyển vào thùng rác |
 | PUT | /api/films/:slug/script | `{ lines:[{id,text,say?}], pronounce? }` |
 | POST | /api/films/:slug/run | `{ action: make\|replan\|script\|voice\|fix\|remask\|render\|drive\|vimeo\|youtube\|thumb, note?, mode?, attachments?: [{ name, replace? }] }` (attachments chỉ dùng với fix; file nháp được chuyển khỏi nháp NGAY lúc xếp việc) (remask = AI che lại theo lựa chọn che mới, dùng `aiFix` với góp ý tự sinh; thumb = cập nhật ảnh thumbnail cho video đã đẩy Vimeo/YouTube) → job; 409 nếu phim đã có việc |
 | POST / PUT / DELETE | /api/films/:slug/voice-upload | voice thu sẵn: tải file lên (≤ 500 MB, tự cắt theo câu) / `{auto:true}` hoặc `{cuts}` / xoá và quay về VieNeu (`tools/steps/voice-upload.mjs`) |
 | POST / DELETE | /api/films/:slug/thumbnail[?name=] · /thumbnail/frame `{t}` \| `{intro:true}` | ảnh thumbnail → JPEG 1280×720 ≤ 2 MB (`tools/thumb.mjs`), đồng thời ghi `publish.thumbMode`: tải ảnh (≤ 10 MB) → `upload`; khung giây t → `frame` + `thumbAt`; `{intro:true}` → `intro` (chụp ngay nếu đã có video); DELETE → `none` |
-| POST | /api/films/:slug/upload?kind=script\|source\|logo\|music&name= | body là nội dung file (giới hạn 50 MB / 8 GB / 10 MB / 60 MB) |
+| POST | /api/films/:slug/upload?kind=script\|source\|logo\|music&name= | body là nội dung file (giới hạn 50 MB / 8 GB / 10 MB / 60 MB). Phim tính năng: `source` nhận cả ảnh png/jpg/webp (`ingest.IMAGE`) |
 | DELETE | /api/films/:slug/upload?name= | gỡ file đã tải lên |
 | GET | /api/films/:slug/file?p=video\|logo\|music\|stills/s_X.jpg\|voice/<id>[&dl=1] | hỗ trợ Range |
 | GET | /api/films/:slug/video/<tên phim>.mp4[?dl=1] | video thành phẩm; tên trong đường dẫn + `content-disposition` = tên phim (nút tải của trình phát video không ra "file") |
@@ -60,13 +60,15 @@
 
 ## CLI — `node tools/phim.mjs`
 
-`list`, `new`, `assets`, và `<mã> make [--replan] | script [tw|help] | voicefix | fix "…" [--kem <file>]… [--thay <file quay cũ>=<file mới>]… | ban-dung | dung-ban <id> | render | publish drive|vimeo | ingest | analyze | voice | plan | timeline | check | stills … | frame t [x,y,w,h] | status`.
+`list`, `new [--kind hdsd\|tinh-nang]`, `assets`, và `<mã> make [--replan] | script [tw|help] | voicefix | fix "…" [--kem <file>]… [--thay <file quay cũ>=<file mới>]… | ban-dung | dung-ban <id> | render | publish drive|vimeo | ingest | analyze | voice | plan | timeline | check | stills … | frame t [x,y,w,h] | status`.
 
 Khác: `node tools/doctor.mjs [--fix]`, `node tools/autostart.mjs status|on|off|boot-on|boot-off|restart`.
 
 ## Telegram (`tools/web/telegram.mjs`)
 
 - Liên kết: gửi `/start <mã 6 số>`. Chỉ chat đã liên kết mới điều khiển được bot.
-- Lệnh: `/phim`, `/moi` (từng bước, hoặc một dòng "Sản phẩm | Tên phim | nguồn | help"), `/trangthai`, `/dung`, `/giup`.
+- Lệnh: `/phim`, `/moi`, `/trangthai`, `/dung`, `/giup`.
+- `/moi` từng bước, **rẽ nhánh theo loại phim**: chọn loại (`n:type:<id>`) → sản phẩm → tên phim (phim tính năng nhắc cách đặt tên) → nguồn (lời nhắc theo loại; phim tính năng nhận cả ảnh) → (phim tính năng) release note, bỏ qua `n:note:-` → link help → giọng → phụ đề (`n:subs:none\|burn\|srt`) → xác nhận (hiện loại, mặc định của loại). `/moi` một dòng "Sản phẩm | Tên phim | nguồn | help" luôn tạo phim HDSD.
+- Danh sách phim ghi "[Tính năng] " trước tên phim tính năng; thẻ phim có dòng "Loại phim".
 - Nút trên mỗi phim: dựng, gửi phim (nén ≤ 49 MB), góp ý sửa, đổi giọng, kịch bản, đẩy Drive, đẩy Vimeo, đẩy YouTube.
 - `callback_data` dùng hash 8 ký tự của slug.
