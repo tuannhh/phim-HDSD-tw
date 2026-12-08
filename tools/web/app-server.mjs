@@ -3,6 +3,7 @@
 // - Chống trang web lạ gọi API (CSRF/DNS rebinding): kiểm Host, kiểm Origin, và mọi lệnh ghi phải có header "x-phim: 1".
 // - Việc nặng vào hàng đợi (tools/jobs.mjs), mỗi lúc chạy một việc.
 // - Bí mật (token Telegram/Vimeo, OAuth Google) chỉ nằm trong thư mục cấu hình, không bao giờ trả về trình duyệt.
+import '../win-hide.mjs'; // PHẢI đứng đầu: chương trình con trên Windows mặc định ẩn cửa sổ (bẫy #44)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

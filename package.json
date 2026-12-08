@@ -1,6 +1,6 @@
 {
   "name": "phim-hdsd-tw",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "private": true,
   "description": "TW Film Agent: ứng dụng chạy trên máy để đội Technical Writer MISA dựng phim hướng dẫn sử dụng từ bản quay màn hình + kịch bản",
   "type": "module",
