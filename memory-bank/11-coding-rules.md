@@ -47,6 +47,16 @@ Các quy tắc riêng của dự án này:
 - **Phản hồi thao tác:** mọi thao tác phải có loading hoặc toast. Việc dài thì theo dõi qua JobBar.
 - **Trước khi báo xong:** chạy `npm run build:web`, mở http://localhost:4720, bấm và hover thật trên giao diện.
 
+## Nhánh, kênh Beta và bản chính thức
+
+Áp dụng cho MỌI nhánh loại phim (HDSD, Giới thiệu tính năng mới, PR, Sự kiện…):
+
+1. Làm trên nhánh riêng của loại phim (ví dụ `hdsd/…`, `tinh-nang/…`), không làm thẳng trên `main`.
+2. Xong và qua test → gộp vào nhánh `beta`, nâng số bản RC (`1.3.0-rc.1`, `-rc.2`…), phát hành **Pre-release** trên GitHub. Bản Beta chỉ máy cài bản Beta nhận.
+3. TW dùng thử bản Beta ổn → gộp `beta` vào `main`, bỏ hậu tố RC (`1.3.0`), phát hành release thường (Latest) cho bản chính thức.
+4. Không phát hành chính thức thẳng từ nhánh loại phim; không đổi số bản chính thức (1.2.x) cho tính năng đang thử.
+5. Mỗi lần phát hành, ghi chú theo nhóm `### Tính năng mới` / `### Cải tiến` / `### Sửa lỗi` (thêm `### Lưu ý` khi cần) — ứng dụng hiện nguyên văn cho người dùng.
+
 ## Hoàn tất một thay đổi
 
 - Chạy `node --check` cho các file `.mjs` đã sửa, build web, chạy lệnh CLI liên quan trên phim mẫu.

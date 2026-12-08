@@ -35,9 +35,32 @@
   9. ISCC với `/DFfmpegSrc /DVieneuSrc /DHfSrc /DNodeSrc /DNodeVer /DGitSrc /DGitVer` (và bản Remotion, ffmpeg, tag VieNeu cho trang chào). Bộ cài ~0,9 GB.
 - Phát hành: GitHub Releases của repo (đang **công khai** — tự cập nhật hỏi API GitHub không cần đăng nhập; repo chuyển riêng tư thì máy TW báo "Chưa có bản phát hành"), tag `v<version>` trỏ đúng commit đã đóng gói. `gh release create --target` cần mã commit đầy đủ (mã rút gọn báo lỗi 422). Đính kèm: bộ cài `.exe`, `update.json`, gói app, gói modules (bắt buộc kèm khi lockHash khác bản trước; kèm luôn cho chắc). Ghi chú phát hành (Markdown) hiện trong ứng dụng ở Thiết lập › Phiên bản và cập nhật. v1.0.0 (fff1559) chưa kèm ffmpeg/VieNeu; từ v1.1.0 kèm sẵn; từ v1.2.0 có tự cập nhật, kèm Node.js + MinGit (máy không cần winget) và OAuth client Google. Bộ cài 1.2.0: 793 MB (Node.js v26.13.1, MinGit 2.56.1.2, ffmpeg 9.1, VieNeu v3.8.6, Remotion 4.0.290); gói app 7,3 MB, gói modules 147 MB. Đã phát hành v1.2.0 (04/12, tag trỏ da04d3c).
 
+## Kênh phát hành: Beta và chính thức (từ 1.3.0-rc.1, `tools/channel.mjs`)
+
+- Kênh suy ra từ số phiên bản trong `package.json`: có hậu tố `-rc.N` (ví dụ `1.3.0-rc.1`) là **beta**, còn lại là **stable** (chính thức). Biến `PHIM_CHANNEL=stable|beta` ghi đè (để test).
+- Mỗi kênh có định danh riêng nên TW cài **song song** hai bản, dữ liệu cấu hình, cổng, tác vụ chạy nền không đụng nhau:
+
+  | | Chính thức (giữ nguyên định danh cũ) | Beta |
+  |---|---|---|
+  | Tên | TW Film Agent | TW Film Agent Beta |
+  | Cổng | 4720 | 4725 |
+  | Thư mục cấu hình | `~/.config/phim-hdsd-tw` | `~/.config/phim-hdsd-tw-beta` |
+  | Tác vụ khi bật máy | "Phim HDSD TW" | "TW Film Agent Beta" |
+  | Mục tự mở khi đăng nhập | `phim-hdsd-tw.vbs` | `tw-film-agent-beta.vbs` |
+  | AppId Inno Setup | 94115128-44C9-498C-9A61-E7A392A68EC9 | 6F1D0C52-6A4B-4C1E-9E0B-2B7E5B1C8B21 |
+  | Thư mục cài mặc định | `TWFilmAgent` | `TWFilmAgentBeta` |
+  | Bộ cài | `TWFilmAgent-Setup-<bản>.exe` | `TWFilmAgent-Beta-Setup-<bản>.exe` |
+
+- `start.cmd` đọc cổng bằng `node tools\channel.mjs port`. `autostart.mjs` chỉ dừng máy chủ đang nghe đúng cổng của kênh mình hoặc tiến trình có ROOT/CONF_DIR của mình (bẫy #50).
+- Tự cập nhật theo kênh: đọc `GET /repos/<repo>/releases?per_page=50`, giữ release cùng kênh (`channelOf`: pre-release + tag `-rc.N` → beta; release thường, tag không hậu tố → stable; bản nháp và tag khác bỏ qua). So bản theo semver có RC (`1.3.0 > 1.3.0-rc.9`, `rc.10 > rc.9`). `update.json` có `channel`; gói khác kênh bị từ chối (thiếu `channel` = stable). Máy 1.2.4 trở về trước hỏi `releases/latest` — GitHub không bao giờ trả pre-release ở đó, nên bản chính thức cũ không bao giờ nhận nhầm bản Beta.
+- "Có gì mới": máy chủ trả `changes` = ghi chú của **mọi** bản cùng kênh mới hơn bản đang dùng (tối đa 10). Giao diện hiện hộp "Có bản mới X" một lần cho mỗi bản (nhớ theo kênh trong localStorage) và mục "Có gì mới so với bản … đang dùng" ở Thiết lập › Phiên bản.
+- Ghi chú phát hành viết Markdown theo nhóm, giao diện tô màu theo tiêu đề: `### Tính năng mới`, `### Cải tiến`, `### Sửa lỗi`, `### Lưu ý`.
+- Thử không cần GitHub: `PHIM_UPDATE_FEED` thêm được `releases.json` = `[{ version, notes, publishedAt }]` để giả lập nhiều bản.
+- Phát hành Beta: `npm run build:installer` (kênh tự theo số bản), rồi `gh release create v<bản>-rc.N --prerelease --target <mã commit đầy đủ>`. Lên chính thức: gộp `beta` vào `main`, bỏ hậu tố (`1.3.0`), phát hành release thường (Latest).
+
 ## Tự cập nhật (`tools/updater.mjs`, `tools/apply-update.mjs`)
 
-- Máy chủ hỏi `releases/latest` 20 giây sau khi mở rồi 6 giờ một lần (chỉ đọc, không tự tải); có bản mới thì nút "Tính năng mới" (loa) trên header có chấm đỏ, bấm vào mở Thiết lập › Phiên bản và cập nhật.
+- Máy chủ hỏi danh sách release của kênh mình (bản ≤ 1.2.4: `releases/latest`) 20 giây sau khi mở rồi 6 giờ một lần (chỉ đọc, không tự tải); có bản mới thì nút "Tính năng mới" (loa) trên header có chấm đỏ, bấm vào mở Thiết lập › Phiên bản và cập nhật.
 - Chỉ bản cài (không có `.git`) mới cập nhật; máy phát triển (`mode: git`) chỉ xem. Cần bộ cài đầy đủ khi `vieneuTag` đổi hoặc bản đang dùng < `minFrom` (nút tải bộ cài).
 - Bấm Cập nhật → việc `update` trong hàng đợi (từ chối khi có việc khác): `jobs.lock()` không nhận việc mới; tải gói vào `<ứng dụng>/.cap-nhat/tai` (kiểm kích thước + SHA-256, lần sau dùng lại gói đúng), kiểm ổ trống, giải nén vào `.cap-nhat/<bản>` (và `modules-<bản>` nếu lock đổi), ghi `plan.json`, chép `apply-update.mjs` ra `.cap-nhat/apply.mjs`, mở nó bằng WMI `Win32_Process.Create` (ngoài job object của Task Scheduler — tác vụ dừng thì Windows tắt cả cây tiến trình), rồi `process.exit(0)` sau 1,5 giây.
 - `apply-update.mjs` (chỉ dùng thư viện có sẵn của Node, không import file ứng dụng): chờ máy chủ cũ nhả cổng; chuyển file cũ (danh sách `.app-files.txt` cũ + mới) và cả thư mục `web/dist` vào `.cap-nhat/backup-<bản cũ>`, đưa file mới vào; không bao giờ đụng `data/ output/ hf-cache/ VieNeu-TTS/ bin/`; mở lại theo cách đang chạy (`PHIM_BOOT` → `schtasks /run`, `PHIM_AUTOSTART` + .vbs → wscript, còn lại → node ẩn, log `.cap-nhat/server.log`); chờ `/api/health` trả đúng bản mới (tối đa 2 phút; máy chủ tự mở thoát sớm thì biết ngay). Không lên → trả lại file cũ, mở lại bản cũ. Ghi `CONF_DIR/cap-nhat.json` và `.cap-nhat/apply.log`; thành công thì sửa `DisplayVersion` trong khoá gỡ cài đặt (chỉ khi `InstallLocation` trùng thư mục ứng dụng).
@@ -67,15 +90,16 @@
 
 | Biến | Ý nghĩa |
 |---|---|
-| PORT | Cổng máy chủ, mặc định 4720 |
-| PHIM_CONFIG_DIR | Thư mục cấu hình và mã bí mật, mặc định `~/.config/phim-hdsd-tw` |
+| PORT | Cổng máy chủ, mặc định 4720 (Beta: 4725) |
+| PHIM_CONFIG_DIR | Thư mục cấu hình và mã bí mật, mặc định `~/.config/phim-hdsd-tw` (Beta: `phim-hdsd-tw-beta`) |
+| PHIM_CHANNEL | Ép kênh `stable` hoặc `beta` (mặc định theo số bản) |
 | PHIM_DATA_DIR, PHIM_OUTPUT_DIR | Ghi đè thư mục dữ liệu và thư mục thành phẩm |
 | VIENEU_DIR | Thư mục VieNeu-TTS |
 | HF_HOME | Ghi đè thư mục model VieNeu (mặc định xem `hfHome()` ở trên) |
 | PHIM_GOOGLE_BASE | Ghi đè địa chỉ API Google (để test) |
 | PHIM_AUTOSTART, PHIM_BOOT | Do `boot-tw.mjs` đặt |
 | PHIM_UPDATE_REPO | Repo GitHub để tự cập nhật, mặc định `tuannhh/phim-HDSD-tw` |
-| PHIM_UPDATE_FEED | Thư mục thay cho GitHub Release (thử tự cập nhật) |
+| PHIM_UPDATE_FEED | Thư mục thay cho GitHub Release (thử tự cập nhật; thêm `releases.json` để giả lập nhiều bản) |
 
 ## Hiệu năng (máy tầm trung i5 thế hệ 10, RAM 16 GB)
 

@@ -427,3 +427,7 @@ Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` v�
 ## 49. File đính kèm góp ý được lấy khỏi nháp lúc xếp việc
 
 `run` với `fix` gọi `attach.take` NGAY khi xếp việc (để việc sau trong hàng đợi không lấy nhầm nháp mới). Việc lỗi hoặc bị dừng thì file nằm ở `dinh-kem/<lần gửi>/`, không về nháp: TW phải tải lại nếu gửi lại góp ý. Telegram `fix` chưa có đính kèm.
+
+## 50. Hai kênh cài song song: dừng máy chủ phải đúng kênh
+
+Bản chính thức và bản Beta cùng chạy `tools/web/app-server.mjs`. Kill-regex cũ (`tools/(web/app-server|boot-tw).mjs`) sẽ tắt luôn máy chủ của kênh kia khi bật/tắt tự khởi động hay cập nhật. Từ 1.3.0-rc.1 `killServer` chỉ dừng tiến trình đang nghe cổng của kênh mình, hoặc tiến trình có ROOT/CONF_DIR của mình trong dòng lệnh; `quan-tri.ps1` nhận `-Task`, `-Port` và lọc theo `$Conf`. Thêm chỗ nào tắt máy chủ thì giữ điều kiện này.
