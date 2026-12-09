@@ -56,7 +56,7 @@
 - "Có gì mới": máy chủ trả `changes` = ghi chú của **mọi** bản cùng kênh mới hơn bản đang dùng (tối đa 10). Giao diện hiện hộp "Có bản mới X" một lần cho mỗi bản (nhớ theo kênh trong localStorage) và mục "Có gì mới so với bản … đang dùng" ở Thiết lập › Phiên bản.
 - Ghi chú phát hành viết Markdown theo nhóm, giao diện tô màu theo tiêu đề: `### Tính năng mới`, `### Cải tiến`, `### Sửa lỗi`, `### Lưu ý`.
 - Thử không cần GitHub: `PHIM_UPDATE_FEED` thêm được `releases.json` = `[{ version, notes, publishedAt }]` để giả lập nhiều bản.
-- Phát hành Beta: `npm run build:installer` (kênh tự theo số bản), rồi `gh release create v<bản>-rc.N --prerelease --target <mã commit đầy đủ>`. Lên chính thức: gộp `beta` vào `main`, bỏ hậu tố (`1.3.0`), phát hành release thường (Latest).
+- Phát hành Beta: `npm run build:installer` (kênh tự theo số bản), rồi `gh release create v<bản>-rc.N --prerelease --target <mã commit đầy đủ>`. Lên chính thức: gộp `beta` vào `main`, bỏ hậu tố (`1.3.0`), phát hành release thường (Latest). Ai làm gì: `11-coding-rules.md` mục "Nhánh, kênh Beta và bản chính thức".
 
 ## Tự cập nhật (`tools/updater.mjs`, `tools/apply-update.mjs`)
 

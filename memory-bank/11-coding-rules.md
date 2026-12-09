@@ -47,15 +47,23 @@ Các quy tắc riêng của dự án này:
 - **Phản hồi thao tác:** mọi thao tác phải có loading hoặc toast. Việc dài thì theo dõi qua JobBar.
 - **Trước khi báo xong:** chạy `npm run build:web`, mở http://localhost:4720, bấm và hover thật trên giao diện.
 
-## Nhánh, kênh Beta và bản chính thức
+## Nhánh, kênh Beta và bản chính thức (người dùng chốt 09/12/2026)
 
-Áp dụng cho MỌI nhánh loại phim (HDSD, Giới thiệu tính năng mới, PR, Sự kiện…):
+Hai dòng phát triển, mỗi dòng có phiên Claude riêng (mục sidebar "TW Film Agent"):
 
-1. Làm trên nhánh riêng của loại phim (ví dụ `hdsd/…`, `tinh-nang/…`), không làm thẳng trên `main`.
-2. Xong và qua test → gộp vào nhánh `beta`, nâng số bản RC (`1.3.0-rc.1`, `-rc.2`…), phát hành **Pre-release** trên GitHub. Bản Beta chỉ máy cài bản Beta nhận.
-3. TW dùng thử bản Beta ổn → gộp `beta` vào `main`, bỏ hậu tố RC (`1.3.0`), phát hành release thường (Latest) cho bản chính thức.
-4. Không phát hành chính thức thẳng từ nhánh loại phim; không đổi số bản chính thức (1.2.x) cho tính năng đang thử.
-5. Mỗi lần phát hành, ghi chú theo nhóm `### Tính năng mới` / `### Cải tiến` / `### Sửa lỗi` (thêm `### Lưu ý` khi cần) — ứng dụng hiện nguyên văn cho người dùng.
+| Dòng | Nhánh git | Chỗ làm | Phiên Claude | Phát hành |
+|---|---|---|---|---|
+| Beta (thử nghiệm) | `beta` | worktree `D:\phim-hdsd-build\wt-beta` | "TW Film Agent · Nhánh Beta" | GitHub Pre-release `vX.Y.Z-rc.N`, app "TW Film Agent Beta", cổng 4725 |
+| Chính thức (ổn định) | `main` | repo chính `D:\MISA-project\phim-HDSD-tw` | 4 phiên loại phim: HDSD, Giới thiệu tính năng mới, PR, Sự kiện | release thường `vX.Y.Z` (Latest), app "TW Film Agent", cổng 4720 |
+
+1. **Mọi thứ mới hoặc đang thử** (tính năng mới, thay đổi lớn, loại phim mới, ý tưởng TW đề xuất) làm trên `beta` trong phiên Nhánh Beta, kể cả khi nó thuộc một loại phim cụ thể. Phiên loại phim nhận yêu cầu kiểu này thì chuyển sang phiên Nhánh Beta, không làm tại chỗ.
+2. **Phiên loại phim chỉ làm cho bản chính thức**: sửa lỗi TW gặp trên bản đang dùng, chỉnh nhỏ an toàn, trên `main` (hoặc nhánh ngắn tách từ `main`), phát hành bản vá `1.2.x`.
+3. Sau mỗi bản chính thức, phiên Nhánh Beta gộp `main` vào `beta` để bản Beta có luôn các bản sửa lỗi.
+4. **Lên chính thức**: TW dùng bản RC thấy ổn và người dùng đồng ý → phiên Nhánh Beta gộp `beta` vào `main`, bỏ hậu tố (`1.3.0-rc.N` → `1.3.0`), phát hành release thường. Từ đó các phiên loại phim làm tiếp trên bản mới.
+5. Bản chính thức đánh số vá `1.2.x` trong lúc Beta là `1.3.0-rc.N`; không đưa tính năng đang thử vào số bản chính thức.
+6. Ghi chú phát hành theo nhóm `### Tính năng mới` / `### Cải tiến` / `### Sửa lỗi` (thêm `### Lưu ý` khi cần) — ứng dụng hiện nguyên văn cho người dùng.
+7. Repo chính là bản chạy thật của máy (cổng 4720, tác vụ "Phim HDSD TW" khi bật máy): đổi nhánh ở đó là đổi app đang chạy — sau khi đổi phải `npm run build:web` và khởi động lại máy chủ. Thử nghiệm làm ở worktree, không đổi nhánh repo chính.
+8. Không phát hành gì khi người dùng chưa đồng ý.
 
 ## Hoàn tất một thay đổi
 
