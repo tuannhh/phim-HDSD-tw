@@ -66,6 +66,20 @@ export async function launch({ profile, url = 'about:blank' }) {
   throw new Error('Chrome đã mở nhưng chưa bật cổng điều khiển (DevToolsActivePort). Đóng hết cửa sổ Chrome của hồ sơ quay rồi thử lại.');
 }
 
+/** mở cửa sổ MỚI (không phải tab: tab nền không có khung hình) cho một lần quay — nhiều lần quay chạy song song
+ *  trong cùng hồ sơ, mỗi lần một cửa sổ. Trả { id, webSocketDebuggerUrl, url, close() } */
+export async function openWindow(port, url = 'about:blank') {
+  const v = await version(port);
+  if (!v) throw new Error('Chrome quay không phản hồi.');
+  const b = await connect(v.webSocketDebuggerUrl);
+  try {
+    const { targetId } = await b.send('Target.createTarget', { url, newWindow: true });
+    const t = (await pages(port)).find((p) => p.id === targetId);
+    if (!t) throw new Error('Không mở được cửa sổ quay mới.');
+    return { ...t, close: () => fetch(`http://127.0.0.1:${port}/json/close/${targetId}`).catch(() => {}) };
+  } finally { b.close(); }
+}
+
 /** các tab đang mở */
 export async function pages(port) {
   const r = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(3000) });

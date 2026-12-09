@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { isMain } from '../platform.mjs';
-import { launch, running, pages, connect } from './chrome.mjs';
+import { launch, running, pages, connect, openWindow } from './chrome.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const norm = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -174,13 +174,14 @@ async function waitTarget(cdp, target, ms = 10000) {
 const describe = (t) => (t ? Object.entries(t).map(([k, v]) => `${k}="${v}"`).join(' ') : '');
 
 /** phát lại kịch bản và quay. Trả { video, log, error } */
-export async function record(script, { profile, out, allowSend = false, showCursor = true, keepFrames = false, log = console.log } = {}) {
+export async function record(script, { profile, out, allowSend = false, showCursor = true, keepFrames = false, newWindow = false, log = console.log } = {}) {
   const sc = typeof script === 'string' ? JSON.parse(fs.readFileSync(script, 'utf8')) : script;
   const [W, H] = sc.size ?? [1920, 1080];
   const PAUSE = (sc.pause ?? 2) * 1000;
   fs.mkdirSync(path.join(out, 'khung'), { recursive: true });
   const { port } = await launch({ profile, url: sc.url ?? 'about:blank' });
-  const tab = await pickTab(port, sc.url);
+  // newWindow: cửa sổ riêng cho lần quay này (quay song song nhiều phim trong cùng hồ sơ), đóng khi xong
+  const tab = newWindow ? await openWindow(port) : await pickTab(port, sc.url);
   if (!tab) throw new Error('Chrome không có tab nào.');
   const cdp = await connect(tab.webSocketDebuggerUrl);
   const result = { script: sc.name ?? '', url: sc.url ?? '', size: [W, H], startedAt: new Date().toISOString(), video: 'video.mp4', steps: [], error: null };
@@ -293,6 +294,7 @@ export async function record(script, { profile, out, allowSend = false, showCurs
     await cdp.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
     await evalIn(cdp, 'window.__quay && window.__quay.hide()').catch(() => {});
     cdp.close();
+    if (newWindow) await tab.close();
     result.duration = +end.toFixed(2);
     result.frames = frames.length;
     if (frames.length) {
@@ -329,7 +331,7 @@ if (isMain(import.meta.url)) {
     } else if (cmd === 'chay' && rest[0]) {
       const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
       const out = path.resolve(opt('--ra') ?? path.join('output', 'quay', stamp));
-      const r = await record(path.resolve(rest[0]), { profile, out, allowSend: argv.includes('--cho-gui'), showCursor: !argv.includes('--khong-con-tro'), keepFrames: argv.includes('--giu-khung') });
+      const r = await record(path.resolve(rest[0]), { profile, out, allowSend: argv.includes('--cho-gui'), showCursor: !argv.includes('--khong-con-tro'), keepFrames: argv.includes('--giu-khung'), newWindow: argv.includes('--cua-so-moi') });
       console.log(`${r.error ? 'Dừng' : 'Xong'}: ${r.steps.length} bước, ${r.duration}s, ${r.frames} khung → ${out}`);
       process.exitCode = r.error ? 2 : 0;
     } else {
