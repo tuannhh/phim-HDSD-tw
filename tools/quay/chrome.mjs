@@ -1,0 +1,96 @@
+// Chrome riêng để quay màn hình (bản mẫu, Beta): mở Chrome/Edge có sẵn trên máy với hồ sơ riêng của ứng dụng
+// (TW đăng nhập phần mềm một lần, cookie giữ trong hồ sơ này, không đụng trình duyệt thường ngày) và bật cổng gỡ lỗi
+// (CDP) chỉ nghe 127.0.0.1. Ứng dụng điều khiển trang và quay khung hình qua CDP — không cần cài thêm gì.
+// Không dùng thư viện ngoài: WebSocket có sẵn trong Node ≥ 22.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { IS_WIN } from '../platform.mjs';
+
+/** Chrome trước, không có thì Edge (máy Windows nào cũng có Edge). PHIM_CHROME ghi đè. */
+export function findBrowser() {
+  const env = process.env;
+  const list = [
+    env.PHIM_CHROME,
+    ...(IS_WIN ? [
+      path.join(env.PROGRAMFILES ?? 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe'),
+      path.join(env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Google\\Chrome\\Application\\chrome.exe'),
+      env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe'),
+      path.join(env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Microsoft\\Edge\\Application\\msedge.exe'),
+      path.join(env.PROGRAMFILES ?? 'C:\\Program Files', 'Microsoft\\Edge\\Application\\msedge.exe'),
+    ] : ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium']),
+  ].filter(Boolean);
+  const hit = list.find((f) => fs.existsSync(f));
+  if (!hit) throw new Error('Không tìm thấy Chrome hoặc Edge trên máy.');
+  return hit;
+}
+
+const portFile = (profile) => path.join(profile, 'DevToolsActivePort');
+
+async function version(port) {
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1500) });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+
+/** cổng CDP của Chrome đang chạy với hồ sơ này (null nếu chưa chạy) */
+export async function running(profile) {
+  let port;
+  try { port = +fs.readFileSync(portFile(profile), 'utf8').split(/\r?\n/)[0]; } catch { return null; }
+  return port && (await version(port)) ? port : null;
+}
+
+/** mở Chrome với hồ sơ riêng (đang mở thì dùng lại), trả cổng CDP */
+export async function launch({ profile, url = 'about:blank' }) {
+  const have = await running(profile);
+  if (have) return { port: have, reused: true };
+  fs.mkdirSync(profile, { recursive: true });
+  fs.rmSync(portFile(profile), { force: true });
+  const args = [
+    `--user-data-dir=${profile}`,
+    '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
+    '--no-first-run', '--no-default-browser-check', '--disable-default-apps',
+    // cửa sổ bị che hoặc thu nhỏ vẫn vẽ trang → vẫn có khung hình để quay
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+    '--force-device-scale-factor=1', '--window-size=1600,960',
+    url,
+  ];
+  const ch = spawn(findBrowser(), args, { detached: true, stdio: 'ignore', windowsHide: false });
+  ch.unref();
+  for (let i = 0; i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    const port = await running(profile);
+    if (port) return { port, reused: false };
+  }
+  throw new Error('Chrome đã mở nhưng chưa bật cổng điều khiển (DevToolsActivePort). Đóng hết cửa sổ Chrome của hồ sơ quay rồi thử lại.');
+}
+
+/** các tab đang mở */
+export async function pages(port) {
+  const r = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(3000) });
+  return (await r.json()).filter((t) => t.type === 'page');
+}
+
+/** kết nối CDP tới một tab: send(method, params), on(event, fn), close() */
+export async function connect(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('Không kết nối được tới tab Chrome.')); });
+  let id = 0;
+  const wait = new Map();
+  const subs = new Map();
+  ws.onmessage = (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id && wait.has(msg.id)) {
+      const { ok, no, method } = wait.get(msg.id);
+      wait.delete(msg.id);
+      if (msg.error) no(new Error(`${method}: ${msg.error.message}`)); else ok(msg.result);
+    } else if (msg.method) for (const fn of subs.get(msg.method) ?? []) fn(msg.params);
+  };
+  ws.onclose = () => { for (const { no } of wait.values()) no(new Error('Tab Chrome đã đóng.')); wait.clear(); };
+  return {
+    send: (method, params = {}) => new Promise((ok, no) => { const i = ++id; wait.set(i, { ok, no, method }); ws.send(JSON.stringify({ id: i, method, params })); }),
+    on: (ev, fn) => { if (!subs.has(ev)) subs.set(ev, []); subs.get(ev).push(fn); },
+    close: () => ws.close(),
+  };
+}

@@ -1,0 +1,26 @@
+{
+ "name": "AMIS Mail — soạn thư ưu đãi (bản mẫu, KHÔNG gửi: cuối kịch bản bỏ thư nháp)",
+ "url": "https://misajsc.amis.vn/mail/inbox",
+ "size": [1920, 1080],
+ "ready": { "text": "Soạn thư" },
+ "pause": 2,
+ "typeDelay": 45,
+ "holdStart": 3000,
+ "holdEnd": 3000,
+ "steps": [
+  { "do": "click", "target": { "text": "Soạn thư" }, "note": "Mở cửa sổ soạn thư", "pause": 3 },
+  { "do": "click", "target": { "placeholder": "Người nhận" }, "note": "Ô người nhận" },
+  { "do": "type", "text": "test@example.com", "note": "Địa chỉ thử", "pause": 1 },
+  { "do": "key", "key": "Enter", "note": "Chốt địa chỉ thành thẻ trước khi sang ô khác (AMIS tự đưa con trỏ gõ về ô Đến khi tạo thẻ)" },
+  { "do": "click", "target": { "placeholder": "Nhập tiêu đề email" }, "note": "Ô tiêu đề" },
+  { "do": "type", "text": "Ưu đãi cuối năm dành riêng cho Công ty ABC" },
+  { "do": "click", "target": { "css": "[contenteditable=\"true\"]" }, "note": "Vùng nội dung" },
+  { "do": "key", "key": "ctrl+Home", "note": "Đưa con trỏ về đầu thư, trên chữ ký", "pause": 0.5 },
+  { "do": "type", "text": "Kính gửi Anh Nguyễn Văn A,\nLời đầu tiên, chúng tôi xin chân thành cảm ơn Công ty ABC đã tin tưởng và đồng hành cùng chúng tôi trong suốt năm qua.\n", "note": "Lời chào và cảm ơn" },
+  { "do": "click", "target": { "css": ".icon-bold" }, "note": "Bật in đậm", "pause": 1 },
+  { "do": "type", "text": "Mã ưu đãi của quý khách là: CN2026-ABC", "note": "Dòng mã ưu đãi in đậm" },
+  { "do": "click", "target": { "css": ".icon-bold" }, "note": "Tắt in đậm", "pause": 3 },
+  { "do": "click", "target": { "label": "Bỏ thư nháp" }, "note": "Bỏ thư nháp (bản mẫu không gửi)" },
+  { "do": "expect", "target": { "contains": "thư nháp thành công" }, "note": "Thông báo đã xoá thư nháp", "pause": 3 }
+ ]
+}
