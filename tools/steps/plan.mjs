@@ -129,7 +129,9 @@ export async function fix(slug, note, { log = console.log, signal, attachments =
     `Sửa đúng phần được góp ý, giữ nguyên phần khác:
 - sửa hình (camera, highlight, thẻ chữ, vùng che, đoạn video) → sửa ${rel(p.storyboard)};
 - sửa lời → sửa "text" trong ${rel(p.script)} (giữ id; câu mới đặt id mới không trùng, thêm vào storyboard);
-- cách đọc sai → thêm vào "pronounce" của ${rel(p.film)} (dạng {"Từ":"cách đọc"}), KHÔNG sửa text.
+- cách đọc sai → thêm vào "pronounce" của ${rel(p.film)} (dạng {"Từ":"cách đọc"}), KHÔNG sửa text;
+- đổi vị trí/kiểu nhãn bước, trường hợp (chip/case) → "stepLabel" trong ${rel(p.storyboard)} (xem SKILL), áp cho cả phim.
+CHỈ sửa file trong thư mục phim. KHÔNG sửa mã ứng dụng (remotion/, tools/, web/…): ứng dụng cấm ghi, và sửa ở đó thì phim dựng ra không theo. Góp ý nào storyboard/script/film.json không làm được → nói rõ trong câu trả lời.
 Chạy check tới khi hết lỗi; chạy stills các câu đã sửa và xem lại. Trả lời ngắn: đã sửa gì.`,
   ].filter(Boolean).join('\n\n');
   log('AI đang sửa phim theo góp ý…');

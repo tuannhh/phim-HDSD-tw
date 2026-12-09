@@ -23,6 +23,8 @@ export type Timeline = {
   sfx: { name: string; t: number; vol?: number; dur?: number }[];
   highlights: { box: Box; start: number; end: number; label?: string | null }[];
   camera: [number, number, number][];
+  // nhãn bước/trường hợp: top = góc trên trái, một hàng (mặc định); bottom = dưới trái. stack = "Cách/Trường hợp" một dòng, "Bước" dòng dưới
+  stepLabel?: { pos?: 'top' | 'bottom'; stack?: boolean } | null;
 };
 export type Film = {
   product: string; title: string; icon?: string | null; dataTag?: boolean;

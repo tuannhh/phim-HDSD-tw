@@ -15,6 +15,7 @@ Tài liệu này dành cho AI (Claude Code) khi ứng dụng gọi `claude -p` �
 | Ẩn thanh trình duyệt, giao diện rõ, không méo | Khai báo `app` = vùng ứng dụng (bỏ thanh tab/địa chỉ, thanh taskbar). Camera chỉ đi trong vùng này. |
 | Zoom vừa phải | `z` thường 1,3–1,8; ô nhập/nút nhỏ tối đa 2,0. Không zoom liên tục từng câu. |
 | Hạn chế hoạt cảnh | Thẻ chữ (`cards`) chỉ dùng khi lời đọc nói trên **hình tĩnh**: mở đầu (tổng quan), "Cách khác", "Lưu ý", tóm tắt cuối. Không thêm hiệu ứng trang trí. |
+| Chỉ sửa file của phim | Mọi thay đổi nằm trong thư mục phim (`storyboard.json`, `script.json`, `film.json`). **Không sửa mã ứng dụng** (`remotion/`, `tools/`, `web/`, `skill/`…): sửa ở đó thì ảnh duyệt có thể đổi nhưng phim dựng ra không giữ được, và ứng dụng cấm ghi. Góp ý mà các trường storyboard không làm được → nói rõ trong câu trả lời cho TW. |
 | Không đưa thao tác không có trên phần mềm | Mỗi câu phải khớp đúng đoạn màn hình. Kịch bản nói một đằng, màn hình làm một nẻo → ghi vào ghi chú cho TW, không bịa hình. |
 
 ## 2. Lời thoại (script.json)
@@ -43,6 +44,7 @@ Toạ độ đều theo **pixel khung nguồn** (trừ `pos` của thẻ callout
 {
   "app": [0, 122, 1866, 1032],      // [x0,y0,x1,y1] vùng ứng dụng (bỏ thanh trình duyệt/taskbar)
   "gap": 0.4,                        // nghỉ sau mỗi câu (giây), mặc định 0.4
+  "stepLabel": { "pos": "top", "stack": false }, // (tuỳ chọn) vị trí/kiểu nhãn chip + case cho CẢ phim — xem bảng dưới
   "blur": [                          // vùng che: box = [x, y, RỘNG, CAO] (khác highlight!), t = [từ, đến] giây NGUỒN
     { "box": [436, 477, 506, 42], "t": [17.0, 75.0], "why": "email thật ở ô Tên đăng nhập" },
     { "box": [1808, 122, 50, 44], "t": [0, 9999], "why": "ảnh đại diện" }
@@ -73,6 +75,15 @@ Toạ độ đều theo **pixel khung nguồn** (trừ `pos` của thẻ callout
 | `min` | Độ dài tối thiểu của câu (giây). `maxrate`: giới hạn tua riêng. `fit: true`: trải đều đoạn nguồn hết câu. |
 | `chip` | Nhãn bước trên đầu khung ("Bước 2 · Nhập tên đăng nhập"). Giữ nguyên chữ cho các câu cùng bước. |
 | `case` | Dải trường hợp ("Trường hợp 1: …") cho nhánh rẽ. |
+
+### Nhãn bước cho cả phim (`stepLabel`, tuỳ chọn, cấp storyboard)
+Mặc định nhãn `chip` + `case` nằm góc trên trái, một hàng (bước bên trái, trường hợp bên phải). TW góp ý đổi chỗ/kiểu nhãn này → đặt `stepLabel`, áp cho mọi câu có nhãn:
+| Trường | Ý nghĩa |
+|---|---|
+| `pos` | `"top"` (góc trên trái, mặc định) hoặc `"bottom"` (dưới trái, tự né tag dữ liệu mẫu và phụ đề in hình; câu có thẻ `lower-third` vẫn hiện ở trên). |
+| `stack` | `true`: một khung hai dòng — dòng trên là `case` ("Cách 1: …"), dòng dưới là "Bước n" + tên bước. `false` (mặc định): một hàng. |
+
+Ví dụ TW muốn "chuyển Cách 1 và Bước 1 xuống dưới, tách 2 dòng": `"stepLabel": { "pos": "bottom", "stack": true }`. KHÔNG dựng lại nhãn bằng thẻ `callout`, và không xoá `chip`/`case` của từng câu.
 | `card` | Khoá thẻ chữ trong `cards`. Các câu liền nhau cùng khoá → một thẻ kéo dài. |
 | `cam` | Khung máy: `{ "src": giây nguồn, "at": [tâmX, tâmY, z] }` (đổi khi video chạy tới giây đó) hoặc `{ "dt": giây từ đầu câu, … }` (câu `hold`). `z = 1` là toàn vùng app. Bỏ trống = toàn vùng app. |
 | `hl` | Ô highlight `{ "box": [x0,y0,x1,y1], "src": [a,b]?, "label"?: "chữ ngắn" }`. Không `src` = cả câu. Một câu tối đa 3 ô; label ≤ 5 từ. |
