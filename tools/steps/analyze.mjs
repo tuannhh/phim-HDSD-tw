@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { P, readJSON, writeJSON, mustRun, spawnError } from '../lib.mjs';
+import { isAuto, actionLogMd } from './quay.mjs';
 
 const SW = 192, SH = 108, FPS = 4;
 
@@ -42,7 +43,7 @@ export async function analyze(slug, { log = console.log, signal } = {}) {
   const film = readJSON(p.film);
   const v = film.video;
   if (!v?.path) throw new Error('Chưa nhận nguồn video.');
-  const stamp = `${v.path}|${fs.statSync(v.path).mtimeMs}|2`;
+  const stamp = `${v.path}|${fs.statSync(v.path).mtimeMs}|2${isAuto(film) ? '|quay' : ''}`;
   const idx = readJSON(path.join(p.frames, 'index.json'), null);
   if (idx?.stamp === stamp) { log('Phân tích video: dùng lại kết quả trước.'); return idx; }
   fs.rmSync(p.frames, { recursive: true, force: true });
@@ -96,6 +97,7 @@ export async function analyze(slug, { log = console.log, signal } = {}) {
     `## Ảnh đã trích (${times.length})`,
     '',
     times.map((t) => `t_${fmt(t)}.jpg`).join(' · '),
+    ...(isAuto(film) ? ['', actionLogMd(slug)] : []),
   ].join('\n');
   fs.writeFileSync(path.join(p.frames, 'index.md'), md);
   const res = { stamp, events, frames: times, width: v.width, height: v.height, duration: v.duration };

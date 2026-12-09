@@ -26,8 +26,8 @@ export const isSendLabel = (label) => SEND_RE.test(norm(label));
 
 // chạy trong trang: tìm phần tử theo chữ hiển thị / placeholder / nhãn (aria-label, title, tooltip) / css,
 // lớp phủ con trỏ và vòng bấm. Cài lại sau mỗi lần trang tải (addScriptToEvaluateOnNewDocument).
-const HELPER = `(() => {
-  if (window.__quay && window.__quay.v === 3) return; // trang đang mở có bản cũ thì cài đè
+export const HELPER = `(() => {
+  if (window.__quay && window.__quay.v === 4) return; // trang đang mở có bản cũ thì cài đè
   const norm = (s) => String(s ?? '').normalize('NFC').replace(/\\s+/g, ' ').trim().toLowerCase();
   const attrs = (e) => ['aria-label', 'title', 'data-tooltip', 'tooltip', 'placeholder', 'data-placeholder'].map((a) => e.getAttribute && e.getAttribute(a)).filter(Boolean);
   const shown = (e) => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0; };
@@ -81,7 +81,7 @@ const HELPER = `(() => {
     requestAnimationFrame(() => requestAnimationFrame(() => { d.style.transform = 'scale(1.3)'; d.style.opacity = '0'; }));
     setTimeout(() => d.remove(), 700);
   }
-  window.__quay = { v: 3, find, move, ripple, focusOk, focusName, mark: () => { clicked = found; }, hide: () => { if (cur) cur.style.display = 'none'; } };
+  window.__quay = { v: 4, _found: () => found, find, move, ripple, focusOk, focusName, mark: () => { clicked = found; }, hide: () => { if (cur) cur.style.display = 'none'; } };
 })()`;
 
 const KEYS = { Enter: [13, '\r'], Tab: [9], Escape: [27], Backspace: [8], Delete: [46], Home: [36], End: [35], ArrowUp: [38], ArrowDown: [40], ArrowLeft: [37], ArrowRight: [39], PageUp: [33], PageDown: [34] };
@@ -155,13 +155,13 @@ async function pickTab(port, url) {
   return list.find((p) => host && p.url.includes(host)) ?? list[0];
 }
 
-async function evalIn(cdp, expr) {
+export async function evalIn(cdp, expr) {
   const r = await cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
   return r.result.value;
 }
 
-async function waitTarget(cdp, target, ms = 10000) {
+export async function waitTarget(cdp, target, ms = 10000) {
   const t0 = Date.now();
   for (;;) {
     const hit = await evalIn(cdp, `window.__quay && window.__quay.find(${JSON.stringify(target)})`).catch(() => null);
@@ -171,10 +171,66 @@ async function waitTarget(cdp, target, ms = 10000) {
   }
 }
 
-const describe = (t) => (t ? Object.entries(t).map(([k, v]) => `${k}="${v}"`).join(' ') : '');
+export const describe = (t) => (t ? Object.entries(t).map(([k, v]) => `${k}="${v}"`).join(' ') : '');
+export const stepLabel = (st) => `${st.do} ${describe(st.target)}${st.text ? ` "${st.text}"` : ''}${st.key ? ` ${st.key}` : ''}${st.note ? ` — ${st.note}` : ''}`;
+
+/** làm MỘT bước của kịch bản thao tác trên tab đã cài HELPER (dùng chung khi quay và khi AI dò đường).
+ *  Trả bản ghi { i, do, note, line, t, target, text, key, warn } — chưa có tEnd. Lỗi → Error có .step (và .blocked nếu là nút gửi). */
+export async function runStep(cdp, st, i, { allowSend = false, now = () => 0, typeDelay = 55 } = {}) {
+  const rec = { i: i + 1, do: st.do, note: st.note ?? '', ...(st.line ? { line: st.line } : {}), t: +now().toFixed(2) };
+  if (st.do === 'click' || st.do === 'hover' || st.do === 'expect') {
+    const hit = await waitTarget(cdp, st.target, st.timeout ?? 10000);
+    if (!hit) throw Object.assign(new Error(`Bước ${i + 1}: không thấy ${describe(st.target)} trên trang — không đoán, dừng lại.`), { step: i + 1 });
+    rec.target = hit;
+    if (hit.count > 1) rec.warn = `có ${hit.count} phần tử khớp, đã chọn cái thứ ${(st.target.nth ?? 0) + 1}`;
+    if (st.do === 'click' && (isSendLabel(hit.label) || st.confirm)) {
+      if (!st.confirm || !allowSend) throw Object.assign(new Error(`Bước ${i + 1}: nút "${hit.label}" là thao tác gửi/xác nhận — dừng chờ TW đồng ý (bước phải có "confirm": true và chạy với --cho-gui).`), { step: i + 1, blocked: true });
+    }
+    if (st.do !== 'expect') {
+      const ms = st.move ?? 700;
+      await evalIn(cdp, `window.__quay.move(${hit.x}, ${hit.y}, ${ms})`);
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hit.x, y: hit.y });
+      await sleep(ms + 150);
+    }
+    if (st.do === 'click') {
+      rec.t = +now().toFixed(2); // mốc bấm thật
+      await evalIn(cdp, `window.__quay.ripple(${hit.x}, ${hit.y})`);
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: hit.x, y: hit.y, button: 'left', clickCount: 1 });
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: hit.x, y: hit.y, button: 'left', clickCount: 1 });
+      await evalIn(cdp, 'window.__quay.mark()');
+    }
+  } else if (st.do === 'type') {
+    if (!(await evalIn(cdp, 'window.__quay.focusOk()'))) {
+      const at = await evalIn(cdp, 'window.__quay.focusName()');
+      throw Object.assign(new Error(`Bước ${i + 1}: ô đang nhận phím ("${at}") không phải ô vừa bấm — trang đã tự dời con trỏ gõ, dừng để khỏi gõ nhầm ô.`), { step: i + 1 });
+    }
+    const delay = st.delay ?? typeDelay;
+    for (const ch of Array.from(String(st.text).normalize('NFC'))) {
+      if (ch === '\n') for (const e of keyEvents('Enter')) await cdp.send('Input.dispatchKeyEvent', e);
+      else if (ch === '#') for (const e of HASH) await cdp.send('Input.dispatchKeyEvent', e); // phím thật: AMIS bắt "##" theo sự kiện phím
+      else await cdp.send('Input.insertText', { text: ch });
+      await sleep(delay);
+    }
+    rec.text = st.text;
+  } else if (st.do === 'key') {
+    const times = Math.max(1, st.repeat ?? 1); // "repeat": 16 — xoá từng chữ cho người xem thấy
+    for (let k = 0; k < times; k++) {
+      for (const e of keyEvents(st.key)) await cdp.send('Input.dispatchKeyEvent', e);
+      if (times > 1) await sleep(st.delay ?? 60);
+    }
+    rec.key = times > 1 ? `${st.key} ×${times}` : st.key;
+  } else if (st.do === 'wait') {
+    await sleep((st.s ?? 1) * 1000);
+  } else if (st.do === 'goto') {
+    await cdp.send('Page.navigate', { url: st.url });
+    await sleep(3000);
+  } else throw new Error(`Bước ${i + 1}: không hiểu thao tác "${st.do}".`);
+  return rec;
+}
+
 
 /** phát lại kịch bản và quay. Trả { video, log, error } */
-export async function record(script, { profile, out, allowSend = false, showCursor = true, keepFrames = false, newWindow = false, log = console.log } = {}) {
+export async function record(script, { profile, out, allowSend = false, showCursor = true, keepFrames = false, newWindow = false, log = console.log, signal } = {}) {
   const sc = typeof script === 'string' ? JSON.parse(fs.readFileSync(script, 'utf8')) : script;
   const [W, H] = sc.size ?? [1920, 1080];
   const PAUSE = (sc.pause ?? 2) * 1000;
@@ -226,55 +282,9 @@ export async function record(script, { profile, out, allowSend = false, showCurs
     log('Đang quay…');
     await sleep(sc.holdStart ?? 3000);
     for (const [i, st] of (sc.steps ?? []).entries()) {
-      const rec = { i: i + 1, do: st.do, note: st.note ?? '', t: +now().toFixed(2) };
-      log(`  ${String(i + 1).padStart(2)}. ${st.do} ${describe(st.target)}${st.text ? ` "${st.text}"` : ''}${st.key ? ` ${st.key}` : ''}${st.note ? ` — ${st.note}` : ''}`);
-      if (st.do === 'click' || st.do === 'hover' || st.do === 'expect') {
-        const hit = await waitTarget(cdp, st.target, st.timeout ?? 10000);
-        if (!hit) throw Object.assign(new Error(`Bước ${i + 1}: không thấy ${describe(st.target)} trên trang — không đoán, dừng lại.`), { step: i + 1 });
-        rec.target = hit;
-        if (hit.count > 1) rec.warn = `có ${hit.count} phần tử khớp, đã chọn cái thứ ${(st.target.nth ?? 0) + 1}`;
-        if (st.do === 'click' && (isSendLabel(hit.label) || st.confirm)) {
-          if (!st.confirm || !allowSend) throw Object.assign(new Error(`Bước ${i + 1}: nút "${hit.label}" là thao tác gửi/xác nhận — dừng chờ TW đồng ý (bước phải có "confirm": true và chạy với --cho-gui).`), { step: i + 1, blocked: true });
-        }
-        if (st.do !== 'expect') {
-          const ms = st.move ?? 700;
-          await evalIn(cdp, `window.__quay.move(${hit.x}, ${hit.y}, ${ms})`);
-          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hit.x, y: hit.y });
-          await sleep(ms + 150);
-        }
-        if (st.do === 'click') {
-          rec.t = +now().toFixed(2); // mốc bấm thật
-          await evalIn(cdp, `window.__quay.ripple(${hit.x}, ${hit.y})`);
-          await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: hit.x, y: hit.y, button: 'left', clickCount: 1 });
-          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: hit.x, y: hit.y, button: 'left', clickCount: 1 });
-          await evalIn(cdp, 'window.__quay.mark()');
-        }
-      } else if (st.do === 'type') {
-        if (!(await evalIn(cdp, 'window.__quay.focusOk()'))) {
-          const at = await evalIn(cdp, 'window.__quay.focusName()');
-          throw Object.assign(new Error(`Bước ${i + 1}: ô đang nhận phím ("${at}") không phải ô vừa bấm — trang đã tự dời con trỏ gõ, dừng để khỏi gõ nhầm ô.`), { step: i + 1 });
-        }
-        const delay = st.delay ?? sc.typeDelay ?? 55;
-        for (const ch of Array.from(String(st.text).normalize('NFC'))) {
-          if (ch === '\n') for (const e of keyEvents('Enter')) await cdp.send('Input.dispatchKeyEvent', e);
-          else if (ch === '#') for (const e of HASH) await cdp.send('Input.dispatchKeyEvent', e); // phím thật: AMIS bắt "##" theo sự kiện phím
-          else await cdp.send('Input.insertText', { text: ch });
-          await sleep(delay);
-        }
-        rec.text = st.text;
-      } else if (st.do === 'key') {
-        const times = Math.max(1, st.repeat ?? 1); // "repeat": 16 — xoá từng chữ cho người xem thấy
-        for (let k = 0; k < times; k++) {
-          for (const e of keyEvents(st.key)) await cdp.send('Input.dispatchKeyEvent', e);
-          if (times > 1) await sleep(st.delay ?? 60);
-        }
-        rec.key = times > 1 ? `${st.key} ×${times}` : st.key;
-      } else if (st.do === 'wait') {
-        await sleep((st.s ?? 1) * 1000);
-      } else if (st.do === 'goto') {
-        await cdp.send('Page.navigate', { url: st.url });
-        await sleep(3000);
-      } else throw new Error(`Bước ${i + 1}: không hiểu thao tác "${st.do}".`);
+      if (signal?.aborted) throw Object.assign(new Error('Đã dừng'), { step: i + 1 });
+      log(`  ${String(i + 1).padStart(2)}. ${stepLabel(st)}`);
+      const rec = await runStep(cdp, st, i, { allowSend, now, typeDelay: sc.typeDelay ?? 55 });
       rec.tEnd = +now().toFixed(2);
       result.steps.push(rec);
       if (st.do !== 'wait') await sleep(st.pause != null ? st.pause * 1000 : PAUSE);

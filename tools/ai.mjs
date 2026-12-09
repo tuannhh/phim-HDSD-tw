@@ -17,6 +17,7 @@ export const ROLES = {
   script: { label: 'Viết kịch bản lời thoại', model: 'sonnet', effort: 'medium' },
   plan: { label: 'Lập kế hoạch hình (xem video, đặt camera, thẻ chữ, vùng che)', model: 'opus', effort: 'high' },
   fix: { label: 'Sửa phim theo góp ý', model: 'opus', effort: 'medium' },
+  quay: { label: 'Quay màn hình tự động (AI dò đường trên phần mềm)', model: 'sonnet', effort: 'medium' },
   quick: { label: 'Gợi ý nhanh (mô tả Vimeo, tên phim)', model: 'haiku', effort: 'low' },
 };
 export const MODELS = ['opus', 'sonnet', 'haiku'];
@@ -141,7 +142,7 @@ export function claudeArgs(prompt, role, { web = false, addDirs = [], film } = {
 // ───────── hạn mức gói Claude (Pro/Max/Team): % đã dùng của khung 5 giờ và khung tuần
 // Claude Code chỉ báo % một lần ở đầu mỗi lần gọi (sự kiện rate_limit_event), nên đo bằng một câu rất ngắn (Haiku)
 // ngay trước và ngay sau mỗi bước AI lớn; chênh lệch = phần hạn mức bước đó dùng. Đăng nhập bằng API key: không có hạn mức → null.
-const LIMIT_ROLES = new Set(['script', 'plan', 'fix']);
+const LIMIT_ROLES = new Set(['script', 'plan', 'fix', 'quay']);
 let limitCache = { at: 0, v: null };
 const toWin = (w) => (w && Number.isFinite(w.utilization) ? { u: w.utilization, resetsAt: w.resetsAt ?? null } : null);
 export function planLimits({ signal, maxAgeMs = 0 } = {}) {

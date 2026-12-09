@@ -18,6 +18,8 @@
 //   node tools/phim.mjs <mã> check               kiểm tra storyboard.json + dựng thử timeline (in lỗi/cảnh báo)
 //   node tools/phim.mjs <mã> stills s3 s7 12.5   ảnh khung hình THẬT của phim (giữa câu s3, s7; hoặc giây phim)
 //   node tools/phim.mjs <mã> frame 63.2 [x,y,w,h] ảnh khung NGUỒN đúng độ phân giải, có lưới 100px
+//   Công cụ cho AI khi quay màn hình tự động (phim nguồn "Quay tự động", tools/quay/do-duong.mjs):
+//   node tools/phim.mjs <mã> quay xem | bam text="…" | re … | go "chữ" | phim Enter | thay … | doc … | chup | dau | kiem
 import { isMain } from './platform.mjs';
 import { P, readJSON, exists } from './lib.mjs';
 import * as films from './films.mjs';
@@ -34,6 +36,7 @@ import path from 'node:path';
 import * as versions from './versions.mjs';
 import * as attach from './attachments.mjs';
 import { brandFor } from './kinds.mjs';
+import * as quayStep from './steps/quay.mjs';
 
 const log = (l) => console.log(l);
 const ctx = () => ({ log, signal: new AbortController().signal, step: (s) => log(`── ${s}`) });
@@ -126,6 +129,7 @@ export async function main(argv = process.argv.slice(2)) {
       for (const w of c.warnings) log(`! ${w}`);
       return;
     }
+    case 'quay': return void log(await quayStep.cli(slug, rest[0], rest.slice(1)));
     case 'stills': return stillsCmd(slug, rest);
     case 'frame': {
       const crop = rest[1] ? rest[1].split(',').map(Number) : null;

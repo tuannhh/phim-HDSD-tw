@@ -17,6 +17,7 @@ import { dataDir } from '../config.mjs';
 import { sheetNames } from '../xlsx.mjs';
 import { resolveSheets } from './script.mjs';
 import { kindOf } from '../kinds.mjs';
+import { isAuto, paths as quayPaths } from './quay.mjs';
 
 const VIDEO = /\.(mp4|mov|mkv|webm|avi|m4v)$/i;
 export const IMAGE = /\.(png|jpe?g|webp)$/i;
@@ -131,6 +132,17 @@ export async function ingest(slug, { log = console.log, signal } = {}) {
   const p = P(slug);
   const film = readJSON(p.film);
   fs.mkdirSync(p.source, { recursive: true });
+  if (isAuto(film)) { // nguồn "Quay tự động": video máy vừa quay (steps/quay.mjs), không đọc ô nguồn quay
+    const q = quayPaths(slug).video;
+    if (!exists(q)) throw bad('Chưa có bản quay tự động.', 'Bấm "Dựng phim" để AI quay màn hình trước.');
+    const videoPath = await single(q, p, { log, signal });
+    const v = await probe(videoPath);
+    film.video = { path: videoPath, original: q, auto: true, width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100 };
+    writeJSON(p.film, film);
+    log(`Video quay tự động · ${v.width}×${v.height} · ${v.duration.toFixed(1)} giây`);
+    await gatherScripts(slug, [], { log, signal });
+    return film.video;
+  }
   const src = String(film.sourcePath ?? '').trim();
   const up = path.join(p.source, 'upload');
   const uploads = exists(up) ? walk(up) : []; // tệp tải lên qua form

@@ -10,6 +10,8 @@
 | GET | /api/health | `{ ok, version, busy }` |
 | GET | /api/auth[?fresh=1] | trạng thái đăng nhập Claude Code `{ installed, loggedIn, email, org, plan, method, expires }` |
 | POST | /api/auth/login | mở cửa sổ `claude auth login` trên máy |
+| POST | /api/quay/login | (Beta) `{url}` → mở Chrome quay (hồ sơ `PHIM_QUAY_PROFILE` / `<data>/chrome-quay`) tại link phần mềm để TW đăng nhập |
+| DELETE | /api/films/:slug/quay | (Beta) xoá `source/quay/` (kịch bản thao tác + bản quay) → lần dựng sau AI dò đường lại; 409 khi phim đang chạy việc |
 | GET | /api/meta | sản phẩm, giọng, giọng mặc định, vùng miền, kích thước, quyền xem Vimeo, trạng thái kết nối |
 | GET / POST | /api/films | danh sách (mỗi phim có `kind`) / tạo phim (`kind`: `hdsd` mặc định \| `tinh-nang`; loại lạ → 400) |
 | POST | /api/script-sheets | `{ slug?, sourcePath, scriptPath, scriptFile }` → `{ files: [{ name, sheets: [{ name, hidden }] \| null, error? }] }`: tên sheet của file Excel kịch bản, tìm như bước dựng phim (`ingest.listSheets`). Không gọi AI; link Drive chỉ tải file kịch bản vào `<dataDir>/cache/sheets/` |

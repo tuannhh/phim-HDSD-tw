@@ -36,6 +36,7 @@ import { kindOf } from '../kinds.mjs';
 import * as adGate from '../ad-gate.mjs';
 import * as voiceSample from '../voice-sample.mjs';
 import * as dictionary from '../dictionary.mjs';
+import * as quayStep from '../steps/quay.mjs';
 import * as telegram from './telegram.mjs';
 import * as autostart from '../autostart.mjs';
 import * as updater from '../updater.mjs';
@@ -134,6 +135,8 @@ function filmDetail(slug) {
     // phim tính năng: còn chỗ nào thì ứng dụng từ chối dựng/đẩy lên (tools/ad-gate.mjs) — [{ id, where, text, issues }]
     adWarnings: adGate.collect(slug, { publish: true }),
 
+    // Beta — quay tự động: trạng thái kịch bản thao tác / bản quay của AI
+    quay: quayStep.isAuto(f) ? quayStep.info(slug) : null,
     hasStoryboard: exists(p.storyboard),
     maskStale: planStep.maskStale(slug),
     scriptNotes: readJSON(path.join(p.dir, 'script-notes.json'), { notes: [] }).notes,
@@ -196,7 +199,8 @@ export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web', at
   // file kèm góp ý: chuyển khỏi nháp ngay lúc xếp hàng (việc giữ đường dẫn của lần gửi này)
   const att = action === 'fix' ? attach.take(slug, attachments, f) : [];
   if (action === 'make' || action === 'replan') {
-    if (!f.sourcePath && !exists(path.join(P(slug).source, 'upload'))) throw new HttpError(400, 'Chưa có nguồn phim: nhập thư mục/link Drive chứa bản quay màn hình, hoặc tải video lên.');
+    if (quayStep.isAuto(f)) { if (!/^https?:\/\//i.test(f.appUrl ?? '')) throw new HttpError(400, 'Phim quay tự động: nhập link phần mềm (trang bắt đầu quay).'); }
+    else if (!f.sourcePath && !exists(path.join(P(slug).source, 'upload'))) throw new HttpError(400, 'Chưa có nguồn phim: nhập thư mục/link Drive chứa bản quay màn hình, hoặc tải video lên.');
   }
   const run = action === 'make' ? pipeline.make(slug) : action === 'replan' ? pipeline.make(slug, { replan: true }) : action === 'script' ? pipeline.genScript(slug, mode)
     : action === 'voice' ? pipeline.voiceFix(slug) : action === 'fix' ? pipeline.aiFix(slug, note, { attachments: att }) : action === 'remask' ? pipeline.aiFix(slug, planStep.REMASK_NOTE, { action: 'remask' }) : action === 'render' ? pipeline.rerender(slug)
@@ -263,6 +267,16 @@ on('DELETE', '/api/films/:slug', (req, q, m) => {
   return films.remove(m.slug);
 });
 on('PUT', '/api/films/:slug/script', async (req, q, m) => { const b = await body(req, 4 << 20); script.saveScript(m.slug, b.lines); if (b.pronounce) films.update(m.slug, { pronounce: b.pronounce }); return filmDetail(m.slug); });
+// Beta — quay tự động: mở Chrome quay (hồ sơ riêng của ứng dụng) tại link phần mềm để TW đăng nhập; AI quay xong thì
+// "Quay lại" xoá kịch bản thao tác + bản quay để lần Dựng phim sau AI dò đường lại từ đầu
+on('POST', '/api/quay/login', async (req) => quayStep.openLogin((await body(req)).url));
+on('DELETE', '/api/films/:slug/quay', (req, q, m) => {
+  films.get(m.slug);
+  if (jobs.currentJob()?.slug === m.slug) throw new HttpError(409, 'Phim đang chạy việc — bấm Dừng trước.');
+  const d = quayStep.paths(m.slug).dir;
+  fs.rmSync(d, { recursive: true, force: true });
+  return filmDetail(m.slug);
+});
 on('POST', '/api/films/:slug/run', async (req, q, m) => { const b = await body(req); return runFilm(m.slug, b.action, { note: b.note, mode: b.mode, attachments: b.attachments }); });
 // ───────── file đính kèm khi góp ý cho AI: ảnh (mascot, logo…) hoặc bản quay màn hình mới thay cho file quay cũ
 on('POST', '/api/films/:slug/attach', async (req, q, m) => {

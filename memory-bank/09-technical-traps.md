@@ -448,3 +448,9 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 ## 54. Quay tự động AMIS: chèn trường trộn sai chỗ, gợi ý ## không hiện, Enter chọn nhầm
 
 Ô soạn nội dung (TinyMCE) của AMIS Mail, khi bộ quay điều khiển qua CDP: (1) bấm tên trường ở khung "Trường trộn" bên phải chèn vào ĐẦU dòng và con trỏ gõ nhảy về đó → chữ gõ sau chen sai chỗ (lần quay 1 ra nội dung đảo lộn, mẫu đã lưu phải xoá). (2) gõ `##` bằng `Input.insertText` lúc hiện gợi ý lúc không — AMIS bắt `##` theo sự kiện phím. (3) dòng kết thúc bằng `##trường##`: nhấn phím bất kỳ (Shift+Home, End…) làm gợi ý bật lại, Enter sau đó chọn trường đầu danh sách thay vì xuống dòng. **Cách xử lý:** bộ quay gõ `#` bằng keyDown/keyUp Shift+3 như phím thật; kịch bản chèn trường bằng `##` + bấm `[data-testid="mm_mfp_div_item_<tên>"]` trong ô gợi ý; dòng in đậm thì bấm B TRƯỚC khi gõ, chọn trường cuối dòng rồi Enter ngay, bấm B lần nữa để tắt (không chọn lại dòng). Trình duyệt trong app Claude không hiện gợi ý `##` ở vùng nội dung — dò bằng Chrome quay, không kết luận từ trình duyệt trong app.
+
+## 55. Lệnh CLI dùng CDP thoát im lặng giữa chừng
+**Triệu chứng:** `node tools/phim.mjs <mã> quay bam …` bấm xong không in gì, mã thoát 0 (hoặc 13 "unsettled top-level await"); lần sau thấy chữ bị gõ hai lần.
+**Nguyên nhân:** trong `try { … return after(…) } finally { cdp.close() }` — `return promise` (không `await`) trong hàm async làm `finally` chạy NGAY, đóng WebSocket khi `after()` còn chờ Chrome; WebSocket của Node không giữ vòng lặp sự kiện nên Node thoát không báo lỗi.
+**Cách tránh:** mọi nhánh trong try có finally dọn dẹp phải `return await …`; lệnh CDP chạy ngắn giữ một `setInterval` tới khi xong (`do-duong.mjs` `cli`).
+

@@ -24,6 +24,7 @@ import * as versions from './versions.mjs';
 import { kindOf, brandFor, publishTitles } from './kinds.mjs';
 import * as adRules from './ad-rules.mjs';
 import { assertClean } from './ad-gate.mjs';
+import * as quayStep from './steps/quay.mjs';
 
 const noop = () => {};
 
@@ -108,8 +109,16 @@ async function prepare(slug, { log, signal, step }) {
 
 /** dựng cả phim. replan=true: AI lập lại kế hoạch hình dù đã có. */
 export const make = (slug, { replan = false } = {}) => wrap(slug, async ({ log, signal, step }) => {
-  await prepare(slug, { log, signal, step });
   const p = P(slug);
+  // nguồn "Quay tự động" (Beta): lời đọc có trước → AI dò đường trên phần mềm theo lời đọc → máy quay → dựng như phim TW quay
+  if (quayStep.isAuto(films.get(slug))) {
+    step('Nhận kịch bản');
+    await gatherScripts(slug, [], { log, signal });
+    if (!exists(p.script)) { step('Viết kịch bản lời đọc'); await script.write(slug, { log, signal }); }
+    assertClean(slug, { storyboard: false });
+    await quayStep.quay(slug, { log, signal, step });
+  }
+  await prepare(slug, { log, signal, step });
   if (!exists(p.script)) { step('Viết kịch bản lời đọc'); await script.write(slug, { log, signal }); }
   // phim tính năng: tên phim/lời đọc vi phạm quy định quảng cáo → dừng trước khi sinh giọng (chữ trên hình: AI phải sửa qua check)
   assertClean(slug, { storyboard: false });

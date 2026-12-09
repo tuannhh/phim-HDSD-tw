@@ -47,6 +47,9 @@ function clean(input, partial = false, kind = DEFAULT_KIND) {
     if (o.sourcePath && !/^https?:\/\//i.test(o.sourcePath) && !path.isAbsolute(o.sourcePath)) throw bad('Nguồn phim: nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive.');
     if (/^https?:\/\//i.test(o.sourcePath) && !/(^|\.)(drive|docs)\.google\.com\//i.test(o.sourcePath)) throw bad('Link nguồn phim phải là link Google Drive.');
   }
+  // nguồn phim: 'file' (TW quay sẵn — sourcePath) hoặc 'auto' (Beta: AI quay màn hình phần mềm tại appUrl, steps/quay.mjs)
+  if (has('sourceMode')) o.sourceMode = input.sourceMode === 'auto' ? 'auto' : 'file';
+  if (has('appUrl')) { o.appUrl = str(input.appUrl, 1000); if (o.appUrl && !/^https?:\/\/[^\s]+$/i.test(o.appUrl)) throw bad('Link phần mềm phải bắt đầu bằng http:// hoặc https://'); }
   // tên file trong thư mục nguồn quay / thư mục kịch bản: bỏ trống = lấy tất cả; nhiều file cách nhau bằng ";"
   if (has('sourceFile')) o.sourceFile = fileNames(input.sourceFile);
   if (has('scriptPath')) {

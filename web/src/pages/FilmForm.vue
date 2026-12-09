@@ -40,6 +40,7 @@ const PUBLISH0 = { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription:
 const form = reactive({
   kind: 'hdsd', // loại phim: chọn khi tạo, không đổi sau đó (tools/kinds.mjs) — mỗi loại một nhánh pipeline
   featureNote: '', // phim tính năng mới: release note / mô tả tính năng cho AI viết lời
+  sourceMode: 'file', appUrl: '', // Beta: 'auto' = AI quay màn hình phần mềm tại appUrl (tools/steps/quay.mjs)
   product: '', title: '', sourcePath: '', sourceFile: '', scriptPath: '', scriptFile: '', scriptSheet: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
   options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', mask: { ...maskDefault('hdsd') } },
   publish: { ...PUBLISH0 },
@@ -64,6 +65,7 @@ const { errors, validate, validateField } = useFormValidation({
   scriptPath: [pathRule],
   scriptFile: [namesRule],
   helpUrl: [(v) => (!v || /^https?:\/\/\S+$/i.test(v) ? '' : 'Link trang help phải bắt đầu bằng http:// hoặc https://')],
+  appUrl: [(v) => (form.sourceMode !== 'auto' ? '' : !v ? 'Nhập link phần mềm để AI mở và quay' : /^https?:\/\/\S+$/i.test(v) ? '' : 'Link phần mềm phải bắt đầu bằng http:// hoặc https://')],
   featureNote: [rules.maxLength(20000)],
 });
 
@@ -182,7 +184,7 @@ const fromDrive = computed(() => /^https?:/i.test(form.scriptPath.trim() || form
 function fill(d) {
   const f = d.film;
   Object.assign(form, {
-    kind: f.kind ?? 'hdsd', featureNote: f.featureNote ?? '',
+    kind: f.kind ?? 'hdsd', featureNote: f.featureNote ?? '', sourceMode: f.sourceMode === 'auto' ? 'auto' : 'file', appUrl: f.appUrl ?? '',
     product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
     scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu',
     options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: { ...maskDefault(f.kind ?? 'hdsd'), ...f.options?.mask } },
@@ -223,6 +225,28 @@ const logoNote = computed(() => {
 
 // ───── lưu
 const payload = () => ({ ...form, options: { ...form.options }, publish: { ...form.publish } });
+
+// ───── Beta: AI quay màn hình tự động — TW đăng nhập phần mềm trong Chrome quay riêng của ứng dụng, AI dò đường + quay
+const auto = computed(() => form.sourceMode === 'auto');
+const sourceModes = [
+  { value: 'file', label: 'TW quay sẵn (thư mục, link Drive hoặc tải video lên)' },
+  { value: 'auto', label: 'AI quay tự động trên phần mềm (thử nghiệm)' },
+];
+const openingChrome = ref(false);
+async function openRecorder() {
+  if (form.appUrl && !/^https?:\/\/\S+$/i.test(form.appUrl)) { validateField('appUrl', form.appUrl); return; }
+  openingChrome.value = true;
+  try {
+    const r = await post('/api/quay/login', { url: form.appUrl });
+    toast.success(r.reused ? 'Chrome quay đang mở sẵn trên máy chạy ứng dụng. Đăng nhập phần mềm trong cửa sổ đó.' : 'Đã mở Chrome quay trên máy chạy ứng dụng. Đăng nhập phần mềm trong cửa sổ đó (chỉ cần làm một lần).');
+  } catch (e) { toast.error(e.hint ? `${e.message} ${e.hint}` : e.message); } finally { openingChrome.value = false; }
+}
+const resettingQuay = ref(false);
+async function resetQuay() {
+  resettingQuay.value = true;
+  try { detail.value = await del(`/api/films/${slugNow.value}/quay`); toast.success('Đã xoá bản quay tự động. Lần Dựng phim sau AI sẽ dò đường và quay lại từ đầu.'); }
+  catch (e) { toast.error(e.hint ? `${e.message} ${e.hint}` : e.message); } finally { resettingQuay.value = false; }
+}
 
 async function sendFiles(slug) {
   const jobs = [
@@ -452,9 +476,41 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
           <h2 class="mb-1 text-[16px] font-semibold leading-[22px]">{{ feature ? 'Nguồn hình' : 'Bản quay màn hình' }}</h2>
           <p class="mb-4 text-[var(--mds-text-secondary)]">
             <template v-if="feature">Thư mục trên máy hoặc link Google Drive chứa video quay màn hình và/hoặc ảnh chụp màn hình (png, jpg — kể cả ảnh xuất từ Figma). Mỗi ảnh thành một đoạn hình tĩnh 5 giây, ghép chung với video theo tên file.</template>
+            <template v-else-if="auto">AI tự quay màn hình phần mềm theo kịch bản: không cần chuẩn bị video.</template>
             <template v-else>Thư mục trên máy hoặc link Google Drive chứa video quay màn hình (có thể kèm file kịch bản trong cùng thư mục).</template>
           </p>
           <div class="flex flex-col gap-4">
+            <div v-if="!feature">
+              <label class="field-label">Cách lấy bản quay</label>
+              <MRadioGroup v-model="form.sourceMode" :options="sourceModes" />
+            </div>
+            <template v-if="auto && !feature">
+              <div data-field="appUrl">
+                <label class="field-label">Link phần mềm (trang bắt đầu quay)</label>
+                <div class="flex items-start gap-2">
+                  <div class="min-w-0 flex-1">
+                    <MInput v-model="form.appUrl" placeholder="https://amismail.misa.vn/…" clearable :error="errors.appUrl" @blur="validateField('appUrl', form.appUrl)">
+                      <template #prefix><MIcon name="world" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
+                    </MInput>
+                  </div>
+                  <MButton variant="secondary" :loading="openingChrome" @click="openRecorder"><template #icon><MIcon name="login" :size="16" /></template>Mở Chrome quay để đăng nhập</MButton>
+                </div>
+              </div>
+              <p class="field-hint -mt-2">
+                Bấm "Mở Chrome quay để đăng nhập", đăng nhập phần mềm bằng tài khoản dùng để quay (tài khoản thử nghiệm), rồi để cửa sổ đó mở. Khi dựng phim, AI đọc kịch bản, thao tác thử trên phần mềm, ghi kịch bản thao tác rồi quay lại sạch sẽ (1920×1080, có con trỏ chuột).
+                AI không nhập mật khẩu, không bấm nút Gửi/Xác nhận, không xoá dữ liệu. Cần có kịch bản (mục Kịch bản bên dưới).
+              </p>
+              <div v-if="detail?.quay" class="flex flex-wrap items-center gap-2">
+                <MTag v-if="detail.quay.actions" size="sm" color="info">Kịch bản thao tác: {{ detail.quay.actions.steps }} bước, {{ detail.quay.actions.lines }} câu</MTag>
+                <MTag v-if="detail.quay.video" size="sm" color="success">Đã quay{{ detail.quay.video.duration ? ` ${Math.round(detail.quay.video.duration)} giây` : '' }}</MTag>
+                <MTag v-if="detail.quay.error" size="sm" color="danger">Lần quay trước dừng: {{ detail.quay.error }}</MTag>
+                <MTooltip v-if="detail.quay.actions || detail.quay.video" content="Xoá kịch bản thao tác và bản quay của AI. Lần Dựng phim sau AI dò đường và quay lại từ đầu (dùng khi phần mềm đổi giao diện hoặc kịch bản đổi nhiều).">
+                  <MButton variant="link" :loading="resettingQuay" @click="resetQuay"><template #icon><MIcon name="refresh" :size="16" /></template>Quay lại từ đầu</MButton>
+                </MTooltip>
+                <span v-for="n in detail.quay.actions?.notes ?? []" :key="n" class="field-hint w-full">! {{ n }}</span>
+              </div>
+            </template>
+            <template v-else>
             <div class="grid grid-cols-[3fr_2fr] gap-4">
               <div data-field="sourcePath">
                 <label class="field-label">Đường dẫn thư mục nguồn</label>
@@ -478,6 +534,7 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
               <label class="field-label">{{ feature ? 'Hoặc tải video, ảnh lên' : 'Hoặc tải video lên' }}</label>
               <MUpload :model-value="videoItems" :accept="sourceAccept" :maxSizeMB="8192" :label="feature ? 'Kéo thả video quay màn hình hoặc ảnh chụp màn hình (mp4, mov, png, jpg…)' : 'Kéo thả video quay màn hình (mp4, mov, mkv…)'" @select-files="(fs) => pendingSources.push(...fs)" @oversized="(f) => tooBig(f, 8192)" @remove="(id) => removeUploaded(videoItems.find((x) => x.id === id), 'source')" />
             </div>
+            </template>
             <div>
               <label class="field-label">Tỷ lệ và kích thước đầu ra</label>
               <MRadioGroup v-model="form.size" :options="sizeOptions" />
