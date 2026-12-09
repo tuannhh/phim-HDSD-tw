@@ -19,9 +19,11 @@ export const CHANNEL = ['stable', 'beta'].includes(process.env.PHIM_CHANNEL) ? p
 export const IS_BETA = CHANNEL === 'beta';
 
 // stable GIỮ NGUYÊN định danh cũ (máy đã cài chạy tiếp) — xem memory-bank/07
+// Beta: cổng 5720 từ rc.2 (rc.1 dùng 4725, sát 4720 dễ nhầm). legacyPorts = cổng cũ máy chủ nghe thêm để máy rc.1
+// tự cập nhật lên được và đường tắt/trang cũ vẫn mở (tools/web/legacy-port.mjs, bẫy #51)
 const IDS = {
-  stable: { name: 'TW Film Agent', port: 4720, conf: 'phim-hdsd-tw', task: 'Phim HDSD TW', startup: 'phim-hdsd-tw', guid: '94115128-44C9-498C-9A61-E7A392A68EC9', dir: 'TWFilmAgent', setup: 'TWFilmAgent-Setup-' },
-  beta: { name: 'TW Film Agent Beta', port: 4725, conf: 'phim-hdsd-tw-beta', task: 'TW Film Agent Beta', startup: 'tw-film-agent-beta', guid: '6F1D0C52-6A4B-4C1E-9E0B-2B7E5B1C8B21', dir: 'TWFilmAgentBeta', setup: 'TWFilmAgent-Beta-Setup-' },
+  stable: { name: 'TW Film Agent', port: 4720, legacyPorts: [], conf: 'phim-hdsd-tw', task: 'Phim HDSD TW', startup: 'phim-hdsd-tw', guid: '94115128-44C9-498C-9A61-E7A392A68EC9', dir: 'TWFilmAgent', setup: 'TWFilmAgent-Setup-' },
+  beta: { name: 'TW Film Agent Beta', port: 5720, legacyPorts: [4725], conf: 'phim-hdsd-tw-beta', task: 'TW Film Agent Beta', startup: 'tw-film-agent-beta', guid: '6F1D0C52-6A4B-4C1E-9E0B-2B7E5B1C8B21', dir: 'TWFilmAgentBeta', setup: 'TWFilmAgent-Beta-Setup-' },
 };
 export const ID = IDS[CHANNEL];
 export const idOf = (channel) => IDS[channel] ?? IDS.stable;

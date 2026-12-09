@@ -431,3 +431,9 @@ Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` v�
 ## 50. Hai kênh cài song song: dừng máy chủ phải đúng kênh
 
 Bản chính thức và bản Beta cùng chạy `tools/web/app-server.mjs`. Kill-regex cũ (`tools/(web/app-server|boot-tw).mjs`) sẽ tắt luôn máy chủ của kênh kia khi bật/tắt tự khởi động hay cập nhật. Từ 1.3.0-rc.1 `killServer` chỉ dừng tiến trình đang nghe cổng của kênh mình, hoặc tiến trình có ROOT/CONF_DIR của mình trong dòng lệnh; `quan-tri.ps1` nhận `-Task`, `-Port` và lọc theo `$Conf`. Thêm chỗ nào tắt máy chủ thì giữ điều kiện này.
+
+## 51. Đổi cổng của kênh: máy bản cũ tự cập nhật bị trả về bản cũ
+
+**Bối cảnh (đổi cổng Beta 4725 → 5720, 09/12):** tự cập nhật chạy `apply-update.mjs` CỦA BẢN CŨ (chép từ thư mục ứng dụng đang chạy ra `.cap-nhat/apply.mjs`), với `plan.port` = cổng bản cũ đang nghe. Nó chờ `/api/health` của bản mới ở cổng cũ; bản mới chỉ nghe cổng mới thì sau 2 phút coi là hỏng và trả về bản cũ. Trang web đang mở cũng hỏi `/api/health` ở cổng cũ nên chờ mãi.
+**Cách xử lý:** bản mới nghe thêm cổng cũ (`ID.legacyPorts` → `config.LEGACY_PORTS` → `tools/web/legacy-port.mjs`): health trả đúng bản mới, trang chuyển 307 sang cổng mới. Đã thử cập nhật giả lập bản rc.1 (tag c14f2cc, cổng 4725) → gói rc.2: lên sau 4 giây, `apply.log` "✓ Bản 1.3.0-rc.2 đã chạy", mở http://localhost:4725 tự sang 5720. Test ở `tests/channel.test.mjs`. Đổi bất kỳ định danh nào mà bản cũ dùng để kiểm bản mới (cổng, đường dẫn health, tên tiến trình) đều phải giữ đường chuyển tiếp như vậy ít nhất một bản.
+

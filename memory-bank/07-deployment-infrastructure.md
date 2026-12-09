@@ -43,7 +43,7 @@
   | | Chính thức (giữ nguyên định danh cũ) | Beta |
   |---|---|---|
   | Tên | TW Film Agent | TW Film Agent Beta |
-  | Cổng | 4720 | 4725 |
+  | Cổng | 4720 | 5720 (từ rc.2; rc.1 dùng 4725 — vẫn nghe thêm 4725 để chuyển tiếp) |
   | Thư mục cấu hình | `~/.config/phim-hdsd-tw` | `~/.config/phim-hdsd-tw-beta` |
   | Tác vụ khi bật máy | "Phim HDSD TW" | "TW Film Agent Beta" |
   | Mục tự mở khi đăng nhập | `phim-hdsd-tw.vbs` | `tw-film-agent-beta.vbs` |
@@ -51,6 +51,7 @@
   | Thư mục cài mặc định | `TWFilmAgent` | `TWFilmAgentBeta` |
   | Bộ cài | `TWFilmAgent-Setup-<bản>.exe` | `TWFilmAgent-Beta-Setup-<bản>.exe` |
 
+- **Đổi cổng Beta 4725 → 5720** (09/12, người dùng: "Tạo cổng mới để dùng cho beta nhé. Tránh bị nhầm với chính thức"): 4725 sát 4720 dễ nhầm. Dải 5xxx = Beta (máy chủ thử của worktree beta: 5721, cấu hình preview "beta-wt"). Máy chủ Beta nghe thêm cổng cũ `legacyPorts` (`[4725]`, `tools/web/legacy-port.mjs`): `/api/health` trả như cổng chính kèm `movedTo`, trang khác chuyển 307 sang cổng mới, API khác 410; cổng cũ bận thì bỏ qua. Lý do: bẫy #51. Bỏ `legacyPorts` khi lên 1.3.0 chính thức (TW đều đã qua rc.2). Mô tả tác vụ khi bật máy vẫn ghi cổng cũ tới khi TW bật lại chế độ chạy khi bật máy — chỉ là chữ, tác vụ đọc cổng từ `channel.mjs`. Trang mở ở cổng mới là origin mới: mất localStorage cũ (dấu "đã xem bản mới" — hộp "Có bản mới" hiện lại một lần, và chế độ sáng/tối).
 - `start.cmd` đọc cổng bằng `node tools\channel.mjs port`. `autostart.mjs` chỉ dừng máy chủ đang nghe đúng cổng của kênh mình hoặc tiến trình có ROOT/CONF_DIR của mình (bẫy #50).
 - Tự cập nhật theo kênh: đọc `GET /repos/<repo>/releases?per_page=50`, giữ release cùng kênh (`channelOf`: pre-release + tag `-rc.N` → beta; release thường, tag không hậu tố → stable; bản nháp và tag khác bỏ qua). So bản theo semver có RC (`1.3.0 > 1.3.0-rc.9`, `rc.10 > rc.9`). `update.json` có `channel`; gói khác kênh bị từ chối (thiếu `channel` = stable). Máy 1.2.4 trở về trước hỏi `releases/latest` — GitHub không bao giờ trả pre-release ở đó, nên bản chính thức cũ không bao giờ nhận nhầm bản Beta.
 - "Có gì mới": máy chủ trả `changes` = ghi chú của **mọi** bản cùng kênh mới hơn bản đang dùng (tối đa 10). Giao diện hiện hộp "Có bản mới X" một lần cho mỗi bản (nhớ theo kênh trong localStorage) và mục "Có gì mới so với bản … đang dùng" ở Thiết lập › Phiên bản.
@@ -90,7 +91,7 @@
 
 | Biến | Ý nghĩa |
 |---|---|
-| PORT | Cổng máy chủ, mặc định 4720 (Beta: 4725) |
+| PORT | Cổng máy chủ, mặc định 4720 (Beta: 5720). Đặt PORT thì máy chủ không nghe cổng cũ 4725 |
 | PHIM_CONFIG_DIR | Thư mục cấu hình và mã bí mật, mặc định `~/.config/phim-hdsd-tw` (Beta: `phim-hdsd-tw-beta`) |
 | PHIM_CHANNEL | Ép kênh `stable` hoặc `beta` (mặc định theo số bản) |
 | PHIM_DATA_DIR, PHIM_OUTPUT_DIR | Ghi đè thư mục dữ liệu và thư mục thành phẩm |

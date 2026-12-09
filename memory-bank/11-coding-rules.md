@@ -53,7 +53,7 @@ Hai dòng phát triển, mỗi dòng có phiên Claude riêng (mục sidebar "TW
 
 | Dòng | Nhánh git | Chỗ làm | Phiên Claude | Phát hành |
 |---|---|---|---|---|
-| Beta (thử nghiệm) | `beta` | worktree `D:\phim-hdsd-build\wt-beta` | "TW Film Agent · Nhánh Beta" | GitHub Pre-release `vX.Y.Z-rc.N`, app "TW Film Agent Beta", cổng 4725 |
+| Beta (thử nghiệm) | `beta` | worktree `D:\phim-hdsd-build\wt-beta` | "TW Film Agent · Nhánh Beta" | GitHub Pre-release `vX.Y.Z-rc.N`, app "TW Film Agent Beta", cổng 5720 (máy chủ thử worktree: 5721) |
 | Chính thức (ổn định) | `main` | repo chính `D:\MISA-project\phim-HDSD-tw` | 4 phiên loại phim: HDSD, Giới thiệu tính năng mới, PR, Sự kiện | release thường `vX.Y.Z` (Latest), app "TW Film Agent", cổng 4720 |
 
 1. **Mọi thứ mới hoặc đang thử** (tính năng mới, thay đổi lớn, loại phim mới, ý tưởng TW đề xuất) làm trên `beta` trong phiên Nhánh Beta, kể cả khi nó thuộc một loại phim cụ thể. Phiên loại phim nhận yêu cầu kiểu này thì chuyển sang phiên Nhánh Beta, không làm tại chỗ.

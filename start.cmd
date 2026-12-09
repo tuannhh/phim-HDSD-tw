@@ -1,5 +1,5 @@
 @echo off
-rem Mo TW Film Agent: chay may chu nen (neu chua chay) roi mo trinh duyet. Cong theo kenh (tools\channel.mjs): ban chinh thuc 4720, ban Beta 4725
+rem Mo TW Film Agent: chay may chu nen (neu chua chay) roi mo trinh duyet. Cong theo kenh (tools\channel.mjs): ban chinh thuc 4720, ban Beta 5720
 cd /d "%~dp0"
 rem uu tien Node.js di kem bo cai (runtime\node); khong co thi dung ban tren may (PATH cu: thu Program Files)
 set "NODE=node"

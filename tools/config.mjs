@@ -9,8 +9,10 @@ import path from 'node:path';
 import { ROOT, IS_WIN } from './platform.mjs';
 import { ID } from './channel.mjs';
 
-// cổng và thư mục cấu hình theo kênh (tools/channel.mjs): bản chính thức 4720 + phim-hdsd-tw, bản Beta 4725 + phim-hdsd-tw-beta
+// cổng và thư mục cấu hình theo kênh (tools/channel.mjs): bản chính thức 4720 + phim-hdsd-tw, bản Beta 5720 + phim-hdsd-tw-beta
 export const PORT = +(process.env.PORT || ID.port);
+// cổng cũ của kênh (Beta rc.1: 4725) — máy chủ nghe thêm để chuyển tiếp; đặt PORT riêng (máy thử) thì không nghe
+export const LEGACY_PORTS = process.env.PORT ? [] : ID.legacyPorts ?? [];
 export const CONF_DIR = process.env.PHIM_CONFIG_DIR || path.join(os.homedir(), '.config', ID.conf);
 
 export function readConf(name, fallback = {}) {

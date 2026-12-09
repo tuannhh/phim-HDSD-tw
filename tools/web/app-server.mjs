@@ -1,4 +1,4 @@
-// Máy chủ web của TW Film Agent — http://localhost:4720 (bản chính thức) hoặc :4725 (bản Beta), cố định theo kênh (tools/channel.mjs).
+// Máy chủ web của TW Film Agent — http://localhost:4720 (bản chính thức) hoặc :5720 (bản Beta; nghe thêm cổng cũ 4725 để chuyển tiếp), cố định theo kênh (tools/channel.mjs).
 // - Chỉ nghe trên 127.0.0.1: trang web dùng trên chính máy này; điều khiển từ xa đi qua bot Telegram (không mở cổng).
 // - Chống trang web lạ gọi API (CSRF/DNS rebinding): kiểm Host, kiểm Origin, và mọi lệnh ghi phải có header "x-phim: 1".
 // - Việc nặng vào hàng đợi (tools/jobs.mjs), mỗi lúc chạy một việc.
@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { pipeline as pipe } from 'node:stream/promises';
 import { ROOT, IS_WIN, isMain, which } from '../platform.mjs';
-import { PORT, settings, saveSettings, VIENEU_PY, voicesDir, dataDir, hfHome } from '../config.mjs';
+import { PORT, LEGACY_PORTS, settings, saveSettings, VIENEU_PY, voicesDir, dataDir, hfHome } from '../config.mjs';
 import { P, readJSON, writeJSON, exists, slugify } from '../lib.mjs';
 import * as ai from '../ai.mjs';
 import * as films from '../films.mjs';
@@ -40,6 +40,7 @@ import * as telegram from './telegram.mjs';
 import * as autostart from '../autostart.mjs';
 import * as updater from '../updater.mjs';
 import { CHANNEL, APP_NAME } from '../channel.mjs';
+import { listenLegacy } from './legacy-port.mjs';
 
 const VERSION = readJSON(path.join(ROOT, 'package.json')).version;
 const DIST = path.join(ROOT, 'web', 'dist');
@@ -210,7 +211,8 @@ export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web', at
 const routes = [];
 const on = (method, pattern, fn) => routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), fn });
 
-on('GET', '/api/health', () => ({ ok: true, version: VERSION, channel: CHANNEL, busy: jobs.busy() }));
+const health = () => ({ ok: true, version: VERSION, channel: CHANNEL, busy: jobs.busy() });
+on('GET', '/api/health', health);
 on('GET', '/api/auth', (req, q) => ai.authStatus({ fresh: q.get('fresh') === '1' }));
 on('POST', '/api/auth/login', () => ai.openLogin());
 // máy chưa có Claude Code (setup lỗi giữa chừng): cài ngay từ trang đăng nhập, tiến độ ở dải việc dưới cùng
@@ -616,6 +618,7 @@ export function main() {
   });
   server.listen(PORT, '127.0.0.1', () => {
     console.log(`${APP_NAME} ${VERSION}: http://localhost:${PORT}`);
+    listenLegacy({ ports: LEGACY_PORTS, target: PORT, health });
     telegram.init({ port: PORT, runFilm, filmDetail });
     if (process.env.PHIM_AUTOSTART === '1') telegram.bootNotice();
     // máy mới cài: sinh sẵn câu mẫu các giọng để "Nghe thử" phát ngay, không phải chờ việc dựng phim
