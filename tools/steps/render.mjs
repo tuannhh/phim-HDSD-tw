@@ -238,7 +238,7 @@ export async function video(slug, { log = console.log, signal, audioOnly = false
 /** khoá phần HÌNH của phim (timeline + tuỳ chọn hiển thị trên form): giống nhau thì có thể chỉ thay tiếng */
 export function visualKey(tl, film) {
   const o = film?.options ?? {};
-  const v = { runs: tl.runs, camera: tl.camera, hl: tl.highlights, blur: tl.blur, cards: tl.cards, lines: tl.lines.map((l) => [l.start, l.end, l.chip, l.case, l.card]), intro: tl.intro, outro: tl.outro,
+  const v = { runs: tl.runs, camera: tl.camera, hl: tl.highlights, blur: tl.blur, cards: tl.cards, lines: tl.lines.map((l) => [l.start, l.end, l.chip, l.case, l.card]), intro: tl.intro, outro: tl.outro, stepLabel: tl.stepLabel ?? null,
     show: [o.dataTag !== false, o.backdrop ?? 'light', film?.size ?? 'fhd', film?.logoPath ?? null, ...(kindOf(film).id === 'hdsd' ? [] : [kindOf(film).id])] }; // phim HDSD giữ khoá cũ
   return crypto.createHash('sha1').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 }

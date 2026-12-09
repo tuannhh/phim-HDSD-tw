@@ -154,9 +154,12 @@ const DataTag: React.FC<{ t: number }> = ({ t }) => {
   return <Img src={url(tag.file)} style={{ position: 'absolute', ...side, bottom: 18, width: 150, opacity: win(t, tl.intro, tl.bodyEnd, 0.4, 0.3) }} />;
 };
 
-// ───────────── chip bước + nhãn trường hợp (góc trên trái)
+// ───────────── chip bước + nhãn trường hợp
+// Mặc định: góc trên trái, một hàng. Storyboard "stepLabel" (TW góp ý) đổi được:
+//   pos "bottom" → dưới trái (né tag dữ liệu mẫu; né phụ đề in hình; câu có thẻ mở đầu lower-third thì vẫn ở trên)
+//   stack true   → một khung: dòng trên "Cách/Trường hợp …", dòng dưới "Bước n" + tên bước
 const TopBar: React.FC<{ t: number; f: number }> = ({ t, f }) => {
-  const { groups } = useData();
+  const { tl, film, groups } = useData();
   const { fps } = useVideoConfig();
   const g = groups.chip.find((x) => t >= x.start - 0.01 && t < x.end + 0.4);
   if (!g) return null;
@@ -166,9 +169,27 @@ const TopBar: React.FC<{ t: number; f: number }> = ({ t, f }) => {
   const [num, ...rest] = g.v.split(' · ');
   const cp = cg ? spring({ frame: f - cg.start * fps, fps, config: { damping: 18, stiffness: 120 } }) : 0;
   const co = cg ? interpolate(t, [cg.end, cg.end + 0.3], [1, 0], clamp) : 0;
-  const tone = TONE[cg && /không|chưa/i.test(cg.v) ? 'orange' : 'green'];
+  const warn = !!cg && /không|chưa/i.test(cg.v);
+  const tone = TONE[warn ? 'orange' : 'green'];
+  const sl = tl.stepLabel ?? {};
+  const cur = tl.lines.find((l) => t >= l.start && t < l.end);
+  const lowerThird = !!cur?.card && tl.cards[cur.card]?.type === 'lower-third';
+  const bottom = sl.pos === 'bottom' && !lowerThird;
+  const at: React.CSSProperties = bottom ? { left: 200, bottom: film.subtitles === 'burn' ? 150 : 40 } : { left: 28, top: 24 };
+  if (sl.stack) {
+    return (
+      <div style={{ position: 'absolute', ...at, maxWidth: 1500, opacity: p * o, transform: `translateY(${(1 - p) * (bottom ? 24 : -24)}px)`, background: '#fff', borderRadius: 14,
+        padding: '14px 26px 16px 22px', borderLeft: `6px solid ${C.blue}`, boxShadow: '0 8px 24px rgba(15,23,42,.18)' }}>
+        {cg && <div style={{ fontFamily: FONT_BODY, fontWeight: 600, fontSize: 24, lineHeight: 1.25, color: warn ? C.orange : C.blue, marginBottom: 10, opacity: Math.min(1, cp) * co }}>{cg.v}</div>}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ height: 44, borderRadius: 8, background: C.blue, color: '#fff', padding: '0 16px', display: 'flex', alignItems: 'center', fontFamily: FONT_TITLE, fontWeight: 700, fontSize: 24, flex: '0 0 auto' }}>{num}</div>
+          {rest.length > 0 && <div style={{ fontFamily: FONT_TITLE, fontWeight: 700, fontSize: 30, lineHeight: 1.2, color: C.ink }}>{rest.join(' · ')}</div>}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div style={{ position: 'absolute', left: 28, top: 24, display: 'flex', gap: 12, alignItems: 'center' }}>
+    <div style={{ position: 'absolute', ...at, display: 'flex', gap: 12, alignItems: 'center' }}>
       <div style={{ display: 'flex', alignItems: 'center', height: 50, borderRadius: 10, background: '#fff', opacity: p * o, transform: `translateX(${(1 - p) * -30}px)`, boxShadow: '0 6px 20px rgba(15,23,42,.16)', paddingRight: rest.length ? 20 : 0 }}>
         <div style={{ height: 50, borderRadius: rest.length ? '10px 0 0 10px' : 10, background: C.blue, color: '#fff', padding: '0 18px', display: 'flex', alignItems: 'center', fontFamily: FONT_TITLE, fontWeight: 700, fontSize: 24 }}>{num}</div>
         {rest.length > 0 && <div style={{ paddingLeft: 16, fontFamily: FONT_BODY, fontWeight: 600, fontSize: 25, color: C.ink }}>{rest.join(' · ')}</div>}

@@ -25,6 +25,7 @@ import VoiceUploadPanel from '../components/VoiceUploadPanel.vue';
 import ThumbnailCard from '../components/ThumbnailCard.vue';
 import VersionHistory from '../components/VersionHistory.vue';
 import FixAttachments from '../components/FixAttachments.vue';
+import FeedbackHistory from '../components/FeedbackHistory.vue';
 import MRadioGroup from '../components/mds/MRadioGroup.vue';
 import { stopSample } from '../lib/sample.js';
 import { kindOf, publishTitles } from '../../../tools/kinds.mjs';
@@ -156,6 +157,41 @@ const structural = computed(() => {
   return d.value?.hasStoryboard && draft.value.map((l) => l.id).join(',') !== a;
 });
 const newId = () => `n${Date.now().toString(36).slice(-6)}`;
+// từng câu: đã sửa mà chưa lưu (câu mới thêm cũng tính) — nút Lưu/Hủy hiện ngay dưới câu đó
+const savedById = computed(() => new Map((d.value?.lines ?? []).map((l) => [l.id, l])));
+const lineFrom = (l, open = l.manual) => ({ ...l, sayEdit: l.manual ? l.say : '', open });
+function lineDirty(l) {
+  const a = savedById.value.get(l.id);
+  return !a || l.text !== a.text || (l.sayEdit || '') !== (a.manual ? a.say : '');
+}
+const dirtyLines = computed(() => draft.value.filter(lineDirty).length);
+// cùng danh sách câu như đã lưu (không thêm/bớt/đổi thứ tự) thì lưu được riêng một câu
+const sameOrder = computed(() => draft.value.map((l) => l.id).join(',') === (d.value?.lines ?? []).map((l) => l.id).join(','));
+function resetLine(i) {
+  const a = savedById.value.get(draft.value[i].id);
+  if (a) draft.value[i] = lineFrom(a, draft.value[i].open && a.manual);
+  else draft.value.splice(i, 1); // câu mới thêm: Hủy = bỏ câu
+}
+async function saveLine(i) {
+  const l = draft.value[i];
+  if (!l.text.trim()) { toast.error(`Câu ${l.id} đang trống: nhập lời thoại hoặc bấm Xoá câu.`); return; }
+  if (!sameOrder.value) { await saveLines(); return; } // đã thêm/xoá câu: lưu cả lời thoại cho khớp thứ tự
+  savingScript.value = `line:${l.id}`;
+  try {
+    const lines = d.value.lines.map((a) => {
+      const text = a.id === l.id ? l.text : a.text;
+      const say = (a.id === l.id ? l.sayEdit?.trim() : (a.manual ? a.say : '')) || '';
+      return say ? { id: a.id, text, say } : { id: a.id, text };
+    });
+    const x = await put(`/api/films/${props.slug}/script`, { lines });
+    setDetail(x, { lines: true, pron: pronDirty.value, voice: voiceDirty.value });
+    const fresh = (x.lines ?? []).find((a) => a.id === l.id);
+    const j = draft.value.findIndex((a) => a.id === l.id);
+    if (fresh && j >= 0) draft.value[j] = lineFrom(fresh, l.open && fresh.manual);
+    toast.success(`Đã lưu câu ${l.id}.${savedHint()}`);
+  } catch (e) { toast.error(e.message); }
+  finally { savingScript.value = ''; }
+}
 function addAfter(i) { draft.value.splice(i + 1, 0, { id: newId(), text: '', sayEdit: '', open: false, warnings: [], isNew: true }); }
 function removeLine(i) { draft.value.splice(i, 1); }
 const savingScript = ref('');
@@ -255,6 +291,17 @@ function viewVersion(id) {
 const note = ref('');
 const replaces = ref({}); // video đính kèm → tên file quay cũ được thay ('' = chỉ để AI xem)
 const attachBox = ref(null);
+// lịch sử góp ý: xem bản dựng ra từ một lần góp ý (về tab Phim) / chép góp ý cũ lên ô nhập để gửi lại
+function viewFromFeedback(v) {
+  tab.value = 'film';
+  viewing.value = v.current ? '' : v.id;
+  setTimeout(() => document.querySelector('#film-player')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
+}
+function reuseNote(text) {
+  note.value = text;
+  document.querySelector('#fix-note')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  toast.info('Đã chép góp ý lên ô nhập. Sửa nếu cần rồi bấm "Gửi AI sửa và dựng lại".');
+}
 async function sendFix() {
   const attachments = (d.value?.attachDraft ?? []).map((x) => ({ name: x.name, replace: replaces.value[x.name] || null }));
   if (await guarded('fix', { note: note.value, attachments })) note.value = '';
@@ -488,23 +535,23 @@ async function pushYoutube() {
                     {{ draft.length ? 'AI viết lại kịch bản' : 'AI viết kịch bản' }}
                   </MButton>
                   <template v-if="linesDirty">
-                    <MButton variant="secondary" :disabled="!!savingScript" @click="resetLines">Hủy</MButton>
+                    <MButton variant="secondary" :disabled="!!savingScript" @click="resetLines">Hủy tất cả</MButton>
                     <MButton variant="primary" :loading="savingScript === 'lines'" :disabled="!!savingScript" @click="saveLines()">
                       <template #icon><MIcon name="device-floppy" :size="16" /></template>
-                      Lưu
+                      Lưu tất cả
                     </MButton>
                   </template>
                 </div>
               </div>
               <div v-if="linesDirty" class="mb-3 flex items-center gap-2 rounded-lg bg-[var(--mds-warning-soft)] px-3 py-2">
                 <MIcon name="alert-triangle" :size="16" class="shrink-0 text-[var(--mds-warning)]" />
-                <span>Lời thoại có thay đổi chưa lưu.{{ structural ? ' Đã thêm/bớt câu: sau khi lưu, AI cần lập lại kế hoạch hình cho khớp.' : '' }}</span>
+                <span>{{ dirtyLines ? `${dirtyLines} câu đã sửa chưa lưu: bấm Lưu ngay dưới câu đó, hoặc Lưu tất cả.` : 'Đã xoá câu, chưa lưu: bấm Lưu tất cả.' }}{{ structural ? ' Đã thêm/bớt câu: sau khi lưu, AI cần lập lại kế hoạch hình cho khớp.' : '' }}</span>
               </div>
 
               <MEmptyState v-if="!draft.length" type="initial" title="Chưa có kịch bản" description="Bấm AI viết kịch bản (dùng kịch bản TW đã dán/tải lên, trang help và video), hoặc bấm Dựng phim để làm cả quy trình." />
 
               <div v-else class="flex flex-col">
-                <div v-for="(l, i) in draft" :key="l.id" class="group flex gap-3 border-t border-[var(--mds-border-light)] py-3 first:border-t-0">
+                <div v-for="(l, i) in draft" :key="l.id" class="group flex gap-3 border-t border-[var(--mds-border-light)] py-3 first:border-t-0" :class="lineDirty(l) && 'line-dirty'">
                   <div class="flex w-14 shrink-0 flex-col items-start gap-1 pt-1">
                     <span class="font-medium text-[var(--mds-text-secondary)]">{{ l.id }}</span>
                     <span v-if="l.at != null" class="text-[12px] text-[var(--mds-text-muted)]">{{ fmtTime(l.at) }}</span>
@@ -519,6 +566,14 @@ async function pushYoutube() {
                     </div>
                     <div v-if="l.open" class="mt-2">
                       <MInput v-model="l.sayEdit" :placeholder="`Cách đọc riêng cho câu này (để trống: tự chuẩn hoá). Hiện: ${l.say ?? ''}`" clearable />
+                    </div>
+                    <div v-if="lineDirty(l)" class="mt-2 flex items-center justify-end gap-2">
+                      <MTag size="sm" color="warning">{{ savedById.has(l.id) ? 'Chưa lưu' : 'Câu mới, chưa lưu' }}</MTag>
+                      <MButton variant="secondary" :disabled="!!savingScript" @click="resetLine(i)">Hủy</MButton>
+                      <MButton variant="primary" :loading="savingScript === `line:${l.id}`" :disabled="!!savingScript" @click="saveLine(i)">
+                        <template #icon><MIcon name="device-floppy" :size="16" /></template>
+                        Lưu
+                      </MButton>
                     </div>
                   </div>
                   <div class="flex shrink-0 items-start gap-1 pt-1">
@@ -565,7 +620,7 @@ async function pushYoutube() {
             <section class="mds-card p-4">
               <h2 class="text-[16px] font-semibold">Góp ý sửa phim</h2>
               <p class="mb-3 text-[var(--mds-text-secondary)]">Viết như góp ý cho người dựng: "Câu s4 zoom to quá", "Che thêm email ở giây 1:12", "Đổi câu mở đầu thành …", "Hiện ảnh mascot đính kèm ở góc phải khi đọc câu s2". AI sửa kế hoạch hình/lời thoại rồi dựng lại; bản mới hiện ở tab Phim (bản cũ vẫn giữ trong danh sách bản đã dựng).</p>
-              <MTextarea v-model="note" :rows="5" :maxlength="4000" placeholder="Nhập góp ý…" />
+              <MTextarea id="fix-note" v-model="note" :rows="5" :maxlength="4000" placeholder="Nhập góp ý…" />
               <FixAttachments v-if="d.hasStoryboard" ref="attachBox" v-model="replaces" class="mt-3" :slug="slug" :detail="d" :busy="busy" @update:draft="(x) => { d.attachDraft = x; }" />
               <div class="mt-3 flex justify-end">
                 <MButton variant="ai" :disabled="!note.trim() || busy || !d.hasStoryboard || attachBox?.busyUpload" :loading="running === 'fix'" @click="sendFix">
@@ -575,10 +630,7 @@ async function pushYoutube() {
               </div>
               <p v-if="!d.hasStoryboard" class="field-hint">Phim cần dựng xong một lần trước khi góp ý.</p>
             </section>
-            <section v-if="d.feedback" class="mds-card p-4">
-              <h2 class="mb-2 text-[16px] font-semibold">Các góp ý trước</h2>
-              <div class="log-box rounded-lg bg-[var(--mds-bg-disabled)] p-3">{{ d.feedback }}</div>
-            </section>
+            <FeedbackHistory v-if="d.feedback?.length" :items="d.feedback" @view-version="viewFromFeedback" @reuse="reuseNote" />
           </template>
 
           <!-- ═════ XUẤT BẢN -->
@@ -693,3 +745,8 @@ async function pushYoutube() {
     </MDialog>
   </div>
 </template>
+
+<style scoped>
+/* câu đã sửa chưa lưu: vạch cam bên trái để TW nhìn ra ngay câu nào còn dở */
+.line-dirty { box-shadow: inset 3px 0 0 var(--mds-warning); padding-left: 10px; }
+</style>

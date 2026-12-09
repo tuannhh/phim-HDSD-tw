@@ -31,6 +31,7 @@ import * as vimeo from './vimeo.mjs';
 import * as youtube from './youtube.mjs';
 import * as thumb from '../thumb.mjs';
 import * as versions from '../versions.mjs';
+import * as feedback from '../feedback.mjs';
 import * as attach from '../attachments.mjs';
 import { kindOf } from '../kinds.mjs';
 import * as adGate from '../ad-gate.mjs';
@@ -127,6 +128,7 @@ function filmDetail(slug) {
   const tl = readJSON(p.timeline, null);
   const at = tl ? Object.fromEntries(tl.lines.map((l) => [l.id, +l.voice.toFixed(2)])) : {};
   const { scriptText: _s, ...form } = f;
+  const vlist = versions.list(slug);
   return {
     film: { ...form, kind: kindOf(f).id, scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', hasLogo: !!(f.logoPath && exists(f.logoPath)), hasMusic: !!(f.musicPath && exists(f.musicPath)), musicName: f.musicPath ? path.basename(f.musicPath) : '' },
     status: { ...st, file: undefined, output: st.output ?? null, hasVideo: !!(st.file && exists(st.file)) },
@@ -141,14 +143,14 @@ function filmDetail(slug) {
     maskStale: planStep.maskStale(slug),
     scriptNotes: readJSON(path.join(p.dir, 'script-notes.json'), { notes: [] }).notes,
     planNotes: readJSON(path.join(p.dir, 'plan-notes.json'), { text: '' }).text,
-    feedback: exists(p.notes) ? fs.readFileSync(p.notes, 'utf8').slice(-6000) : '',
+    feedback: feedback.history(slug, { versions: vlist, running: st.state === 'running' }), // các lần góp ý cho AI, mới → cũ
     voiceUpload: voiceUpload.info(slug),
     hasThumbnail: thumb.has(slug),
     thumbMode: thumb.modeOf(f, slug), thumbIntroAt: thumb.introAt(slug),
     uploads: exists(path.join(p.source, 'upload')) ? fs.readdirSync(path.join(p.source, 'upload')).filter((x) => !x.endsWith('.part')) : [],
     stills,
     publish: pipeline.publishInfo(slug),
-    versions: versions.list(slug), // lịch sử bản dựng, mới → cũ; current = bản đang dùng
+    versions: vlist, // lịch sử bản dựng, mới → cũ; current = bản đang dùng
     pending: versions.pending(slug), // đã lưu nhưng chưa có trong phim: { labels, action: voice|replan }
     attachDraft: attach.listDraft(slug), // file đã tải lên để gửi kèm góp ý (chưa gửi)
     recordings: attach.recordings(f).map((x) => x.name), // tên các file quay màn hình — để chọn "video này thay cho file nào"

@@ -454,3 +454,11 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 **Nguyên nhân:** trong `try { … return after(…) } finally { cdp.close() }` — `return promise` (không `await`) trong hàm async làm `finally` chạy NGAY, đóng WebSocket khi `after()` còn chờ Chrome; WebSocket của Node không giữ vòng lặp sự kiện nên Node thoát không báo lỗi.
 **Cách tránh:** mọi nhánh trong try có finally dọn dẹp phải `return await …`; lệnh CDP chạy ngắn giữ một `setInterval` tới khi xong (`do-duong.mjs` `cli`).
 
+## 56. Góp ý AI: ảnh duyệt nhanh đúng nhưng phim dựng ra vẫn như cũ (AI sửa mã ứng dụng)
+
+**Triệu chứng (TW, 09/12/2026):** góp ý "chuyển Cách 1 và Bước 1 xuống dưới, tách 2 dòng". Ảnh duyệt nhanh hiện đúng (khung trắng viền trái xanh, "Cách 1: …" ở trên, "Bước 1 …" ở dưới), phim bản 3 vẫn để nhãn một hàng ở góc trên trái.
+**Nguyên nhân:** nhãn `chip`/`case` vẽ cố định ở góc trên trái trong `remotion/Tutorial.tsx`, storyboard không có trường nào đổi được chỗ/kiểu. AI chạy với `--permission-mode acceptEdits`, thư mục làm việc là thư mục ứng dụng, lời dặn không cấm sửa mã → AI tự sửa `remotion/Tutorial.tsx` trên máy TW (kiểu khung trong ảnh duyệt không có trong mã của nhánh nào). Ảnh duyệt chụp theo bản sửa đó; phần sửa không theo tới phim (mất trước lúc dựng, và bản cập nhật nào cũng ghi đè). Chưa có nhật ký của máy TW nên chưa biết chính xác bước nào làm mất.
+**Cách xử lý (1.2.6):**
+- Thêm trường storyboard `stepLabel: { pos: "top" | "bottom", stack: bool }` cho cả phim (`timeline.mjs` kiểm + chép sang timeline, `visualKey` có trường này, `TopBar` vẽ: dưới trái ở left 200 né tag dữ liệu mẫu, bottom 150 khi phụ đề in hình, câu có thẻ `lower-third` vẫn để trên; `stack` = một khung hai dòng). SKILL + lời dặn `fix` chỉ AI dùng trường này.
+- `ai.appCodeDeny()`: mọi lần gọi `claude -p` chặn `Edit(...)` lên từng mục ở thư mục ứng dụng (trừ mục chứa thư mục dữ liệu) và `<dữ liệu>/.cache/**` (bundle Remotion). Luật `Edit` chặn cả công cụ Write: đã thử thật với Claude Code (haiku) — ghi vào thư mục bị chặn báo "denied", file giữ nguyên.
+- SKILL mục 1 và lời dặn `fix`: chỉ sửa file trong thư mục phim; góp ý storyboard không làm được thì nói rõ trong câu trả lời.

@@ -25,6 +25,7 @@ export function skillsFor(film) {
     ? `Đọc kỹ ${base} trước (quy chuẩn TW + định dạng storyboard).`
     : `Đọc kỹ ${k.skill} trước (quy chuẩn ${k.role}: ĐÈ lên quy chuẩn HDSD), rồi ${base} (định dạng storyboard, công cụ, cách lập kế hoạch hình — phần nào ${k.skill} không nói khác thì theo ${base}).`;
 }
+import * as feedback from '../feedback.mjs';
 
 const rel = (f) => path.relative(ROOT, f).replaceAll('\\', '/');
 const addDirs = () => (path.resolve(dataDir()).startsWith(path.resolve(ROOT)) ? [] : [dataDir()]);
@@ -139,6 +140,7 @@ export async function fix(slug, note, { log = console.log, signal, attachments =
   if (!note) throw Object.assign(new Error('Nhập góp ý cần sửa.'), { status: 400 });
   const stamp = new Date().toLocaleString('vi-VN');
   const kem = attachments.map((a) => (a.replace ? `${a.name} (thay cho ${a.replace})` : a.name));
+  feedback.clearResult(slug);
   fs.appendFileSync(p.notes, `\n## Góp ý ${stamp}\n\n${note}\n${kem.length ? `\nĐính kèm: ${kem.join(', ')}\n` : ''}`);
   const before = fs.existsSync(p.script) ? fs.readFileSync(p.script, 'utf8') : '';
   const film = readJSON(p.film);
@@ -151,11 +153,18 @@ export async function fix(slug, note, { log = console.log, signal, attachments =
     `Sửa đúng phần được góp ý, giữ nguyên phần khác:
 - sửa hình (camera, highlight, thẻ chữ, vùng che, đoạn video) → sửa ${rel(p.storyboard)};
 - sửa lời → sửa "text" trong ${rel(p.script)} (giữ id; câu mới đặt id mới không trùng, thêm vào storyboard);
-- cách đọc sai → thêm vào "pronounce" của ${rel(p.film)} (dạng {"Từ":"cách đọc"}), KHÔNG sửa text.
-Chạy check tới khi hết lỗi; chạy stills các câu đã sửa và xem lại. Trả lời ngắn: đã sửa gì.`,
+- cách đọc sai → thêm vào "pronounce" của ${rel(p.film)} (dạng {"Từ":"cách đọc"}), KHÔNG sửa text;
+- đổi vị trí/kiểu nhãn bước, trường hợp (chip/case) → "stepLabel" trong ${rel(p.storyboard)} (xem SKILL), áp cho cả phim.
+CHỈ sửa file trong thư mục phim. KHÔNG sửa mã ứng dụng (remotion/, tools/, web/…): ứng dụng cấm ghi, và sửa ở đó thì phim dựng ra không theo. Góp ý nào storyboard/script/film.json không làm được → nói rõ trong câu trả lời.
+Chạy check tới khi hết lỗi; chạy stills các câu đã sửa và xem lại.
+Xong thì ghi ${rel(path.join(p.dir, feedback.RESULT_FILE))} (JSON) để TW tra lại từng ý:
+{"items": [{"ask": "một ý TW góp (ngắn, giữ mốc giây/tên câu nếu có)", "done": "đã sửa gì trong phim, 1–2 câu", "status": "done | partial | not"}], "confirm": "điều cần TW xác nhận, bỏ trống nếu không có"}
+Mỗi ý TW nêu (thường là một gạch đầu dòng hoặc một mốc giây) là một item, đúng thứ tự TW viết. "partial" = mới làm được một phần, "not" = chưa làm được (nói lý do trong "done").
+Câu trả lời cuối và file này viết cho TW đọc: tiếng Việt, ngắn, nói về phim (vị trí, màu, chữ, câu, giây); không nhắc tên file, lệnh hay mã.`,
   ].filter(Boolean).join('\n\n');
   log('AI đang sửa phim theo góp ý…');
   const r = await runClaude(prompt, 'fix', { log, signal, addDirs: addDirs(), film: slug });
+  feedback.takeResult(slug, stamp); // kết quả theo từng ý (nếu AI ghi) → gop-y.json
   const c = await check(slug, { log: () => {} });
   if (!c.ok) throw new Error(`Sau khi sửa, kế hoạch hình còn lỗi:\n- ${c.errors.join('\n- ')}`);
   markMask(slug); // lần sửa nào AI cũng được dặn lựa chọn che hiện tại

@@ -34,3 +34,24 @@ test('không mở cả công cụ Bash hay PowerShell (chỉ đúng lệnh của
   assert.ok(!a.includes('Bash') && !a.includes('PowerShell'));
   assert.ok(!a.some((t) => /^(Bash|PowerShell)\((node|\*)[: ]?\*?\)$/.test(t)), 'không cho chạy node tuỳ ý');
 });
+
+// Bẫy: TW góp ý đổi chỗ nhãn bước, AI sửa thẳng remotion/Tutorial.tsx → ảnh duyệt đúng, phim dựng ra không theo.
+function denied(args) {
+  const i = args.indexOf('--disallowedTools');
+  const out = [];
+  for (let j = i + 1; j < args.length && !args[j].startsWith('--'); j++) out.push(args[j]);
+  return out;
+}
+test('AI không được ghi vào mã ứng dụng (remotion/, tools/, web/, skill/…) hay bộ đệm dựng hình', () => {
+  const d = denied(ai.claudeArgs('x', 'fix', { film: 'phim-a' }));
+  for (const r of ['Edit(./remotion/**)', 'Edit(./tools/**)', 'Edit(./web/**)', 'Edit(./skill/**)', 'Edit(./package.json)']) assert.ok(d.includes(r), `thiếu ${r}`);
+  assert.ok(d.some((r) => r.startsWith('Edit(') && r.endsWith('/.cache/**)')), 'thiếu luật chặn bộ đệm bundle');
+  // vai trò không gắn phim cũng bị chặn
+  assert.ok(denied(ai.claudeArgs('x', 'script')).includes('Edit(./remotion/**)'));
+});
+test('không chặn nhầm thư mục dữ liệu phim', () => {
+  const d = denied(ai.claudeArgs('x', 'fix', { film: 'phim-a' }));
+  const own = ai.permPath(path.join(tmp, 'projects', 'phim-a'));
+  assert.ok(!d.some((r) => r === `Edit(${own}/**)` || r === `Read(${own}/**)`));
+  assert.ok(!d.some((r) => r === `Edit(${ai.permPath(tmp)}/**)`));
+});

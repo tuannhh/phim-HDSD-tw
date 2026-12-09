@@ -129,12 +129,30 @@ export function otherFilmsDeny(slug) {
   return dirs.flatMap((d) => [`Read(${permPath(d)}/**)`, `Edit(${permPath(d)}/**)`]);
 }
 
+/** Luật chặn: AI chỉ ghi vào dữ liệu phim, KHÔNG sửa mã ứng dụng (remotion/, tools/, web/, skill/, runtime/…) hay bộ đệm dựng hình.
+ *  Bẫy đã gặp: TW góp ý đổi chỗ nhãn bước, AI sửa thẳng remotion/Tutorial.tsx → ảnh duyệt đúng nhưng phim dựng ra vẫn như cũ
+ *  (và bản cập nhật sau cũng ghi đè). Luật Edit(...) áp cho mọi công cụ ghi file (Edit, Write…). */
+export function appCodeDeny() {
+  const data = path.resolve(dataDir());
+  const inside = (dir, f) => { const r = path.relative(dir, f); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+  const out = [];
+  let ents = [];
+  try { ents = fs.readdirSync(ROOT, { withFileTypes: true }); } catch {}
+  for (const d of ents) {
+    const abs = path.join(ROOT, d.name);
+    if (inside(abs, data)) continue; // thư mục chứa dữ liệu phim (bản chạy từ mã nguồn: <app>/data)
+    out.push(d.isDirectory() ? `Edit(${permPath(abs)}/**)` : `Edit(${permPath(abs)})`);
+  }
+  out.push(`Edit(${permPath(path.join(data, '.cache'))}/**)`);
+  return out;
+}
+
 /** Tham số `claude -p` cho một vai trò. web=true cho phép WebFetch/WebSearch (đọc trang help). film=mã phim → chặn phim khác. */
 export function claudeArgs(prompt, role, { web = false, addDirs = [], film } = {}) {
   const c = aiConfig()[role] ?? ROLES[role];
   return ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
     '--allowedTools', ...TOOLS, ...(web ? ['WebFetch', 'WebSearch'] : []),
-    ...(film ? ['--disallowedTools', ...otherFilmsDeny(film)] : []),
+    '--disallowedTools', ...appCodeDeny(), ...(film ? otherFilmsDeny(film) : []),
     ...addDirs.flatMap((d) => ['--add-dir', d]),
     '--model', c.model, '--effort', c.effort];
 }

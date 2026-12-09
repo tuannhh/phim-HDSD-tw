@@ -38,6 +38,14 @@ export function validate(sb, { voiceIds, src, att = () => true }) {
     if (c?.image != null && (!/^att\/.+\.(png|jpe?g|webp|svg)$/i.test(String(c.image)) || !att(String(c.image)))) err.push(`cards.${k}: "image" ${JSON.stringify(c.image)} không phải ảnh đính kèm có thật (dạng "att/<lần gửi>/<tên>.png").`);
     if (c?.pos != null && !(Array.isArray(c.pos) && c.pos.length === 2 && c.pos.every(Number.isFinite))) err.push(`cards.${k}: "pos" phải là [trái, trên] theo khung 1920×1080.`);
   }
+  const sl = sb.stepLabel;
+  if (sl != null) {
+    if (typeof sl !== 'object' || Array.isArray(sl)) err.push('"stepLabel" phải là { "pos": "top" | "bottom", "stack": true | false }.');
+    else {
+      if (sl.pos != null && !['top', 'bottom'].includes(sl.pos)) err.push('stepLabel.pos phải là "top" (góc trên trái) hoặc "bottom" (dưới trái).');
+      if (sl.stack != null && typeof sl.stack !== 'boolean') err.push('stepLabel.stack phải là true (tách 2 dòng: trường hợp ở trên, bước ở dưới) hoặc false.');
+    }
+  }
   for (const [i, b] of (sb.blur ?? []).entries()) if (!(Array.isArray(b.box) && b.box.length === 4 && Array.isArray(b.t) && b.t.length === 2)) err.push(`blur[${i}]: cần {"box":[x,y,w,h],"t":[a,b]}.`);
   return err;
 }
@@ -174,6 +182,7 @@ export function build(slug, { brand, src, keepSlots = null, manifest = null }) {
     cards: sb.cards ?? {}, runs, blur: (sb.blur ?? []).map((b) => ({ box: b.box, t: b.t })),
     srcmap: Array.from(srcmap, (v) => +v.toFixed(3)),
     sfx: sfx.sort((a, b) => a.t - b.t), highlights, camera: cam,
+    stepLabel: sb.stepLabel ? { pos: sb.stepLabel.pos ?? 'top', stack: !!sb.stepLabel.stack } : null,
   };
   writeJSON(p.timeline, tl, false);
   return { total, bodyEnd, lines: lines.map((L) => ({ id: L.id, start: +L.start.toFixed(2), end: +L.end.toFixed(2), vdur: L.vdur, src: +L.srclen.toFixed(1), rate: +L.rate.toFixed(2) })) };
