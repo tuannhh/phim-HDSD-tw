@@ -25,6 +25,7 @@ import VoiceUploadPanel from '../components/VoiceUploadPanel.vue';
 import ThumbnailCard from '../components/ThumbnailCard.vue';
 import VersionHistory from '../components/VersionHistory.vue';
 import FixAttachments from '../components/FixAttachments.vue';
+import FeedbackHistory from '../components/FeedbackHistory.vue';
 import MRadioGroup from '../components/mds/MRadioGroup.vue';
 import { stopSample } from '../lib/sample.js';
 
@@ -280,6 +281,17 @@ function viewVersion(id) {
 const note = ref('');
 const replaces = ref({}); // video đính kèm → tên file quay cũ được thay ('' = chỉ để AI xem)
 const attachBox = ref(null);
+// lịch sử góp ý: xem bản dựng ra từ một lần góp ý (về tab Phim) / chép góp ý cũ lên ô nhập để gửi lại
+function viewFromFeedback(v) {
+  tab.value = 'film';
+  viewing.value = v.current ? '' : v.id;
+  setTimeout(() => document.querySelector('#film-player')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
+}
+function reuseNote(text) {
+  note.value = text;
+  document.querySelector('#fix-note')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  toast.info('Đã chép góp ý lên ô nhập. Sửa nếu cần rồi bấm "Gửi AI sửa và dựng lại".');
+}
 async function sendFix() {
   const attachments = (d.value?.attachDraft ?? []).map((x) => ({ name: x.name, replace: replaces.value[x.name] || null }));
   if (await guarded('fix', { note: note.value, attachments })) note.value = '';
@@ -581,7 +593,7 @@ async function pushYoutube() {
             <section class="mds-card p-4">
               <h2 class="text-[16px] font-semibold">Góp ý sửa phim</h2>
               <p class="mb-3 text-[var(--mds-text-secondary)]">Viết như góp ý cho người dựng: "Câu s4 zoom to quá", "Che thêm email ở giây 1:12", "Đổi câu mở đầu thành …", "Hiện ảnh mascot đính kèm ở góc phải khi đọc câu s2". AI sửa kế hoạch hình/lời thoại rồi dựng lại; bản mới hiện ở tab Phim (bản cũ vẫn giữ trong danh sách bản đã dựng).</p>
-              <MTextarea v-model="note" :rows="5" :maxlength="4000" placeholder="Nhập góp ý…" />
+              <MTextarea id="fix-note" v-model="note" :rows="5" :maxlength="4000" placeholder="Nhập góp ý…" />
               <FixAttachments v-if="d.hasStoryboard" ref="attachBox" v-model="replaces" class="mt-3" :slug="slug" :detail="d" :busy="busy" @update:draft="(x) => { d.attachDraft = x; }" />
               <div class="mt-3 flex justify-end">
                 <MButton variant="ai" :disabled="!note.trim() || busy || !d.hasStoryboard || attachBox?.busyUpload" :loading="running === 'fix'" @click="sendFix">
@@ -591,10 +603,7 @@ async function pushYoutube() {
               </div>
               <p v-if="!d.hasStoryboard" class="field-hint">Phim cần dựng xong một lần trước khi góp ý.</p>
             </section>
-            <section v-if="d.feedback" class="mds-card p-4">
-              <h2 class="mb-2 text-[16px] font-semibold">Các góp ý trước</h2>
-              <div class="log-box rounded-lg bg-[var(--mds-bg-disabled)] p-3">{{ d.feedback }}</div>
-            </section>
+            <FeedbackHistory v-if="d.feedback?.length" :items="d.feedback" @view-version="viewFromFeedback" @reuse="reuseNote" />
           </template>
 
           <!-- ═════ XUẤT BẢN -->
