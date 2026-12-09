@@ -1,0 +1,413 @@
+{
+ "name": "AMIS Mail — Mẫu thư và Gửi thư hàng loạt (đoạn quay 1: A1–A6, B1–B3)",
+ "url": "https://misajsc.amis.vn/mail/inbox",
+ "ready": {
+  "text": "Soạn thư"
+ },
+ "size": [
+  1920,
+  1080
+ ],
+ "pause": 2,
+ "typeDelay": 45,
+ "holdStart": 3000,
+ "holdEnd": 3000,
+ "note": "Theo kịch bản TW (Game Bar). Bỏ: B4 Excel, B5–B7 (chưa có tệp dữ liệu hộp thư test; nút Xác nhận cần TW đồng ý tại chỗ). Tạo thật mẫu thư và 5 trường trộn trên tài khoản; không gửi thư.",
+ "steps": [
+  {
+   "do": "click",
+   "target": {
+    "css": ".apui-icon-setting-white"
+   },
+   "note": "A1 [Cảnh 4] mở Thiết lập",
+   "pause": 3
+  },
+  {
+   "do": "click",
+   "target": {
+    "text": "Quản lý mẫu thư"
+   },
+   "note": "A1 mục Mẫu thư nằm trong Thiết lập",
+   "pause": 3
+  },
+  {
+   "do": "click",
+   "target": {
+    "text": "Thêm mẫu thư"
+   },
+   "note": "A1 nút tạo mẫu mới",
+   "pause": 3
+  },
+  {
+   "do": "click",
+   "target": {
+    "placeholder": "Nhập tiêu đề mẫu thư"
+   },
+   "note": "A5 tên mẫu"
+  },
+  {
+   "do": "type",
+   "text": "Thông báo ưu đãi cuối năm"
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_mfs_div_add_field\"]"
+   },
+   "note": "A2 khai báo trường trộn (nút +)",
+   "pause": 1.5
+  },
+  {
+   "do": "type",
+   "text": "email_1",
+   "pause": 1
+  },
+  {
+   "do": "key",
+   "key": "Enter",
+   "pause": 1.5
+  },
+  {
+   "do": "type",
+   "text": "xung_ho",
+   "pause": 1
+  },
+  {
+   "do": "key",
+   "key": "Enter",
+   "pause": 1.5
+  },
+  {
+   "do": "type",
+   "text": "ten_khach_hang",
+   "pause": 1
+  },
+  {
+   "do": "key",
+   "key": "Enter",
+   "pause": 1.5
+  },
+  {
+   "do": "type",
+   "text": "ten_cong_ty",
+   "pause": 1
+  },
+  {
+   "do": "key",
+   "key": "Enter",
+   "pause": 1.5
+  },
+  {
+   "do": "type",
+   "text": "ma_uu_dai",
+   "pause": 1
+  },
+  {
+   "do": "key",
+   "key": "Enter",
+   "pause": 1.5
+  },
+  {
+   "do": "click",
+   "target": {
+    "placeholder": "Nhập địa chỉ email hoặc trường trộn"
+   },
+   "note": "A2 [Cảnh 5] ô Đến"
+  },
+  {
+   "do": "type",
+   "text": "test@example.com",
+   "pause": 2
+  },
+  {
+   "do": "key",
+   "key": "Backspace",
+   "pause": 1.5,
+   "repeat": 16,
+   "note": "xoá địa chỉ gõ thử"
+  },
+  {
+   "do": "type",
+   "text": "##",
+   "pause": 1.5
+  },
+  {
+   "do": "click",
+   "target": {
+    "text": "##email_1##"
+   },
+   "note": "A2 chọn trường trộn email_1 từ gợi ý ##"
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_s1c_input_subject\"]"
+   },
+   "note": "A3 [Cảnh 7] ô Tiêu đề"
+  },
+  {
+   "do": "type",
+   "text": "Ưu đãi cuối năm dành riêng cho ##",
+   "pause": 1.5
+  },
+  {
+   "do": "click",
+   "target": {
+    "text": "##ten_cong_ty##"
+   },
+   "note": "A3 chèn ten_cong_ty"
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": ".mce-content-body[contenteditable=\"true\"]"
+   },
+   "note": "A4 [Cảnh 8] vùng Nội dung",
+   "pause": 1.5
+  },
+  {
+   "do": "type",
+   "text": "Kính gửi ##",
+   "pause": 0.5,
+   "delay": 32
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_mfp_div_item_xung_ho\"]"
+   },
+   "note": "chọn xung_ho từ gợi ý ##",
+   "pause": 1
+  },
+  {
+   "do": "type",
+   "text": " ##",
+   "pause": 0.5,
+   "delay": 32
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_mfp_div_item_ten_khach_hang\"]"
+   },
+   "note": "chọn ten_khach_hang từ gợi ý ##",
+   "pause": 1
+  },
+  {
+   "do": "type",
+   "text": ",\nLời đầu tiên, chúng tôi xin chân thành cảm ơn ##",
+   "pause": 0.5,
+   "delay": 32
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_mfp_div_item_ten_cong_ty\"]"
+   },
+   "note": "chọn ten_cong_ty từ gợi ý ##",
+   "pause": 1
+  },
+  {
+   "do": "type",
+   "text": " đã tin tưởng và đồng hành cùng chúng tôi trong suốt năm qua.\nNhân dịp cuối năm, chúng tôi gửi tới quý khách chương trình ưu đãi đặc biệt dành riêng cho khách hàng thân thiết. Khi gia hạn hoặc mua thêm sản phẩm, dịch vụ trước ngày 31/12/2026, quý khách được giảm 15% trên tổng giá trị đơn hàng.\n",
+   "pause": 0.5,
+   "delay": 32
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_mmt_div_toolbar_btn_3\"]"
+   },
+   "note": "bật in đậm cho dòng mã ưu đãi",
+   "pause": 1
+  },
+  {
+   "do": "type",
+   "text": "Mã ưu đãi của quý khách là: ##",
+   "pause": 0.5,
+   "delay": 32
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_mfp_div_item_ma_uu_dai\"]"
+   },
+   "note": "chọn ma_uu_dai từ gợi ý ##",
+   "pause": 1
+  },
+  {
+   "do": "key",
+   "key": "Enter",
+   "pause": 0.5,
+   "note": "dòng kết thúc bằng trường trộn: xuống dòng ngay, không bấm Shift/Home (gợi ý ## bật lại, Enter chọn nhầm)"
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_mmt_div_toolbar_btn_3\"]"
+   },
+   "note": "tắt in đậm",
+   "pause": 1
+  },
+  {
+   "do": "type",
+   "text": "Để sử dụng ưu đãi, ##",
+   "pause": 0.5,
+   "delay": 32
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_mfp_div_item_xung_ho\"]"
+   },
+   "note": "chọn xung_ho từ gợi ý ##",
+   "pause": 1
+  },
+  {
+   "do": "type",
+   "text": " ##",
+   "pause": 0.5,
+   "delay": 32
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_mfp_div_item_ten_khach_hang\"]"
+   },
+   "note": "chọn ten_khach_hang từ gợi ý ##",
+   "pause": 1
+  },
+  {
+   "do": "type",
+   "text": " vui lòng cung cấp mã trên cho nhân viên kinh doanh phụ trách khi đặt hàng. Mỗi mã chỉ áp dụng cho một đơn hàng.\nNếu cần tư vấn thêm, quý khách vui lòng phản hồi email này hoặc liên hệ hotline 1900 xxxx.\nKính chúc ##",
+   "pause": 0.5,
+   "delay": 32
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_mfp_div_item_xung_ho\"]"
+   },
+   "note": "chọn xung_ho từ gợi ý ##",
+   "pause": 1
+  },
+  {
+   "do": "type",
+   "text": " ##",
+   "pause": 0.5,
+   "delay": 32
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_mfp_div_item_ten_khach_hang\"]"
+   },
+   "note": "chọn ten_khach_hang từ gợi ý ##",
+   "pause": 1
+  },
+  {
+   "do": "type",
+   "text": " và ##",
+   "pause": 0.5,
+   "delay": 32
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_mfp_div_item_ten_cong_ty\"]"
+   },
+   "note": "chọn ten_cong_ty từ gợi ý ##",
+   "pause": 1
+  },
+  {
+   "do": "type",
+   "text": " một năm mới an khang, thịnh vượng!\nTrân trọng,\nPhòng Kinh doanh",
+   "pause": 2,
+   "delay": 32
+  },
+  {
+   "do": "click",
+   "target": {
+    "text": "Lưu"
+   },
+   "note": "A6 [Cảnh 9] lưu mẫu",
+   "pause": 0.5
+  },
+  {
+   "do": "expect",
+   "target": {
+    "contains": "thành công"
+   },
+   "note": "A6 thông báo lưu thành công",
+   "pause": 3
+  },
+  {
+   "do": "expect",
+   "target": {
+    "text": "Thông báo ưu đãi cuối năm"
+   },
+   "note": "A6 danh sách có mẫu vừa tạo",
+   "pause": 3
+  },
+  {
+   "do": "click",
+   "target": {
+    "text": "Quản lý gửi thư hàng loạt"
+   },
+   "note": "B1 [Cảnh 10] mục Gửi thư hàng loạt",
+   "pause": 3
+  },
+  {
+   "do": "click",
+   "target": {
+    "text": "Gửi thư hàng loạt"
+   },
+   "note": "B1 nút Gửi thư hàng loạt (mở trình 3 bước, chưa gửi)",
+   "pause": 3
+  },
+  {
+   "do": "hover",
+   "target": {
+    "css": "[data-testid=\"mm_s1c_scb_template\"]"
+   },
+   "note": "B1 ô Chọn mẫu thư: \"-- Soạn thư mới --\" hoặc chọn mẫu",
+   "pause": 3
+  },
+  {
+   "do": "click",
+   "target": {
+    "css": "[data-testid=\"mm_s1c_scb_template\"]"
+   },
+   "note": "B2 [Cảnh 11] mở danh sách mẫu",
+   "pause": 1.5
+  },
+  {
+   "do": "click",
+   "target": {
+    "text": "Thông báo ưu đãi cuối năm"
+   },
+   "note": "B2 chọn mẫu",
+   "pause": 3
+  },
+  {
+   "do": "click",
+   "target": {
+    "text": "Tiếp tục"
+   },
+   "note": "B2 sang bước Ghép dữ liệu",
+   "pause": 3
+  },
+  {
+   "do": "click",
+   "target": {
+    "text": "Tải tệp mẫu"
+   },
+   "note": "B3 [Cảnh 12] tải tệp mẫu dữ liệu",
+   "pause": 3
+  },
+  {
+   "do": "wait",
+   "s": 2
+  }
+ ]
+}

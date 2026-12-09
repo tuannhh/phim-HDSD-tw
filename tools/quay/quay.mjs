@@ -20,7 +20,8 @@ import { launch, running, pages, connect } from './chrome.mjs';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const norm = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
 // nút làm việc không đảo ngược được — bấm phải có xác nhận của TW
-export const SEND_RE = /^(gửi|gui|gửi thư|xác nhận|xac nhan|send|submit|đồng ý gửi)( |$)/;
+// Khớp CẢ nhãn (không chỉ chữ đầu): "Gửi thư hàng loạt" chỉ mở trình 3 bước, không gửi — không chặn (thử 09/12)
+export const SEND_RE = /^(gửi|gui|gửi thư|gửi ngay|gửi đi|gửi email|xác nhận|xac nhan|xác nhận gửi|xác nhận và gửi|send|send now|submit|đồng ý gửi)$/;
 export const isSendLabel = (label) => SEND_RE.test(norm(label));
 
 // chạy trong trang: tìm phần tử theo chữ hiển thị / placeholder / nhãn (aria-label, title, tooltip) / css,
@@ -84,6 +85,11 @@ const HELPER = `(() => {
 })()`;
 
 const KEYS = { Enter: [13, '\r'], Tab: [9], Escape: [27], Backspace: [8], Delete: [46], Home: [36], End: [35], ArrowUp: [38], ArrowDown: [40], ArrowLeft: [37], ArrowRight: [39], PageUp: [33], PageDown: [34] };
+// "#" gõ bằng Shift+3 như bàn phím thật (có keydown/keyup): ô soạn nội dung AMIS chỉ hiện gợi ý trường trộn khi có sự kiện phím
+const HASH = [
+  { type: 'keyDown', key: '#', code: 'Digit3', text: '#', unmodifiedText: '3', modifiers: 8, windowsVirtualKeyCode: 51, nativeVirtualKeyCode: 51 },
+  { type: 'keyUp', key: '#', code: 'Digit3', modifiers: 8, windowsVirtualKeyCode: 51, nativeVirtualKeyCode: 51 },
+];
 const MODS = { alt: 1, ctrl: 2, control: 2, meta: 4, cmd: 4, shift: 8 };
 
 /** "ctrl+b", "Enter", "ctrl+Home" → các sự kiện phím CDP */
@@ -185,6 +191,10 @@ export async function record(script, { profile, out, allowSend = false, showCurs
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: HELPER });
+    // tệp tải về trong lúc quay (vd. "Tải tệp mẫu") vào <thư mục quay>/tai-ve, ghi tên vào nhật ký
+    const dl = path.join(out, 'tai-ve');
+    await cdp.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: dl }).catch(() => {});
+    cdp.on('Page.downloadWillBegin', ({ suggestedFilename }) => { (result.downloads ??= []).push({ file: `tai-ve/${suggestedFilename}`, t: recording ? +now().toFixed(2) : null }); });
     if (sc.url && !tab.url.startsWith(sc.url)) {
       log(`Mở ${sc.url}`);
       await cdp.send('Page.navigate', { url: sc.url });
@@ -246,13 +256,18 @@ export async function record(script, { profile, out, allowSend = false, showCurs
         const delay = st.delay ?? sc.typeDelay ?? 55;
         for (const ch of Array.from(String(st.text).normalize('NFC'))) {
           if (ch === '\n') for (const e of keyEvents('Enter')) await cdp.send('Input.dispatchKeyEvent', e);
+          else if (ch === '#') for (const e of HASH) await cdp.send('Input.dispatchKeyEvent', e); // phím thật: AMIS bắt "##" theo sự kiện phím
           else await cdp.send('Input.insertText', { text: ch });
           await sleep(delay);
         }
         rec.text = st.text;
       } else if (st.do === 'key') {
-        for (const e of keyEvents(st.key)) await cdp.send('Input.dispatchKeyEvent', e);
-        rec.key = st.key;
+        const times = Math.max(1, st.repeat ?? 1); // "repeat": 16 — xoá từng chữ cho người xem thấy
+        for (let k = 0; k < times; k++) {
+          for (const e of keyEvents(st.key)) await cdp.send('Input.dispatchKeyEvent', e);
+          if (times > 1) await sleep(st.delay ?? 60);
+        }
+        rec.key = times > 1 ? `${st.key} ×${times}` : st.key;
       } else if (st.do === 'wait') {
         await sleep((st.s ?? 1) * 1000);
       } else if (st.do === 'goto') {

@@ -31,5 +31,5 @@ test('lấy mẫu khung cố định: đúng số khung theo thời lượng, kh
 
 test('nút gửi/xác nhận bị nhận ra để chặn', () => {
   for (const l of ['Gửi', 'gửi', ' Gửi thư ', 'Xác nhận', 'Send']) assert.ok(isSendLabel(l), l);
-  for (const l of ['Soạn thư', 'Bỏ thư nháp', 'Thư đã gửi', 'Tiêu đề', '']) assert.ok(!isSendLabel(l), l);
+  for (const l of ['Soạn thư', 'Bỏ thư nháp', 'Thư đã gửi', 'Tiêu đề', 'Gửi thư hàng loạt', 'Xác nhận thông tin', '']) assert.ok(!isSendLabel(l), l);
 });
