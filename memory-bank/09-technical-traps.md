@@ -401,19 +401,19 @@ Kiểm tra: bỏ thư mục ffmpeg khỏi PATH rồi gọi `which('ffmpeg')` v�
 **Nguyên nhân:** `MDropdownMenu` (bộ MDS) phát `select` với **key của mục (chuỗi)**, không phải cả mục, nên `it.key` luôn `undefined` và rơi vào nhánh `else`. Mục có `divider: true` được vẽ THAY bằng đường kẻ (không phải kẻ trên mục đó) và không chọn được.
 **Cách xử lý:** handler nhận `key` (chuỗi). Muốn kẻ phân nhóm thì thêm mục riêng `{ key: 'sep', divider: true }` trước mục cần ngăn. Nhánh xoá phải so đúng `key === 'delete'`, không dùng `else` cho thao tác nguy hiểm. Đã sửa ở App.vue, FilmList.vue, FilmDetail.vue, Voices.vue (12/2026).
 
-## 45. "Đổi giọng rồi dựng lại vẫn ra giọng cũ"
+## 47. "Đổi giọng rồi dựng lại vẫn ra giọng cũ"
 
 **Triệu chứng:** TW chọn giọng khác ở tab Kịch bản và giọng, bấm Dựng lại; phim vẫn giọng cũ.
 **Nguyên nhân:** Không phải máy chủ (hash VieNeu có cả giọng, đổi giọng là sinh lại). Chọn trong ô giọng mà chưa bấm "Đổi giọng" thì chưa lưu gì, Dựng lại dùng giọng đã lưu. Thêm nữa, mỗi lần một việc xong (`jobTick`) trang tải lại và xoá mọi chỗ đang sửa dở.
 **Cách xử lý (1.2.5):** mỗi phần một nút Lưu riêng, hộp "Còn thay đổi chưa lưu" trước mọi lệnh dựng, băng "Đã lưu nhưng phim chưa cập nhật" (so `status.renderedWith`), `load()` giữ phần đang sửa dở.
 
-## 46. Lịch sử bản dựng: id trùng, file raw cũ, phim dựng trước khi có lịch sử
+## 48. Lịch sử bản dựng: id trùng, file raw cũ, phim dựng trước khi có lịch sử
 
 - **Id bản = giây hiện tại** (`yyyymmdd-hhmmss`): hai bản trong cùng một giây → `newId()` thêm hậu tố `-2`, `-3` khi file id đó còn; bản đã xoá thì id có thể được dùng lại. Test so theo số bản `n`, không theo id.
 - **Dùng lại bản cũ phải bỏ khoá `raw` trong `voice/manifest.json`**: thư mục `voice/raw/` chỉ có file của lần sinh gần nhất; manifest cũ trỏ tới raw cùng hash sẽ làm VieNeu bỏ qua sinh lại và lấy nhầm tiếng của bản khác.
 - **Phim cũ (trước 1.2.5) không có `renderedWith`** → `legacyBaseline` dựng mốc từ giọng trong manifest và mốc thời gian. Mốc phải là max(`renderedAt`, mtime `voice/manifest.json`), không chỉ `renderedAt`: dữ liệu chép sang máy khác/thư mục khác có mtime mới hơn `renderedAt` làm báo nhầm "lời thoại đã đổi".
 - **Khác nguồn quay thì không trả kế hoạch hình**: storyboard cũ trỏ mốc giây của video cũ. `form.source` (băm đường dẫn, độ dài, parts, replace) phải khớp mới trả script/storyboard/lời đọc.
 
-## 47. File đính kèm góp ý được lấy khỏi nháp lúc xếp việc
+## 49. File đính kèm góp ý được lấy khỏi nháp lúc xếp việc
 
 `run` với `fix` gọi `attach.take` NGAY khi xếp việc (để việc sau trong hàng đợi không lấy nhầm nháp mới). Việc lỗi hoặc bị dừng thì file nằm ở `dinh-kem/<lần gửi>/`, không về nháp: TW phải tải lại nếu gửi lại góp ý. Telegram `fix` chưa có đính kèm.
