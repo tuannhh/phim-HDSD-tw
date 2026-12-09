@@ -177,7 +177,7 @@ async function listView(chatId) {
 function statusText() {
   const s = jobs.snapshot(Number.MAX_SAFE_INTEGER);
   const out = [];
-  if (s.current) out.push(`▶ Đang chạy: ${s.current.title}${s.current.step ? `\n   ${s.current.step}` : ''}`);
+  if (s.running.length) out.push(`▶ Đang chạy (${s.running.length}; tối đa ${s.limit.limit} phim cùng lúc):`, ...s.running.map((r) => `• ${r.title}${r.step ? `\n   ${r.step}` : ''}${r.waiting ? `\n   ⏳ ${r.waiting}` : ''}`));
   else out.push('Không có việc nào đang chạy.');
   if (s.queue.length) out.push(`Hàng đợi (${s.queue.length}):`, ...s.queue.map((q, i) => `${i + 1}. ${q.title}`));
   if (!s.current && s.last) out.push(`Việc gần nhất: ${s.last.title} — ${s.last.state === 'done' ? 'xong' : s.last.state === 'error' ? `lỗi: ${s.last.error?.slice(0, 200)}` : s.last.state}`);
@@ -185,8 +185,9 @@ function statusText() {
 }
 const start = (chatId, slug, action, opts = {}) => {
   const j = ctx.runFilm(slug, action, { ...opts, by: 'telegram' });
-  const later = jobs.currentJob() && jobs.currentJob().id !== j.id;
-  return say(chatId, `Đã thêm vào hàng đợi: ${j.title}${later ? ' (chạy sau việc hiện tại)' : ''}. Xong sẽ báo vào đây.`);
+  const s = jobs.snapshot(Number.MAX_SAFE_INTEGER);
+  const later = s.running.filter((r) => !jobs.LIGHT.has(r.kind)).length >= s.limit.limit;
+  return say(chatId, `Đã thêm vào hàng đợi: ${j.title}${later ? ` (đang dựng đủ ${s.limit.limit} phim cùng lúc — chờ tới lượt)` : ''}. Xong sẽ báo vào đây.`);
 };
 
 // ───────── tạo phim mới (hỏi từng bước)

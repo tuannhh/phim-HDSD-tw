@@ -462,3 +462,18 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 - Thêm trường storyboard `stepLabel: { pos: "top" | "bottom", stack: bool }` cho cả phim (`timeline.mjs` kiểm + chép sang timeline, `visualKey` có trường này, `TopBar` vẽ: dưới trái ở left 200 né tag dữ liệu mẫu, bottom 150 khi phụ đề in hình, câu có thẻ `lower-third` vẫn để trên; `stack` = một khung hai dòng). SKILL + lời dặn `fix` chỉ AI dùng trường này.
 - `ai.appCodeDeny()`: mọi lần gọi `claude -p` chặn `Edit(...)` lên từng mục ở thư mục ứng dụng (trừ mục chứa thư mục dữ liệu) và `<dữ liệu>/.cache/**` (bundle Remotion). Luật `Edit` chặn cả công cụ Write: đã thử thật với Claude Code (haiku) — ghi vào thư mục bị chặn báo "denied", file giữ nguyên.
 - SKILL mục 1 và lời dặn `fix`: chỉ sửa file trong thư mục phim; góp ý storyboard không làm được thì nói rõ trong câu trả lời.
+
+## 57. Quay tự động: bấm vào giữa ô soạn thư → gõ vào sau chữ ký
+
+**Bối cảnh (TW góp ý phim AMIS Mail, 09/12):** bước `click` placeholder "Nhập nội dung email tại đây" bấm vào TÂM phần tử. Ô nội dung (contenteditable) đã có sẵn chữ ký "-- / BÙI MINH TUẤN / …", tâm ô rơi đúng dòng tên → con trỏ gõ nằm sau "BÙI MINH TUẤN", lời chào dính sau chữ ký. Lúc AI dò đường không thấy vì chỉ đọc "OK: click".
+**Cách xử lý:** `runStep` sau khi bấm, nếu ô đang nhận phím là contenteditable thì đặt con trỏ về đầu ô (`__quay.caret`, HELPER v5) — bước ghi `"caret": "end" | "keep"` để đổi. Lệnh dò đường `bam … caret=end`; kết quả `bam` ghi rõ "con trỏ gõ đặt ở ĐẦU ô"; prompt dặn AI `doc`/`chup` ô sau khi gõ để chắc chữ đúng chỗ. Thêm thao tác mới vào ô soạn thảo thì kiểm vị trí con trỏ, đừng tin vào toạ độ bấm.
+
+## 58. Dựng nhiều phim cùng lúc: khâu nặng phải qua `lane()`, đo hạn mức AI bị lẫn
+
+**Bối cảnh (09/12, `tools/jobs.mjs` viết lại):** trước đây hàng đợi chạy MỘT việc mỗi lúc nên VieNeu, Remotion, Chrome quay không bao giờ chạy chồng. Giờ nhiều phim chạy song song:
+- Khâu nặng gọi qua `jobs.lane(name, fn, { signal })`: `voice` (VieNeu trong `steps/voice.mjs`, clone, câu mẫu), `render` (`render.video`), `quay` (`record` trong `steps/quay.mjs`). Thêm khâu nặng mới (ffmpeg dài, model mới) thì bọc lane. **Không gọi lồng cùng một lane** (fn bên trong lại xin lane đó) → treo vĩnh viễn. `render.video` là hàm async (kiểm quảng cáo ném lỗi thành promise bị từ chối — test `kinds` cần vậy).
+- Lane chỉ có trong máy chủ: lệnh CLI AI chạy (`node tools/phim.mjs … stills`) là tiến trình riêng, không xếp lượt.
+- Cửa sổ Chrome quay phải ở trên cùng (`Page.bringToFront`) — cửa sổ bị che có thể bị Chrome bớt vẽ khung; vì vậy lane `quay` = 1.
+- `usage` đo % hạn mức gói trước/sau mỗi lần gọi Claude: khi 2 phim chạy AI cùng lúc, phần trăm của lần này lẫn phần của phim kia (token vẫn đúng theo phim).
+- Chỗ cũ dùng `jobs.currentJob()` để hỏi "phim có đang chạy không" phải đổi sang `jobs.isRunning(slug)` / `jobs.hasFilm(slug)`; trang web dùng `store.job.running` / `runningOf(slug)` / `filmBusy(slug)`, không dùng `store.job.current`.
+

@@ -12,6 +12,9 @@
 | POST | /api/auth/login | mở cửa sổ `claude auth login` trên máy |
 | POST | /api/quay/login | (Beta) `{url}` → mở Chrome quay (hồ sơ `PHIM_QUAY_PROFILE` / `<data>/chrome-quay`) tại link phần mềm để TW đăng nhập |
 | DELETE | /api/films/:slug/quay | (Beta) xoá `source/quay/` (kịch bản thao tác + bản quay) → lần dựng sau AI dò đường lại; 409 khi phim đang chạy việc |
+| GET | /api/films/:slug/quay/video | (Beta) bản quay gốc của AI (`source/quay/video.mp4`, Range) — trang tự tua theo tốc độ chọn |
+| POST | /api/films/:slug/quay/approve | (Beta) `{speed}` (0.75\|1\|1.25\|1.5\|1.75\|2) → duyệt bản quay, lưu `film.quaySpeed`, xếp `make` (hoặc `replan` nếu kế hoạch hình đang theo bản quay/tốc độ khác) → `{replan, speed, job}`; 409 khi phim đang có việc |
+| POST | /api/films/:slug/quay/redo | (Beta) `{note}` → giữ kịch bản thao tác cũ (`kich-ban-thao-tac.cu.json`) + góp ý (`gop-y-quay.txt`), xoá bản quay, xếp `make` (AI dò đường lại theo góp ý) |
 | GET | /api/meta | sản phẩm, giọng, giọng mặc định, vùng miền, kích thước, quyền xem Vimeo, trạng thái kết nối |
 | GET / POST | /api/films | danh sách (mỗi phim có `kind`) / tạo phim (`kind`: `hdsd` mặc định \| `tinh-nang`; loại lạ → 400) |
 | POST | /api/script-sheets | `{ slug?, sourcePath, scriptPath, scriptFile }` → `{ files: [{ name, sheets: [{ name, hidden }] \| null, error? }] }`: tên sheet của file Excel kịch bản, tìm như bước dựng phim (`ingest.listSheets`). Không gọi AI; link Drive chỉ tải file kịch bản vào `<dataDir>/cache/sheets/` |
@@ -39,8 +42,8 @@
 | GET | /api/usage?days=n | thống kê token AI: `{ total, perMake, byRole, byModel, films, runs }` (days=0: toàn bộ) |
 | GET | /api/usage.csv | mỗi lần gọi AI một dòng (UTF-8 có BOM), có cột gói và % hạn mức |
 | GET | /api/usage/limits[?fresh=1] | gói + % hạn mức 5 giờ / tuần hiện tại của tài khoản trên máy `{ plan, label, convertible, now }` (đo bằng một câu Haiku, giữ 2 phút) |
-| GET | /api/job?from=n | `{ current, last, queue, log:[{n,t,l}], next }` |
-| POST | /api/job/stop | `{ id }` |
+| GET | /api/job?from=n | `{ current, running:[…], last, queue, log:[{n,t,l,j}], next, limit:{limit,mode,max} }` — Beta: nhiều việc chạy cùng lúc (`running`), mỗi dòng nhật ký có `j` = id việc; việc có `waiting` = lý do đang chờ (chờ lượt render/sinh giọng/quay, đủ số phim, thiếu RAM/ổ); `current` = việc chạy lâu nhất (giữ cho chỗ cũ) |
+| POST | /api/job/stop | `{ id }` — dừng một việc (đang chạy hoặc đang chờ); thiếu id: dừng mọi việc đang chạy |
 | GET | /api/jobs/recent | 20 việc gần nhất |
 | GET / POST | /api/voices | danh sách / clone (`?label&gender&region&note` + `&draft&start&end&denoise` từ bản nháp, không body; kiểu cũ: `&name`, body là file audio) → job |
 | POST | /api/voices/draft?name= | body là file giọng mẫu (≤ 60 MB, ≤ 3 phút) → bản nháp `{ token, duration, start, end, peaks[600], denoiseOptions, min, max }` (`tools/voice-sample.mjs`) |
@@ -49,7 +52,7 @@
 | PUT | /api/voices/defaults | `{ nu?, nam? }` (null = về mặc định ứng dụng) → `{ defaults, pinned }`; phim đang theo giọng mặc định và đã sinh lời được ghim giọng cũ (`films.pinVoice`) để không bị đọc lại bằng giọng khác. Đặt TRƯỚC route `/api/voices/:id` |
 | PUT / DELETE | /api/voices/:id | sửa thông tin giọng (`voices.updateVoice`): giọng có sẵn chỉ nhận `{ style }` (lưu `voices/phong-cach.json`), giọng clone nhận `{ name, gender, region, style }` (style lưu ở `note`; 409 trùng tên) / xoá giọng clone (409 nếu phim đang dùng hoặc đang là giọng mặc định) |
 | GET / POST | /api/voices/:id/sample | nghe câu mẫu / yêu cầu đọc câu mẫu (POST trả `{ready}` hoặc job + `behind`: tên việc đang chạy phải chờ) |
-| GET / PUT | /api/settings | thiết lập + thông tin máy (CPU, RAM, GPU, ổ trống) |
+| GET / PUT | /api/settings | thiết lập + thông tin máy (CPU, RAM, GPU, ổ trống); Beta: GET có `capacity` (`tools/capacity.mjs` info: mode, limit, đề xuất + lý do), PUT nhận `parallel: 'auto'\|1\|2\|3` (xét lại hàng đợi ngay) |
 | PUT | /api/settings/ai | model/effort từng vai trò |
 | POST | /api/assets/sync | tải lại kho logo/intro/outro. Máy chủ còn tự hỏi commit mới của kho (lúc mở + 6 giờ một lần, `assets.checkRemote`, `status().behind`) và tự cập nhật trước mỗi lần dựng nếu kho cũ hơn (`assets.refresh`, lỗi không chặn dựng) |
 | GET | /api/assets/logo/:file | logo sản phẩm trong kho |

@@ -41,6 +41,7 @@ export const DEFAULT_SETTINGS = {
   modelDir: '',                            // nơi lưu model giọng đọc (HF_HOME); '' = tự chọn, xem hfHome()
   render: { concurrency: 0, gl: 'auto', preset: 'balanced' }, // 0 = tự chọn theo CPU/RAM
   voice: { temperature: 0.5, gapScale: 1.62, tempo: 0.964, lufs: -15 },
+  parallel: 'auto', // số phim dựng cùng lúc: 'auto' (đề xuất theo máy, tools/capacity.mjs) | 1 | 2 | 3
 };
 
 export function settings() {
@@ -72,6 +73,7 @@ export function saveSettings(patch) {
       preset: ['fast', 'balanced', 'quality'].includes(r.preset) ? r.preset : 'balanced',
     };
   }
+  if (patch.parallel !== undefined) next.parallel = [1, 2, 3].includes(+patch.parallel) ? +patch.parallel : 'auto';
   writeConf('settings.json', next);
   return settings();
 }

@@ -107,6 +107,14 @@ const concurrencyOptions = [{ value: 0, label: 'Tự chọn theo máy (khuyên d
 const glOptions = [{ value: 'auto', label: 'Tự chọn' }, { value: 'angle', label: 'ANGLE (dùng GPU)' }, { value: 'swangle', label: 'SwANGLE (CPU, ổn định)' }, { value: 'swiftshader', label: 'SwiftShader (CPU)' }];
 const presetOptions = [{ value: 'fast', label: 'Nhanh (máy yếu)' }, { value: 'balanced', label: 'Cân bằng' }, { value: 'quality', label: 'Chất lượng cao' }];
 const saveRender = () => act('render', () => put('/api/settings', { render: { ...renderForm } }), 'Đã lưu thiết lập render.');
+// Beta — dựng nhiều phim cùng lúc (tools/capacity.mjs, tools/jobs.mjs)
+const parallel = ref('auto');
+const cap = computed(() => s.value?.capacity ?? null);
+const parallelOptions = computed(() => [
+  { value: 'auto', label: `Tự động theo máy (đề xuất: ${cap.value?.recommend?.n ?? '?'} phim)` },
+  ...[1, 2, 3].map((n) => ({ value: n, label: n === 1 ? '1 phim (lần lượt từng phim)' : `${n} phim` })),
+]);
+const saveParallel = () => act('parallel', () => put('/api/settings', { parallel: parallel.value }), 'Đã lưu số phim dựng cùng lúc.');
 const saveFolders = () => act('folders', () => put('/api/settings', { ...folders }), 'Đã lưu thư mục. Khởi động lại ứng dụng để áp dụng thư mục dữ liệu mới.');
 const syncAssets = () => act('assets', () => post('/api/assets/sync'), 'Đang cập nhật kho logo/intro/outro (xem dải dưới cùng).');
 
@@ -116,6 +124,7 @@ function fillForms() {
   Object.assign(vimeoDef, { privacy: v.vimeo.privacy ?? 'anybody', folder: v.vimeo.folder ?? '' });
   Object.assign(ytDef, { privacy: v.youtube?.privacy ?? 'unlisted' });
   Object.assign(renderForm, v.settings.render);
+  parallel.value = [1, 2, 3].includes(+v.settings.parallel) ? +v.settings.parallel : 'auto';
   Object.assign(folders, { dataDir: v.settings.dataDir, outputDir: v.settings.outputDir, modelDir: v.settings.modelDir ?? '', vieneuDir: v.settings.vieneuDir });
 }
 const recommend = computed(() => {
@@ -361,6 +370,18 @@ const recommend = computed(() => {
               </dd>
             </dl>
             <p class="field-hint mt-3">{{ recommend }}</p>
+          </section>
+          <section class="mds-card p-6" data-section="parallel">
+            <h2 class="text-[16px] font-semibold">Số phim dựng cùng lúc</h2>
+            <p class="mb-4 text-[var(--mds-text-secondary)]">
+              Bấm dựng nhiều phim thì ứng dụng chạy song song tối đa số phim này, phim sau xếp hàng chờ. Phần AI (viết lời, dò đường, lập kế hoạch hình) của các phim chạy cùng lúc;
+              sinh giọng, render và quay màn hình vẫn làm lần lượt từng phim để máy không bị nghẽn. Máy còn ít RAM hoặc ổ trống thì chưa mở thêm phim. Phim AI quay tự động dừng chờ bạn duyệt bản quay và không chiếm chỗ trong lúc chờ.
+            </p>
+            <div class="grid grid-cols-[1fr_2fr] items-start gap-4">
+              <div><label class="field-label">Tối đa</label><MSelect v-model="parallel" :options="parallelOptions" /></div>
+              <div v-if="cap" class="field-hint mt-6">Đề xuất theo máy này: <b>{{ cap.recommend.n }} phim</b> ({{ cap.recommend.reasons.join(' · ') }}). Đang áp dụng: {{ cap.limit }} phim.</div>
+            </div>
+            <div class="mt-4 flex justify-end"><MButton variant="primary" :loading="busy === 'parallel'" @click="saveParallel">Lưu</MButton></div>
           </section>
           <section class="mds-card p-6">
             <h2 class="text-[16px] font-semibold">Render</h2>

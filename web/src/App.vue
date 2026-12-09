@@ -92,7 +92,7 @@ async function recheck() {
   finally { checking.value = false; }
 }
 // máy chưa có Claude Code (setup lỗi giữa chừng): cài ngay trong ứng dụng, xong tự kiểm tra lại
-const installingClaude = computed(() => [store.job.current, ...store.job.queue].some((j) => j?.kind === 'claude'));
+const installingClaude = computed(() => [...store.job.running, ...store.job.queue].some((j) => j?.kind === 'claude'));
 const startingInstall = ref(false);
 async function installClaude() {
   startingInstall.value = true;
@@ -135,7 +135,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => clearInterval(updTimer));
 // mở lại trang khi đang tải bản mới → vẫn hiện màn chờ
-watch(() => store.job.current, (j) => { if (j?.kind === 'update' && !store.updating) store.updating = { from: store.meta?.version, to: store.update?.latest }; });
+watch(() => store.job.running.find((x) => x.kind === 'update'), (j) => { if (j?.kind === 'update' && !store.updating) store.updating = { from: store.meta?.version, to: store.update?.latest }; });
 const restart = ref(null); // { phase: 'wait'|'failed'|'timeout', message }
 watch(() => store.job.last, (j) => {
   if (!store.updating || j?.kind !== 'update') return;

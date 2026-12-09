@@ -40,7 +40,7 @@ const filtered = computed(() => {
   return k ? rows.value.filter((r) => fold(`${r.title} ${r.product} ${kindOf(r).label}`).includes(k)) : rows.value;
 });
 const paged = computed(() => filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value));
-const running = computed(() => store.job.current?.slug);
+const runningSlugs = computed(() => new Set(store.job.running.map((j) => j.slug).filter(Boolean)));
 
 const columns = [
   { key: 'title', label: 'Tên phim', width: 'auto' },
@@ -125,8 +125,8 @@ async function confirmDelete() {
         <MTag size="sm" :color="kindOf(row).id === 'tinh-nang' ? 'success' : 'brand'">{{ kindOf(row).label }}</MTag>
       </template>
       <template #cell-state="{ row }">
-        <MTag size="sm" :color="(running === row.slug ? STATE.running : STATE[row.state] ?? STATE.draft).color">
-          {{ (running === row.slug ? STATE.running : STATE[row.state] ?? STATE.draft).label }}
+        <MTag size="sm" :color="(runningSlugs.has(row.slug) ? STATE.running : STATE[row.state] ?? STATE.draft).color">
+          {{ (runningSlugs.has(row.slug) ? STATE.running : STATE[row.state] ?? STATE.draft).label }}
         </MTag>
       </template>
       <template #cell-duration="{ row }">{{ fmtTime(row.duration) }}</template>

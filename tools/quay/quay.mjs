@@ -270,6 +270,7 @@ export async function record(script, { profile, out, allowSend = false, showCurs
   try {
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
+    await cdp.send('Page.bringToFront').catch(() => {}); // cửa sổ bị che thì Chrome có thể bớt vẽ khung → video giật
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: HELPER });
     // tệp tải về trong lúc quay (vd. "Tải tệp mẫu") vào <thư mục quay>/tai-ve, ghi tên vào nhật ký
     const dl = path.join(out, 'tai-ve');

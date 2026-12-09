@@ -39,9 +39,11 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
 - `lib/store.js`:
   - `meta` (danh mục) và `auth` (Claude Code);
   - polling `/api/job` (1,2 giây khi có việc, 3 giây khi rảnh);
-  - mỗi khi một việc kết thúc, `jobTick` tăng và trang đang mở tự tải lại.
+  - Beta: `job.running` (các việc đang chạy), `job.logs[id]` (nhật ký theo việc, giữ việc đang chạy + việc vừa xong), `job.log` = nhật ký việc đầu; `runningOf(slug)`, `filmBusy(slug)`. Không dùng `job.current` để hỏi "phim có đang chạy" (bẫy #58);
+  - mỗi khi một việc kết thúc (id biến khỏi `running`), `jobTick` tăng và trang đang mở tự tải lại.
 - **Cổng đăng nhập**: Claude Code chưa cài hoặc chưa đăng nhập thì mọi màn hình (trừ Thiết lập) hiện thẻ "Đăng nhập Claude Code".
-- `pages/JobBar.vue`: dải trạng thái dưới cùng với việc đang chạy, dòng log mới nhất, nút Dừng và drawer nhật ký.
+- `pages/JobBar.vue`: dải trạng thái dưới cùng — Beta: mỗi việc đang chạy một dòng (bước hoặc lý do chờ, log mới nhất, thời gian, Dừng riêng), "n/limit phim", "Chờ: k"; drawer nhật ký có tab từng việc; toast khi phim AI quay xong chờ duyệt.
+- `components/QuayReview.vue` (Beta): khung "Bản quay của AI" ở tab Phim (05 §9c).
 - `lib/sample.js`: nghe thử giọng.
   - Tạo `Audio` và gọi `play()` NGAY trong cú bấm (GET `/api/voices/:id/sample`). Không chờ máy chủ trước, vì trình duyệt chặn phát âm thanh ngoài cú bấm.
   - File mẫu 23 giọng có sẵn đóng gói trong `assets/voice-samples`.

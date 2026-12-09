@@ -24,7 +24,7 @@ async function check(fresh = true) {
 onMounted(() => check(false));
 
 const mb = (n) => (n >= 2 ** 20 ? `${(n / 2 ** 20).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const busy = computed(() => !!store.job.current || (store.job.queue?.length ?? 0) > 0);
+const busy = computed(() => store.job.running.length > 0 || (store.job.queue?.length ?? 0) > 0);
 const ask = ref(false);
 const starting = ref(false);
 async function apply() {

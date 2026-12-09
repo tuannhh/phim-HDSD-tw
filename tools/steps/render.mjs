@@ -16,6 +16,7 @@ import { brandDir } from '../assets.mjs';
 import { resolveRel } from '../attachments.mjs';
 import { kindOf } from '../kinds.mjs';
 import { assertClean } from '../ad-gate.mjs';
+import { lane } from '../jobs.mjs';
 
 const MIME = { '.mp4': 'video/mp4', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.webm': 'video/webm', '.mov': 'video/quicktime', '.ogg': 'audio/ogg' };
 
@@ -172,7 +173,9 @@ function srt(slug, file) {
 export const outName = (film) => safeName(film.title);
 
 /** render cả phim → out/<tên>.mp4 (+ .srt nếu chọn). audioOnly: ghép tiếng mới vào hình của bản trước. */
-export async function video(slug, { log = console.log, signal, audioOnly = false } = {}) {
+/** render phim. Nhiều phim dựng cùng lúc thì render LẦN LƯỢT (Remotion đã dùng hết nhân CPU) — tools/jobs.mjs lane */
+export const video = async (slug, opts = {}) => { assertClean(slug); return lane('render', () => renderVideo(slug, opts), { signal: opts.signal }); };
+async function renderVideo(slug, { log = console.log, signal, audioOnly = false } = {}) {
   assertClean(slug); // phim tính năng còn chỗ vi phạm quy định quảng cáo → từ chối render (mọi đường: web, Telegram, CLI)
   const p = P(slug);
   const film = readJSON(p.film);

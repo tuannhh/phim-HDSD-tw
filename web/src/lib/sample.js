@@ -27,7 +27,7 @@ async function waitJob(jobId, toast) {
     await new Promise((ok) => setTimeout(ok, 1500));
     const s = await get('/api/job?from=999999999').catch(() => null);
     if (!s) continue;
-    if (s.current?.id === jobId || s.queue.some((q) => q.id === jobId)) continue;
+    if ((s.running ?? []).some((r) => r.id === jobId) || s.queue.some((q) => q.id === jobId)) continue;
     if (s.last?.id === jobId && s.last.state !== 'done') { toast.error(s.last.error || 'Không đọc được câu mẫu.'); return false; }
     return true;
   }

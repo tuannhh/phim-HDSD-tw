@@ -19,6 +19,7 @@ import { kindOf } from '../kinds.mjs';
 import { skillsFor } from './plan.mjs';
 import { launch } from '../quay/chrome.mjs';
 import { record } from '../quay/quay.mjs';
+import { lane } from '../jobs.mjs';
 import { cli as doDuong, closeExplore, validateActions } from '../quay/do-duong.mjs';
 
 export const isAuto = (film) => film?.sourceMode === 'auto';
@@ -157,7 +158,8 @@ export async function quay(slug, { log = console.log, signal, step = () => {} } 
   step('Quay màn hình');
   log(`Quay ${sc.steps.length} bước trong cửa sổ Chrome mới…`);
   fs.rmSync(q.video, { force: true });
-  const res = await record(sc, { profile: profileDir(), out: q.dir, newWindow: true, log, signal });
+  // quay LẦN LƯỢT giữa các phim: cửa sổ Chrome đang quay phải ở trên cùng để trình duyệt vẽ đủ khung hình
+  const res = await lane('quay', () => record(sc, { profile: profileDir(), out: q.dir, newWindow: true, log, signal }), { signal });
   writeJSON(q.state, { stamp, at: new Date().toISOString(), duration: res.duration, steps: res.steps.length, error: res.error?.message ?? null, plannedFor: st.plannedFor ?? null });
   if (res.error) {
     const hint = res.error.blocked ? 'Kịch bản thao tác có bước gửi/xác nhận — bỏ bước đó.' : /đăng nhập|sẵn sàng/i.test(res.error.message) ? 'Bấm "Mở Chrome quay để đăng nhập" trên form phim, đăng nhập lại phần mềm rồi dựng lại.' : `Ảnh màn hình lúc dừng nằm trong ${rel(q.dir)}. Xoá ${path.basename(q.actions)} để AI dò lại từ đầu.`;

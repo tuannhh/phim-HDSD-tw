@@ -8,6 +8,7 @@ import { settings, VIENEU_PY, pyEnv } from '../config.mjs';
 import * as voices from '../voices.mjs';
 import { speakable } from './script.mjs';
 import { voiceFromUpload } from './voice-upload.mjs';
+import { lane } from '../jobs.mjs';
 
 export async function voice(slug, { log = console.log, signal } = {}) {
   const p = P(slug);
@@ -29,14 +30,15 @@ export async function voice(slug, { log = console.log, signal } = {}) {
   log(`Lời đọc: giọng ${voices.labelOf(film.voice || 'nu')}, ${lines.length} câu (câu không đổi được giữ nguyên).`);
   let err = '';
   const env = pyEnv();
-  const code = await run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/tts_lines.py'), jf], {
+  // VieNeu nạp model vào RAM/GPU: nhiều phim dựng cùng lúc thì sinh giọng LẦN LƯỢT (tools/jobs.mjs lane)
+  const code = await lane('voice', () => run(py, ['-X', 'utf8', path.join(ROOT, 'tools/py/tts_lines.py'), jf], {
     env, signal,
     onLine: (l) => {
       if (/HF_TOKEN|unauthenticated|Warning:|warnings\.warn|FutureWarning|UserWarning/.test(l)) return;
       if (/Error|Traceback|LỖI/.test(l)) err = l;
       log(`  ${l}`);
     },
-  });
+  }), { signal });
   if (code !== 0) throw new Error(`VieNeu dừng lỗi${err ? `: ${err.slice(0, 200)}` : ''}.`);
   const man = readJSON(path.join(p.voice, 'manifest.json'));
   return man;

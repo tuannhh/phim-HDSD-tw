@@ -17,7 +17,7 @@ import MTooltip from '../components/mds/MTooltip.vue';
 import MImageViewer from '../components/mds/MImageViewer.vue';
 import { useToast } from '../components/mds/toast.js';
 import { get, post, put, del, fmtDate, fmtTime } from '../lib/api.js';
-import { store, voiceLabel } from '../lib/store.js';
+import { store, voiceLabel, runningOf, filmBusy } from '../lib/store.js';
 import { STATE, GENDER } from '../lib/labels.js';
 import SampleButton from '../components/SampleButton.vue';
 import SampleHint from '../components/SampleHint.vue';
@@ -78,8 +78,8 @@ const st = computed(() => d.value?.status ?? {});
 // đường dẫn video kết thúc bằng "<tên phim>.mp4": nút tải của trình phát video / Lưu thành… đặt đúng tên phim (không ra "file")
 const videoUrl = (dl = false) => `/api/films/${props.slug}/video/${encodeURIComponent(String(film.value?.title ?? 'phim').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'phim')}.mp4?${dl ? 'dl=1' : `v=${bust.value}`}`;
 const fmtNum = (n) => Math.round(n ?? 0).toLocaleString('vi-VN');
-const busy = computed(() => store.job.current?.slug === props.slug || store.job.queue.some((q) => q.slug === props.slug));
-const stateTag = computed(() => (store.job.current?.slug === props.slug ? STATE.running : STATE[st.value.state] ?? STATE.draft));
+const busy = computed(() => filmBusy(props.slug));
+const stateTag = computed(() => (runningOf(props.slug) ? STATE.running : store.job.queue.some((q) => q.slug === props.slug) ? STATE.queued : STATE[st.value.state] ?? STATE.draft));
 
 // ───── thao tác chính
 const running = ref('');

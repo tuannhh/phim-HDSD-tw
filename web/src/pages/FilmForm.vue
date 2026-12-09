@@ -317,8 +317,8 @@ const helpBase = ref('');   // bản đang lưu trên máy chủ, để biết T
 const helpLines = computed(() => helpDraft.value.split(/\r?\n/).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean));
 const helpDirty = computed(() => helpDraft.value.trim() !== helpBase.value.trim());
 const genStatus = computed(() => {
-  const j = store.job.current;
-  if (j?.id === genJob.value) return store.job.log.at(-1)?.l || j.step || 'AI đang viết kịch bản…';
+  const j = store.job.running.find((x) => x.id === genJob.value);
+  if (j) return store.job.logs[j.id]?.at(-1)?.l || j.step || 'AI đang viết kịch bản…';
   return 'Đang chờ đến lượt trong hàng đợi…';
 });
 function loadHelpDraft(d) {
@@ -340,7 +340,7 @@ function draftLines() {
 async function checkGen() {
   const id = genJob.value;
   if (!id || !store.job.loaded) return;
-  if (store.job.current?.id === id || store.job.queue.some((j) => j.id === id)) { genSeen = true; return; }
+  if (store.job.running.some((j) => j.id === id) || store.job.queue.some((j) => j.id === id)) { genSeen = true; return; }
   const last = store.job.last?.id === id ? store.job.last : null;
   if (!last && !genSeen) return;
   genJob.value = null;
@@ -354,10 +354,10 @@ async function checkGen() {
     else genError.value = 'AI chưa viết được kịch bản. Xem nhật ký ở dải việc dưới cùng rồi bấm sinh lại.';
   } catch (e) { genError.value = e.message; }
 }
-watch(() => [store.job.current?.id, store.job.last?.id, store.job.queue.length, store.job.loaded], checkGen);
+watch(() => [store.job.running.map((j) => j.id).join(), store.job.last?.id, store.job.queue.length, store.job.loaded], checkGen);
 onMounted(() => {
   const s = slugNow.value;
-  const j = s && [store.job.current, ...store.job.queue].find((x) => x?.slug === s && x.kind === 'script');
+  const j = s && [...store.job.running, ...store.job.queue].find((x) => x?.slug === s && x.kind === 'script');
   if (j) { genJob.value = j.id; genSeen = true; }
 });
 const goVoices = () => { location.hash = '#/giong'; };

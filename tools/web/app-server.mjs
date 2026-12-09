@@ -38,6 +38,7 @@ import * as adGate from '../ad-gate.mjs';
 import * as voiceSample from '../voice-sample.mjs';
 import * as dictionary from '../dictionary.mjs';
 import * as quayStep from '../steps/quay.mjs';
+import * as capacity from '../capacity.mjs';
 import * as telegram from './telegram.mjs';
 import * as autostart from '../autostart.mjs';
 import * as updater from '../updater.mjs';
@@ -265,7 +266,7 @@ on('POST', '/api/script-sheets', async (req) => {
 on('GET', '/api/films/:slug', (req, q, m) => filmDetail(m.slug));
 on('PUT', '/api/films/:slug', async (req, q, m) => { films.update(m.slug, await body(req, 4 << 20)); return filmDetail(m.slug); });
 on('DELETE', '/api/films/:slug', (req, q, m) => {
-  if (jobs.currentJob()?.slug === m.slug) throw new HttpError(409, 'Phim đang chạy việc — bấm Dừng trước.');
+  if (jobs.isRunning(m.slug)) throw new HttpError(409, 'Phim đang chạy việc — bấm Dừng trước.');
   return films.remove(m.slug);
 });
 on('PUT', '/api/films/:slug/script', async (req, q, m) => { const b = await body(req, 4 << 20); script.saveScript(m.slug, b.lines); if (b.pronounce) films.update(m.slug, { pronounce: b.pronounce }); return filmDetail(m.slug); });
@@ -274,7 +275,7 @@ on('PUT', '/api/films/:slug/script', async (req, q, m) => { const b = await body
 on('POST', '/api/quay/login', async (req) => quayStep.openLogin((await body(req)).url));
 on('DELETE', '/api/films/:slug/quay', (req, q, m) => {
   films.get(m.slug);
-  if (jobs.currentJob()?.slug === m.slug) throw new HttpError(409, 'Phim đang chạy việc — bấm Dừng trước.');
+  if (jobs.isRunning(m.slug)) throw new HttpError(409, 'Phim đang chạy việc — bấm Dừng trước.');
   const d = quayStep.paths(m.slug).dir;
   fs.rmSync(d, { recursive: true, force: true });
   return filmDetail(m.slug);
@@ -359,7 +360,7 @@ on('POST', '/api/films/:slug/thumbnail/frame', async (req, q, m) => {
 on('DELETE', '/api/films/:slug/thumbnail', (req, q, m) => { films.get(m.slug); thumb.remove(m.slug); films.patchPublish(m.slug, { thumbMode: 'none' }); return filmDetail(m.slug); });
 
 // ───────── voice thu sẵn (thay VieNeu cho riêng phim này; VieNeu vẫn là mặc định)
-const notBusy = (slug) => { if ([jobs.currentJob(), ...jobs.snapshot(Number.MAX_SAFE_INTEGER).queue].some((j) => j?.slug === slug)) throw new HttpError(409, 'Phim đang có việc chạy hoặc chờ — đợi xong (hoặc bấm Dừng) rồi làm lại.'); };
+const notBusy = (slug) => { if (jobs.hasFilm(slug)) throw new HttpError(409, 'Phim đang có việc chạy hoặc chờ — đợi xong (hoặc bấm Dừng) rồi làm lại.'); };
 on('POST', '/api/films/:slug/voice-upload', async (req, q, m) => {
   films.get(m.slug);
   notBusy(m.slug);
@@ -482,7 +483,7 @@ on('POST', '/api/voices', async (req, q) => {
     voiceSample.checkParams(draft.token, draft); // báo lỗi ngay trên trang, không đợi tới lượt chạy
     const opts = { draft, name, gender: q.get('gender'), region: q.get('region'), note: q.get('note') ?? '' };
     return jobs.enqueue({ kind: 'clone', title: `Clone giọng: ${name}`, run: async ({ log, signal }) => {
-      try { return await voices.createClone(opts, { log, signal }); } finally { voiceSample.remove(draft.token); }
+      try { return await jobs.lane('voice', () => voices.createClone(opts, { log, signal }), { signal }); } finally { voiceSample.remove(draft.token); }
     } });
   }
   const file = fileName(q);
@@ -491,7 +492,7 @@ on('POST', '/api/voices', async (req, q) => {
   await receive(req, tmp, LIMIT.voice);
   const opts = { file: tmp, name, gender: q.get('gender'), region: q.get('region'), note: q.get('note') ?? '' };
   return jobs.enqueue({ kind: 'clone', title: `Clone giọng: ${name}`, run: async ({ log, signal }) => {
-    try { return await voices.createClone(opts, { log, signal }); } finally { fs.rmSync(tmp, { force: true }); }
+    try { return await jobs.lane('voice', () => voices.createClone(opts, { log, signal }), { signal }); } finally { fs.rmSync(tmp, { force: true }); }
   } });
 });
 // giọng mặc định nữ/nam. Phim đang theo giọng mặc định mà đã có lời đọc được giữ giọng cũ (films.pinVoice)
@@ -519,7 +520,7 @@ on('GET', '/api/voices/:id/sample', (req, q, m, res) => {
 });
 // nghe thử giọng có sẵn: VieNeu đọc câu mẫu cho TẤT CẢ giọng còn thiếu trong một lần, lưu lại dùng mãi.
 // Việc này xếp đầu hàng (front) và không xếp trùng; trả kèm tên việc đang chạy để trang báo người dùng phải chờ.
-const enqueueSamples = (by) => jobs.findActive('sample') ?? jobs.enqueue({ kind: 'sample', by, front: true, title: 'Đọc câu mẫu cho các giọng có sẵn', run: (ctx) => voices.makePresetSamples(ctx) });
+const enqueueSamples = (by) => jobs.findActive('sample') ?? jobs.enqueue({ kind: 'sample', by, front: true, title: 'Đọc câu mẫu cho các giọng có sẵn', run: (ctx) => jobs.lane('voice', () => voices.makePresetSamples(ctx), ctx) });
 on('POST', '/api/voices/:id/sample', (req, q, m) => {
   const id = decodeURIComponent(m.id);
   if (exists(presetSample(id))) return { ready: true };
@@ -536,8 +537,9 @@ on('GET', '/api/settings', async () => ({
   autostart: { ...autostart.status(), boot: autostart.bootStatus() }, assets: assets.status(),
   tools: { ffmpeg: !!which('ffmpeg'), git: !!which('git'), claude: !!ai.BIN() },
   url: `http://localhost:${PORT}`,
+  capacity: capacity.info(), // Beta — số phim dựng cùng lúc: thiết lập + đề xuất theo máy
 }));
-on('PUT', '/api/settings', async (req) => saveSettings(await body(req)));
+on('PUT', '/api/settings', async (req) => { const r = saveSettings(await body(req)); jobs.kick(); return r; });
 on('PUT', '/api/settings/ai', async (req) => ai.saveAiConfig(await body(req)));
 on('POST', '/api/assets/sync', () => jobs.enqueue({ kind: 'assets', title: 'Cập nhật kho logo/intro/outro', run: ({ log }) => assets.sync({ log }) }));
 on('GET', '/api/assets/logo/:file', (req, q, m, res) => { const f = assets.logoPath(decodeURIComponent(m.file)); if (!f) throw new HttpError(404, 'Không có logo.'); serveFile(req, res, f); });
