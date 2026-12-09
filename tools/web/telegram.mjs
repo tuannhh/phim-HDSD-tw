@@ -414,6 +414,10 @@ export function bootNotice() { notify('boot', `🟢 ${APP_NAME} đã chạy trê
 export function jobFinished(j, log = []) {
   const dur = j.startedAt && j.endedAt ? Math.round((Date.parse(j.endedAt) - Date.parse(j.startedAt)) / 1000) : 0;
   const took = dur ? ` (${dur < 60 ? `${dur} giây` : `${Math.floor(dur / 60)} phút ${dur % 60} giây`})` : '';
+  if (j.state === 'done' && j.result?.review) { // quay tự động: máy quay xong, chờ TW xem + duyệt trên trang phim
+    return notify('done', `⏸ Đã quay xong: ${j.title}${took}
+Mời xem bản quay của AI và duyệt (chọn tốc độ thao tác) trên trang phim: http://localhost:${PORT}/#/phim/${encodeURIComponent(j.slug)}`, j.slug ? [[btn('Mở phim', `f:${sk(j.slug)}:view`)]] : null);
+  }
   if (j.state === 'done') {
     const k = j.slug ? sk(j.slug) : '';
     const rows = j.slug && ['make', 'voice', 'fix', 'render', 'replan'].includes(j.kind) ? [[btn('🎬 Gửi phim', `f:${k}:send`), btn('☁ Drive', `f:${k}:drive`), btn('Vimeo', `f:${k}:vimeo`), btn('YouTube', `f:${k}:youtube`)], [btn('✍ Góp ý sửa', `f:${k}:fix`)]] : null;

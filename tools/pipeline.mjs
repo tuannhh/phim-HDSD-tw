@@ -117,6 +117,12 @@ export const make = (slug, { replan = false } = {}) => wrap(slug, async ({ log, 
     if (!exists(p.script)) { step('Viết kịch bản lời đọc'); await script.write(slug, { log, signal }); }
     assertClean(slug, { storyboard: false });
     await quayStep.quay(slug, { log, signal, step });
+    // bản quay mới: dừng chờ TW xem có đúng không + chọn tốc độ thao tác, rồi mới dựng (trang phim › "Duyệt bản quay")
+    if (quayStep.needsReview(slug)) {
+      films.setStatus(slug, { state: 'review', step: null, error: null, hint: 'Xem bản quay ở trang phim: đúng thì chọn tốc độ thao tác và bấm "Duyệt, dựng phim"; sai thì ghi góp ý để AI quay lại.' });
+      log('⏸ Đã quay xong — chờ TW xem bản quay và duyệt (trang phim › Bản quay của AI).');
+      return { review: true };
+    }
   }
   await prepare(slug, { log, signal, step });
   if (!exists(p.script)) { step('Viết kịch bản lời đọc'); await script.write(slug, { log, signal }); }

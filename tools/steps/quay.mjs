@@ -15,6 +15,8 @@ import { P, readJSON, writeJSON, exists } from '../lib.mjs';
 import { ROOT } from '../platform.mjs';
 import { dataDir } from '../config.mjs';
 import { runClaude, skillPath } from '../ai.mjs';
+import { kindOf } from '../kinds.mjs';
+import { skillsFor } from './plan.mjs';
 import { launch } from '../quay/chrome.mjs';
 import { record } from '../quay/quay.mjs';
 import { cli as doDuong, closeExplore, validateActions } from '../quay/do-duong.mjs';
@@ -25,7 +27,49 @@ export const profileDir = () => process.env.PHIM_QUAY_PROFILE || path.join(dataD
 
 export function paths(slug) {
   const dir = path.join(P(slug).source, 'quay');
-  return { dir, actions: path.join(dir, 'kich-ban-thao-tac.json'), video: path.join(dir, 'video.mp4'), log: path.join(dir, 'thao-tac.json'), state: path.join(dir, 'quay.json') };
+  return { dir, actions: path.join(dir, 'kich-ban-thao-tac.json'), video: path.join(dir, 'video.mp4'), log: path.join(dir, 'thao-tac.json'), state: path.join(dir, 'quay.json'),
+    oldActions: path.join(dir, 'kich-ban-thao-tac.cu.json'), note: path.join(dir, 'gop-y-quay.txt') };
+}
+
+// Tốc độ thao tác khi dựng (TW chọn sau khi xem bản quay): video quay được tua nhanh/chậm đều cả bài trước khi dựng
+// (steps/ingest.mjs), mốc giây trong nhật ký thao tác chia theo cùng hệ số. Không quay lại, không tốn token.
+export const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+export const speedOf = (film) => (SPEEDS.includes(+film?.quaySpeed) ? +film.quaySpeed : 1);
+
+/** bản quay mới chưa được TW duyệt? (mỗi lần quay lại phải duyệt lại — TW góp ý 09/12: "demo mẫu thực hiện không đúng") */
+export function needsReview(slug) {
+  const q = paths(slug);
+  const st = readJSON(q.state, {});
+  return exists(q.video) && !st.error && !!st.at && st.approvedAt !== st.at;
+}
+
+/** TW duyệt bản quay (kèm tốc độ thao tác). Trả { replan }: đã có kế hoạch hình theo bản quay/tốc độ khác → AI lập lại. */
+export function approve(slug, { speed } = {}) {
+  const q = paths(slug);
+  const st = readJSON(q.state, {});
+  if (!exists(q.video) || !st.at) throw bad('Chưa có bản quay để duyệt.', 'Bấm "Dựng phim" để AI quay màn hình trước.');
+  const film = readJSON(P(slug).film);
+  const sp = speed == null ? speedOf(film) : +speed;
+  if (!SPEEDS.includes(sp)) throw bad(`Tốc độ thao tác chỉ chọn trong ${SPEEDS.join(', ')}.`);
+  const plannedFor = st.plannedFor ?? null; // bản quay + tốc độ mà kế hoạch hình hiện có dựa vào
+  const key = `${st.at}|${sp}`;
+  film.quaySpeed = sp;
+  writeJSON(P(slug).film, film);
+  writeJSON(q.state, { ...st, approvedAt: st.at, approvedSpeed: sp, plannedFor: key });
+  return { replan: exists(P(slug).storyboard) && plannedFor !== key, speed: sp };
+}
+
+/** TW thấy bản quay sai: giữ kịch bản thao tác cũ làm tham khảo + góp ý → lần dựng sau AI dò đường lại theo góp ý */
+export function redo(slug, note = '') {
+  const q = paths(slug);
+  fs.mkdirSync(q.dir, { recursive: true });
+  if (exists(q.actions)) fs.renameSync(q.actions, q.oldActions);
+  const text = String(note ?? '').trim().slice(0, 4000);
+  if (text) fs.writeFileSync(q.note, `${text}\n`); else fs.rmSync(q.note, { force: true });
+  const st = readJSON(q.state, {});
+  writeJSON(q.state, { ...st, stamp: null, at: null, approvedAt: null });
+  fs.rmSync(q.video, { force: true });
+  return { redo: true };
 }
 
 const rel = (f) => path.relative(ROOT, f).replaceAll('\\', '/');
@@ -49,13 +93,15 @@ export function cli(slug, sub, args) {
 
 function explorePrompt(slug, film, q) {
   const cmd = `node tools/phim.mjs ${slug} quay`;
+  const k = kindOf(film);
+  const redoNote = exists(q.note) ? fs.readFileSync(q.note, 'utf8').trim() : '';
   return [
-    `Bạn là người quay phim hướng dẫn sử dụng (HDSD) phần mềm MISA cho đội Technical Writer. Đọc ${rel(skillPath())} (mục "Lời thoại", "Hình") để hiểu phim HDSD.`,
+    `Bạn là người quay màn hình cho ${k.role} phần mềm MISA (đội Technical Writer). ${skillsFor(film)} Chỉ cần mục lời thoại và hình để hiểu phim cần minh hoạ gì.`,
     `Phim: "${film.title}"${film.product ? ` — sản phẩm ${film.product}` : ''}. Lời đọc đã chốt: ${rel(P(slug).script)} (mỗi câu có id s1, s2…). Kịch bản gốc của TW (nếu có): thư mục ${rel(path.join(P(slug).source, 'kich-ban'))}.`,
     `Phần mềm đang mở sẵn trong một cửa sổ Chrome đã đăng nhập (trang bắt đầu: ${film.appUrl}). Nhiệm vụ: THAO TÁC THỬ trên phần mềm đúng những gì lời đọc mô tả, rồi ghi KỊCH BẢN THAO TÁC để máy quay lại sạch sẽ.`,
     `## Công cụ (chỉ dùng các lệnh này; mỗi lệnh in kết quả + trang/ô đang nhận phím sau thao tác)
 - \`${cmd} xem [lọc]\` — danh sách nút/ô đang hiện (chữ, placeholder, nhãn, testid, toạ độ). Luôn "xem" trước khi bấm.
-- \`${cmd} bam text="Soạn thư"\` — bấm. Cách tìm: text="chữ đúng cả nhãn" | contains="một phần chữ" | placeholder="…" | label="aria-label/title" | css="[data-testid=x]"; thêm nth=1 nếu nhiều phần tử khớp (0 = cái đầu).
+- \`${cmd} bam text="Soạn thư"\` — bấm. Bấm vào ô soạn thảo nhiều dòng (nội dung thư…) thì con trỏ gõ tự về ĐẦU ô (trước chữ ký có sẵn); muốn gõ ở cuối ô thêm caret=end, giữ nguyên chỗ bấm thì caret=keep. Cách tìm: text="chữ đúng cả nhãn" | contains="một phần chữ" | placeholder="…" | label="aria-label/title" | css="[data-testid=x]"; thêm nth=1 nếu nhiều phần tử khớp (0 = cái đầu).
 - \`${cmd} re …\` rê chuột · \`${cmd} go "chữ"\` gõ vào ô vừa bấm · \`${cmd} phim Enter [số lần]\` nhấn phím (Tab, Escape, ctrl+a, Backspace…)
 - \`${cmd} thay contains="thành công"\` chờ phần tử xuất hiện · \`${cmd} doc css=".mce-content-body"\` đọc chữ trong phần tử
 - \`${cmd} chup [tên]\` chụp cửa sổ → đường dẫn ảnh, mở bằng Read để NHÌN màn hình · \`${cmd} dau\` về trang bắt đầu
@@ -75,8 +121,12 @@ function explorePrompt(slug, film, q) {
 - "do": click | hover | expect (chờ phần tử) | type | key (thêm "repeat") | wait ("s" giây) | goto ("url"). Thêm "pause" (giây) để dừng lâu hơn sau bước cần người xem nhìn kỹ.
 - Kịch bản bắt đầu từ trang "url" như lúc mới mở (máy mở cửa sổ mới rồi chạy lại TỪ ĐẦU): đủ mọi bước, theo đúng thứ tự lời đọc. Câu chào/giới thiệu không cần thao tác.
 - Mỗi bước minh hoạ một câu thì ghi "line" = id câu đó (bước đầu tiên của câu nào thì nhất thiết có "line").
+- Gõ xong vào ô nhiều dòng thì "doc" ô đó (hoặc "chup") để chắc chữ nằm ĐÚNG chỗ (vd. lời chào phải ở đầu nội dung thư, KHÔNG dính sau chữ ký). Sai chỗ thì sửa: bước click ghi "caret": "start" | "end" | "keep".
 - Chỉ ghi thao tác ĐÃ CHẠY THỬ thành công; target dùng đúng cách tìm đã chạy được. Không có "confirm".
 - Ghi xong chạy \`${cmd} kiem\` tới khi ĐẠT. Chỗ lời đọc nói mà phần mềm không có/không làm được: ghi vào "notes" (mảng chữ) trong file.`,
+    ...(exists(q.oldActions) ? [`## Lần quay trước TW thấy CHƯA ĐÚNG — làm lại
+Kịch bản thao tác lần trước: ${rel(q.oldActions)} (tham khảo: giữ phần đúng, sửa phần sai — vẫn phải chạy thử lại từng bước).
+${redoNote ? `TW góp ý:\n${redoNote}` : 'TW không ghi góp ý cụ thể: xem lại từng bước so với lời đọc (đúng ô, đúng chỗ gõ, đúng thứ tự, đủ thao tác).'}`] : []),
     `Trả lời cuối: một đoạn ngắn — số bước, câu nào không minh hoạ được và vì sao.`,
   ].join('\n\n');
 }
@@ -108,12 +158,14 @@ export async function quay(slug, { log = console.log, signal, step = () => {} } 
   log(`Quay ${sc.steps.length} bước trong cửa sổ Chrome mới…`);
   fs.rmSync(q.video, { force: true });
   const res = await record(sc, { profile: profileDir(), out: q.dir, newWindow: true, log, signal });
-  writeJSON(q.state, { stamp, at: new Date().toISOString(), duration: res.duration, steps: res.steps.length, error: res.error?.message ?? null });
+  writeJSON(q.state, { stamp, at: new Date().toISOString(), duration: res.duration, steps: res.steps.length, error: res.error?.message ?? null, plannedFor: st.plannedFor ?? null });
   if (res.error) {
     const hint = res.error.blocked ? 'Kịch bản thao tác có bước gửi/xác nhận — bỏ bước đó.' : /đăng nhập|sẵn sàng/i.test(res.error.message) ? 'Bấm "Mở Chrome quay để đăng nhập" trên form phim, đăng nhập lại phần mềm rồi dựng lại.' : `Ảnh màn hình lúc dừng nằm trong ${rel(q.dir)}. Xoá ${path.basename(q.actions)} để AI dò lại từ đầu.`;
     throw bad(`Quay màn hình dừng: ${res.error.message}`, hint);
   }
   log(`✓ Đã quay ${res.duration}s (${res.steps.length} bước).`);
+  fs.rmSync(q.oldActions, { force: true });
+  fs.rmSync(q.note, { force: true });
   return { video: q.video };
 }
 
@@ -122,15 +174,18 @@ export function actionLogMd(slug) {
   const q = paths(slug);
   const r = readJSON(q.log, null);
   if (!r?.steps?.length) return '';
+  const sp = speedOf(readJSON(P(slug).film, {}));
+  const at = (t) => (t == null || t === '' ? '' : +(t / sp).toFixed(2));
   const box = (t) => (t ? `"${String(t.label ?? '').slice(0, 40)}" [${t.x - (t.w >> 1)},${t.y - (t.h >> 1)},${t.x + (t.w >> 1)},${t.y + (t.h >> 1)}]` : '');
   return [
     '## Nhật ký thao tác khi quay (máy tự quay — mốc giây đúng theo video nguồn)',
     '',
+    ...(sp !== 1 ? [`Video nguồn đã được ${sp > 1 ? 'tua nhanh' : 'làm chậm'} ×${sp} theo lựa chọn của TW — mốc giây dưới đây đã tính theo video sau khi đổi tốc độ.`, ''] : []),
     'Con trỏ chuột và vòng bấm có sẵn trong video. "câu" = câu lời đọc mà bước đó minh hoạ (AI quay đã ghép): dùng để đặt đoạn nguồn cho từng câu; vùng [x0,y0,x1,y1] là toạ độ NGUỒN của phần tử được bấm/gõ — dùng cho camera/highlight.',
     '',
     '| # | giây | đến | thao tác | phần tử | câu | ghi chú |',
     '|---|---|---|---|---|---|---|',
-    ...r.steps.map((s) => `| ${s.i} | ${s.t} | ${s.tEnd ?? ''} | ${s.do}${s.text ? ` "${String(s.text).replace(/\n/g, '⏎').slice(0, 40)}"` : ''}${s.key ? ` ${s.key}` : ''} | ${box(s.target)} | ${s.line ?? ''} | ${String(s.note ?? '').replace(/\|/g, '/')} |`),
+    ...r.steps.map((s) => `| ${s.i} | ${at(s.t)} | ${at(s.tEnd)} | ${s.do}${s.text ? ` "${String(s.text).replace(/\n/g, '⏎').slice(0, 40)}"` : ''}${s.key ? ` ${s.key}` : ''} | ${box(s.target)} | ${s.line ?? ''} | ${String(s.note ?? '').replace(/\|/g, '/')} |`),
   ].join('\n');
 }
 
@@ -140,7 +195,14 @@ export function info(slug) {
   const sc = readJSON(q.actions, null);
   const st = readJSON(q.state, {});
   const r = readJSON(q.log, null);
+  const film = readJSON(P(slug).film, {});
   return {
+    review: needsReview(slug),
+    speed: speedOf(film),
+    speeds: SPEEDS,
+    approved: !!st.approvedAt && st.approvedAt === st.at,
+    redo: exists(q.oldActions) ? { note: exists(q.note) ? fs.readFileSync(q.note, 'utf8').trim() : '' } : null,
+    steps: (r?.steps ?? []).map((x) => ({ i: x.i, t: x.t, tEnd: x.tEnd ?? null, do: x.do, line: x.line ?? null, label: x.target?.label ?? '', text: x.text ? String(x.text).slice(0, 120) : '', key: x.key ?? '', note: x.note ?? '' })),
     actions: sc ? { steps: sc.steps?.length ?? 0, lines: new Set((sc.steps ?? []).map((s) => s.line).filter(Boolean)).size, notes: (sc.notes ?? []).map(String).slice(0, 20) } : null,
     video: exists(q.video) ? { duration: r?.duration ?? null, at: st.at ?? null } : null,
     error: st.error ?? null,

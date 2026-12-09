@@ -279,6 +279,21 @@ on('DELETE', '/api/films/:slug/quay', (req, q, m) => {
   fs.rmSync(d, { recursive: true, force: true });
   return filmDetail(m.slug);
 });
+// TW xem bản quay của AI (chưa đổi tốc độ — trang tự tua theo tốc độ chọn), rồi duyệt + chọn tốc độ thao tác → dựng tiếp,
+// hoặc góp ý → AI dò đường lại theo góp ý, quay lại, dừng chờ duyệt lần nữa
+on('GET', '/api/films/:slug/quay/video', (req, q, m, res) => { films.get(m.slug); serveFile(req, res, quayStep.paths(m.slug).video); return undefined; });
+on('POST', '/api/films/:slug/quay/approve', async (req, q, m) => {
+  const b = await body(req);
+  notBusy(m.slug);
+  const r = quayStep.approve(m.slug, { speed: b.speed });
+  return { ...r, job: runFilm(m.slug, r.replan ? 'replan' : 'make') };
+});
+on('POST', '/api/films/:slug/quay/redo', async (req, q, m) => {
+  const b = await body(req);
+  notBusy(m.slug);
+  quayStep.redo(m.slug, b.note);
+  return { job: runFilm(m.slug, 'make') };
+});
 on('POST', '/api/films/:slug/run', async (req, q, m) => { const b = await body(req); return runFilm(m.slug, b.action, { note: b.note, mode: b.mode, attachments: b.attachments }); });
 // ───────── file đính kèm khi góp ý cho AI: ảnh (mascot, logo…) hoặc bản quay màn hình mới thay cho file quay cũ
 on('POST', '/api/films/:slug/attach', async (req, q, m) => {

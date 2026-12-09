@@ -228,10 +228,10 @@ const payload = () => ({ ...form, options: { ...form.options }, publish: { ...fo
 
 // ───── Beta: AI quay màn hình tự động — TW đăng nhập phần mềm trong Chrome quay riêng của ứng dụng, AI dò đường + quay
 const auto = computed(() => form.sourceMode === 'auto');
-const sourceModes = [
-  { value: 'file', label: 'TW quay sẵn (thư mục, link Drive hoặc tải video lên)' },
+const sourceModes = computed(() => [
+  { value: 'file', label: feature.value ? 'TW chuẩn bị sẵn (video, ảnh chụp màn hình: thư mục, link Drive hoặc tải lên)' : 'TW quay sẵn (thư mục, link Drive hoặc tải video lên)' },
   { value: 'auto', label: 'AI quay tự động trên phần mềm (thử nghiệm)' },
-];
+]);
 const openingChrome = ref(false);
 async function openRecorder() {
   if (form.appUrl && !/^https?:\/\/\S+$/i.test(form.appUrl)) { validateField('appUrl', form.appUrl); return; }
@@ -475,16 +475,16 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
         <section class="mds-card p-6">
           <h2 class="mb-1 text-[16px] font-semibold leading-[22px]">{{ feature ? 'Nguồn hình' : 'Bản quay màn hình' }}</h2>
           <p class="mb-4 text-[var(--mds-text-secondary)]">
-            <template v-if="feature">Thư mục trên máy hoặc link Google Drive chứa video quay màn hình và/hoặc ảnh chụp màn hình (png, jpg — kể cả ảnh xuất từ Figma). Mỗi ảnh thành một đoạn hình tĩnh 5 giây, ghép chung với video theo tên file.</template>
-            <template v-else-if="auto">AI tự quay màn hình phần mềm theo kịch bản: không cần chuẩn bị video.</template>
+            <template v-if="auto">AI tự quay màn hình phần mềm theo kịch bản: không cần chuẩn bị video. Quay xong, bạn xem lại bản quay và duyệt (chọn tốc độ thao tác) rồi ứng dụng mới dựng phim.</template>
+            <template v-else-if="feature">Thư mục trên máy hoặc link Google Drive chứa video quay màn hình và/hoặc ảnh chụp màn hình (png, jpg — kể cả ảnh xuất từ Figma). Mỗi ảnh thành một đoạn hình tĩnh 5 giây, ghép chung với video theo tên file.</template>
             <template v-else>Thư mục trên máy hoặc link Google Drive chứa video quay màn hình (có thể kèm file kịch bản trong cùng thư mục).</template>
           </p>
           <div class="flex flex-col gap-4">
-            <div v-if="!feature">
-              <label class="field-label">Cách lấy bản quay</label>
+            <div>
+              <label class="field-label">{{ feature ? 'Cách lấy hình' : 'Cách lấy bản quay' }}</label>
               <MRadioGroup v-model="form.sourceMode" :options="sourceModes" />
             </div>
-            <template v-if="auto && !feature">
+            <template v-if="auto">
               <div data-field="appUrl">
                 <label class="field-label">Link phần mềm (trang bắt đầu quay)</label>
                 <div class="flex items-start gap-2">

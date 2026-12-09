@@ -27,7 +27,7 @@ export const isSendLabel = (label) => SEND_RE.test(norm(label));
 // chạy trong trang: tìm phần tử theo chữ hiển thị / placeholder / nhãn (aria-label, title, tooltip) / css,
 // lớp phủ con trỏ và vòng bấm. Cài lại sau mỗi lần trang tải (addScriptToEvaluateOnNewDocument).
 export const HELPER = `(() => {
-  if (window.__quay && window.__quay.v === 4) return; // trang đang mở có bản cũ thì cài đè
+  if (window.__quay && window.__quay.v === 5) return; // trang đang mở có bản cũ thì cài đè
   const norm = (s) => String(s ?? '').normalize('NFC').replace(/\\s+/g, ' ').trim().toLowerCase();
   const attrs = (e) => ['aria-label', 'title', 'data-tooltip', 'tooltip', 'placeholder', 'data-placeholder'].map((a) => e.getAttribute && e.getAttribute(a)).filter(Boolean);
   const shown = (e) => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0; };
@@ -81,7 +81,24 @@ export const HELPER = `(() => {
     requestAnimationFrame(() => requestAnimationFrame(() => { d.style.transform = 'scale(1.3)'; d.style.opacity = '0'; }));
     setTimeout(() => d.remove(), 700);
   }
-  window.__quay = { v: 4, _found: () => found, find, move, ripple, focusOk, focusName, mark: () => { clicked = found; }, hide: () => { if (cur) cur.style.display = 'none'; } };
+  // ô soạn thảo nhiều dòng (contenteditable): bấm vào GIỮA ô thì con trỏ gõ rơi vào dòng ở giữa — vd. sau chữ ký
+  // "BÙI MINH TUẤN" (TW góp ý 09/12). Đặt con trỏ về đầu ô ("start", mặc định) hoặc cuối ô ("end").
+  function caret(where) {
+    const a = document.activeElement;
+    const host = a && a.isContentEditable ? a : null;
+    if (!host) return '';
+    const sel = getSelection(), r = document.createRange();
+    if (where === 'end') { r.selectNodeContents(host); r.collapse(false); }
+    else {
+      let n = host;
+      while (n.firstChild && n.firstChild.nodeType === 1 && n.firstChild.tagName !== 'BR') n = n.firstChild;
+      if (n.firstChild && n.firstChild.nodeType === 3) r.setStart(n.firstChild, 0); else r.setStart(n, 0);
+      r.collapse(true);
+    }
+    sel.removeAllRanges(); sel.addRange(r);
+    return where === 'end' ? 'end' : 'start';
+  }
+  window.__quay = { v: 5, caret, _found: () => found, find, move, ripple, focusOk, focusName, mark: () => { clicked = found; }, hide: () => { if (cur) cur.style.display = 'none'; } };
 })()`;
 
 const KEYS = { Enter: [13, '\r'], Tab: [9], Escape: [27], Backspace: [8], Delete: [46], Home: [36], End: [35], ArrowUp: [38], ArrowDown: [40], ArrowLeft: [37], ArrowRight: [39], PageUp: [33], PageDown: [34] };
@@ -198,6 +215,12 @@ export async function runStep(cdp, st, i, { allowSend = false, now = () => 0, ty
       await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: hit.x, y: hit.y, button: 'left', clickCount: 1 });
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: hit.x, y: hit.y, button: 'left', clickCount: 1 });
       await evalIn(cdp, 'window.__quay.mark()');
+      // bấm vào ô soạn thảo nhiều dòng → con trỏ gõ về đầu ô (trừ khi bước ghi "caret": "end" | "keep")
+      if ((st.caret ?? 'start') !== 'keep') {
+        await sleep(120);
+        const c = await evalIn(cdp, `window.__quay.caret(${JSON.stringify(st.caret ?? 'start')})`).catch(() => '');
+        if (c) rec.caret = c;
+      }
     }
   } else if (st.do === 'type') {
     if (!(await evalIn(cdp, 'window.__quay.focusOk()'))) {

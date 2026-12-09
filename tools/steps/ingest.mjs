@@ -17,7 +17,7 @@ import { dataDir } from '../config.mjs';
 import { sheetNames } from '../xlsx.mjs';
 import { resolveSheets } from './script.mjs';
 import { kindOf } from '../kinds.mjs';
-import { isAuto, paths as quayPaths } from './quay.mjs';
+import { isAuto, paths as quayPaths, speedOf } from './quay.mjs';
 
 const VIDEO = /\.(mp4|mov|mkv|webm|avi|m4v)$/i;
 export const IMAGE = /\.(png|jpe?g|webp)$/i;
@@ -135,11 +135,20 @@ export async function ingest(slug, { log = console.log, signal } = {}) {
   if (isAuto(film)) { // nguồn "Quay tự động": video máy vừa quay (steps/quay.mjs), không đọc ô nguồn quay
     const q = quayPaths(slug).video;
     if (!exists(q)) throw bad('Chưa có bản quay tự động.', 'Bấm "Dựng phim" để AI quay màn hình trước.');
-    const videoPath = await single(q, p, { log, signal });
+    let videoPath = await single(q, p, { log, signal });
+    const sp = speedOf(film);
+    if (sp !== 1) { // tốc độ thao tác TW chọn khi duyệt bản quay: tua đều cả video (không tiếng)
+      const out = path.join(path.dirname(q), `video-x${sp}.mp4`);
+      if (!exists(out) || fs.statSync(out).mtimeMs < fs.statSync(videoPath).mtimeMs) {
+        log(`Đổi tốc độ thao tác ×${sp}…`);
+        await mustRun('ffmpeg', ['-v', 'error', '-stats', '-y', '-i', videoPath, '-vf', `setpts=PTS/${sp},fps=30`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '60', '-pix_fmt', 'yuv420p', '-an', out], { onLine: ffLog(log), signal });
+      }
+      videoPath = out;
+    }
     const v = await probe(videoPath);
-    film.video = { path: videoPath, original: q, auto: true, width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100 };
+    film.video = { path: videoPath, original: q, auto: true, speed: sp, width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100 };
     writeJSON(p.film, film);
-    log(`Video quay tự động · ${v.width}×${v.height} · ${v.duration.toFixed(1)} giây`);
+    log(`Video quay tự động${sp !== 1 ? ` (tốc độ ×${sp})` : ''} · ${v.width}×${v.height} · ${v.duration.toFixed(1)} giây`);
     await gatherScripts(slug, [], { log, signal });
     return film.video;
   }

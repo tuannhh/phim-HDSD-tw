@@ -26,6 +26,7 @@ import ThumbnailCard from '../components/ThumbnailCard.vue';
 import VersionHistory from '../components/VersionHistory.vue';
 import FixAttachments from '../components/FixAttachments.vue';
 import FeedbackHistory from '../components/FeedbackHistory.vue';
+import QuayReview from '../components/QuayReview.vue';
 import MRadioGroup from '../components/mds/MRadioGroup.vue';
 import { stopSample } from '../lib/sample.js';
 import { kindOf, publishTitles } from '../../../tools/kinds.mjs';
@@ -428,6 +429,9 @@ async function pushYoutube() {
               </div>
             </div>
 
+            <!-- Beta — phim AI quay tự động: bản quay mới dừng chờ TW duyệt (đặt lên đầu); đã duyệt thì để sau lịch sử bản dựng -->
+            <QuayReview v-if="d.quay?.video && (st.state === 'review' || d.quay.review)" :slug="slug" :quay="d.quay" :review="true" :busy="busy" @changed="load(true)" />
+
             <div class="grid grid-cols-[minmax(0,1fr)_300px] gap-4">
               <section id="film-player" class="mds-card overflow-hidden">
                 <div v-if="viewingRec" class="flex items-center gap-2 bg-[var(--mds-info-soft)] px-4 py-2">
@@ -472,6 +476,8 @@ async function pushYoutube() {
 
             <VersionHistory v-if="versions.length" ref="historyBox" :slug="slug" :detail="d" :busy="busy" :viewing="viewing" :title="safeTitle"
               @view="viewVersion" @update:detail="(x) => setDetail(x, { lines: linesDirty, pron: pronDirty, voice: voiceDirty })" />
+
+            <QuayReview v-if="d.quay?.video && !(st.state === 'review' || d.quay.review)" :slug="slug" :quay="d.quay" :busy="busy" @changed="load(true)" />
 
             <section v-if="stillImages.length" class="mds-card p-4">
               <div class="mb-3 flex items-center justify-between">

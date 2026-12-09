@@ -91,6 +91,7 @@ export function validateActions(sc, { lineIds = null } = {}) {
     if (st.do === 'type' && !String(st.text ?? '')) err.push(`${n}: "type" thiếu "text".`);
     if (st.do === 'key' && !String(st.key ?? '')) err.push(`${n}: "key" thiếu "key".`);
     if (st.do === 'goto' && !/^https?:\/\//i.test(st.url ?? '')) err.push(`${n}: "goto" thiếu "url" https://…`);
+    if (st.caret != null && !['start', 'end', 'keep'].includes(st.caret)) err.push(`${n}: "caret" phải là start | end | keep.`);
     if (st.confirm) err.push(`${n}: không được có "confirm" — quay tự động không bấm nút gửi/xác nhận.`);
     if (st.do === 'click' && st.target?.text && isDanger(st.target.text)) err.push(`${n}: "${st.target.text}" là nút xoá/đăng xuất — quay tự động không bấm.`);
     if (st.do === 'click' && st.target?.text && isSendLabel(st.target.text)) err.push(`${n}: "${st.target.text}" là nút gửi/xác nhận — bộ quay sẽ chặn. Dừng kịch bản TRƯỚC nút đó (có thể "hover" để chỉ vào nút).`);
@@ -163,16 +164,18 @@ export async function cli(sub, args, ctx) {
     };
     const step = async (st) => {
       const rec = await runStep(cdp, st, 0, { allowSend: false, typeDelay: 15 });
-      return rec.target ? `OK: ${st.do} "${rec.target.label}"${rec.warn ? ` (${rec.warn})` : ''}` : `OK: ${st.do}`;
+      return rec.target ? `OK: ${st.do} "${rec.target.label}"${rec.warn ? ` (${rec.warn})` : ''}${rec.caret ? ` — ô soạn thảo: con trỏ gõ đặt ở ${rec.caret === 'end' ? 'CUỐI' : 'ĐẦU'} ô` : ''}` : `OK: ${st.do}`;
     };
     switch (sub) {
       case 'xem': return fmtXem(await evalIn(cdp, `${XEM}(${JSON.stringify(args.join(' '))})`));
       case 'bam': {
-        const t = parseTarget(args);
+        const cr = args.find((a) => /^caret=/.test(a));
+        const t = parseTarget(args.filter((a) => a !== cr));
+        const caret = cr ? cr.slice(6).replace(/"/g, '') : undefined;
         const hit = await waitTarget(cdp, t, 8000);
         if (hit && isDanger(hit.label)) return `TỪ CHỐI: "${hit.label}" là nút xoá/đăng xuất — không bấm khi quay tự động.`;
         if (hit && isSendLabel(hit.label)) return `TỪ CHỐI: "${hit.label}" là nút gửi/xác nhận — dừng trước nút này (dùng "re" để chỉ vào).`;
-        return await after(await step({ do: 'click', target: t }));
+        return await after(await step({ do: 'click', target: t, ...(caret ? { caret } : {}) }));
       }
       case 're': return await after(await step({ do: 'hover', target: parseTarget(args) }));
       case 'thay': { const hit = await waitTarget(cdp, parseTarget(args), 8000); return hit ? `CÓ: "${hit.label}" (${hit.count} phần tử khớp)` : `KHÔNG THẤY ${describe(parseTarget(args))} sau 8 giây.`; }
