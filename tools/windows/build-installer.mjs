@@ -249,6 +249,33 @@ log(`Mã nguồn: ${n} file`);
     log('OAuth client Google: đã kèm vào bộ cài (config/google-oauth.json).');
   }
 }
+// Thư viện C++ của Microsoft cho VieNeu (tools/py/vcrt.py nạp trước onnxruntime): máy có Visual C++ Redistributable cũ
+// thì onnxruntime 1.24 báo "DLL initialization routine failed". Lấy bản được phép phân phối kèm app trong thư mục Redist
+// của Visual Studio (Build Tools) trên máy đóng gói, bản mới nhất. Nằm trong gói app nên máy cập nhật cũng nhận được.
+{
+  const VC_DLLS = ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll'];
+  const vsRoots = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean).map((d) => path.join(d, 'Microsoft Visual Studio'));
+  const crts = [];
+  for (const vs of vsRoots.filter((d) => fs.existsSync(d))) {
+    for (const year of fs.readdirSync(vs).filter((y) => /^\d{4}$/.test(y))) for (const ed of fs.readdirSync(path.join(vs, year))) {
+      const redist = path.join(vs, year, ed, 'VC', 'Redist', 'MSVC');
+      if (!fs.existsSync(redist)) continue;
+      for (const v of fs.readdirSync(redist).filter((x) => /^\d+\.\d+\.\d+$/.test(x))) {
+        const x64 = path.join(redist, v, 'x64');
+        const crt = fs.existsSync(x64) && fs.readdirSync(x64).find((x) => /^Microsoft\.VC\d+\.CRT$/.test(x));
+        if (crt && VC_DLLS.every((f) => fs.existsSync(path.join(x64, crt, f)))) crts.push({ v, dir: path.join(x64, crt) });
+      }
+    }
+  }
+  const num = (v) => v.split('.').map(Number);
+  crts.sort((a, b) => { const [x, y] = [num(a.v), num(b.v)]; return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; });
+  const best = crts.at(-1);
+  if (!best) die('Không thấy thư mục VC\\Redist\\MSVC\\<bản>\\x64\\Microsoft.VC143.CRT của Visual Studio Build Tools (cần cho VieNeu trên máy có Visual C++ cũ). Cài: winget install Microsoft.VisualStudio.2022.BuildTools');
+  const dst = path.join(STAGE, 'app', 'tools', 'py', 'vcrt');
+  fs.mkdirSync(dst, { recursive: true });
+  for (const f of VC_DLLS) fs.copyFileSync(path.join(best.dir, f), path.join(dst, f));
+  log(`Thư viện C++ cho VieNeu: ${VC_DLLS.length} DLL bản ${best.v} (tools/py/vcrt).`);
+}
 const assets = assetsDir();
 if (fs.existsSync(path.join(assets, 'repo'))) {
   fs.cpSync(assets, path.join(STAGE, 'data', 'assets'), { recursive: true });

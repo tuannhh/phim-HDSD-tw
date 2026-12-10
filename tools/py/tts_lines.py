@@ -29,6 +29,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import vcrt  # noqa: E402,F401  nạp msvcp140 mới trước onnxruntime (máy có VC++ cũ)
+
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 if not os.environ.get("HF_HOME") and Path("D:/hf-cache").exists():
     os.environ["HF_HOME"] = "D:/hf-cache"  # máy chính: model nằm ở ổ D

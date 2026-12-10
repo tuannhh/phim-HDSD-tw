@@ -22,6 +22,7 @@ try:
 except AttributeError:
     pass
 
+import vcrt  # noqa: E402,F401  nạp msvcp140 mới trước onnxruntime (máy có VC++ cũ)
 import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 

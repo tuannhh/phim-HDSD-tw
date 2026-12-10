@@ -37,7 +37,11 @@ export async function voice(slug, { log = console.log, signal } = {}) {
       log(`  ${l}`);
     },
   });
-  if (code !== 0) throw new Error(`VieNeu dừng lỗi${err ? `: ${err.slice(0, 200)}` : ''}.`);
+  if (code !== 0) {
+    // bản cài từ 1.2.8 kèm sẵn thư viện C++ (tools/py/vcrt.py); vẫn lỗi DLL thì chỉ cách tự cài bản Microsoft mới
+    const dll = /DLL load failed|DLL initialization/i.test(err) ? ' Máy cần bộ thư viện Microsoft Visual C++ mới: tải và cài https://aka.ms/vs/17/release/vc_redist.x64.exe rồi khởi động lại máy, sau đó dựng lại.' : '';
+    throw new Error(`VieNeu dừng lỗi${err ? `: ${err.slice(0, 200)}` : ''}.${dll}`);
+  }
   const man = readJSON(path.join(p.voice, 'manifest.json'));
   return man;
 }

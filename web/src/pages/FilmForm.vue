@@ -1,6 +1,6 @@
 <script setup>
 // Màn hình Thêm/Sửa phim. Lưu/Hủy ghim cuối form, nút Primary "Lưu và dựng phim" ngoài cùng bên phải (MDS).
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, nextTick } from 'vue';
 import MButton from '../components/mds/MButton.vue';
 import MIcon from '../components/mds/MIcon.vue';
 import MInput from '../components/mds/MInput.vue';
@@ -41,7 +41,14 @@ const form = reactive({
   publish: { ...PUBLISH0 },
 });
 const detail = ref(null);
-const pathRule = (v) => (!v || /^https?:\/\/(drive|docs)\.google\.com\//i.test(v) || /^[a-zA-Z]:[\\/]|^\\\\|^\//.test(v) ? '' : 'Nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive');
+const isLink = (v) => /^https?:/i.test(String(v ?? '').trim());
+// link Drive phải trỏ tới một thư mục hoặc một file (giống tools/web/drive.mjs parseLink)
+const driveIdLink = (v) => /\/folders\/[\w-]{10,}|\/file\/d\/[\w-]{10,}|\/(document|presentation|spreadsheets)\/d\/[\w-]{10,}|[?&]id=[\w-]{10,}/.test(v);
+const pathRule = (v) => {
+  if (!v) return '';
+  if (/^https?:\/\/(drive|docs)\.google\.com\//i.test(v)) return driveIdLink(v) ? '' : 'Link Google Drive chưa đúng: dán link thư mục (…/drive/folders/…) hoặc link file (…/file/d/…) lấy từ nút Chia sẻ › Sao chép đường liên kết';
+  return /^[a-zA-Z]:[\\/]|^\\\\|^\//.test(v) ? '' : 'Nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive';
+};
 // tên file: chỉ tên (có thể nhiều, cách nhau bằng ;), không ghi ổ đĩa hay ".."
 const namesRule = (v) => (String(v ?? '').split(/[;\n]+/).some((n) => /^[a-zA-Z]:|^[\\/]|(^|[\\/])\.\.([\\/]|$)/.test(n.trim())) ? 'Chỉ ghi tên file (ví dụ buoc1.mp4); đường dẫn thư mục nhập ở ô bên cạnh' : '');
 const { errors, validate, validateField } = useFormValidation({
@@ -88,6 +95,25 @@ const voiceModes = computed(() => [
   { value: 'other', label: 'Chọn giọng khác' },
 ]);
 const sampleId = computed(() => meta.value?.defaults?.[form.voice] ?? form.voice);
+
+// nguồn quay: 3 cách như phần kịch bản; đường dẫn máy và link Drive cùng ghi vào form.sourcePath
+const sourceTab = ref('upload');
+const sourceTabs = [{ key: 'upload', label: 'Tải video lên' }, { key: 'path', label: 'Đường dẫn trên máy' }, { key: 'drive', label: 'Link Google Drive' }];
+// dán nhầm link vào ô đường dẫn (hoặc ngược lại): chuyển sang đúng tab, giữ con trỏ trong ô.
+// Chỉ chuyển khi đã rõ loại (https:// hoặc D:\…), để gõ tay từng ký tự không bị nhảy tab.
+const switchSource = (tab) => {
+  sourceTab.value = tab;
+  nextTick(() => { const i = document.querySelector('[data-field="sourcePath"] input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } });
+};
+const sourceLocal = computed({
+  get: () => (isLink(form.sourcePath) ? '' : form.sourcePath),
+  set: (v) => { form.sourcePath = v ?? ''; if (/^https?:\/\//i.test(v ?? '')) switchSource('drive'); },
+});
+const sourceLink = computed({
+  get: () => (isLink(form.sourcePath) ? form.sourcePath : ''),
+  set: (v) => { form.sourcePath = v ?? ''; if (/^[a-zA-Z]:[\\/]|^\\\\/.test(v ?? '')) switchSource('path'); },
+});
+const driveFileLink = computed(() => isLink(form.sourcePath) && /\/file\/d\/|\/(document|presentation|spreadsheets)\/d\/|[?&]id=/.test(form.sourcePath));
 
 // kịch bản
 const scriptTab = ref('paste');
@@ -173,6 +199,7 @@ function fill(d) {
   });
   if (['nu', 'nam'].includes(form.voice)) voiceMode.value = form.voice;
   else { voicePick.value = form.voice; voiceMode.value = 'other'; }
+  sourceTab.value = isLink(form.sourcePath) ? 'drive' : form.sourcePath ? 'path' : 'upload';
   if (form.scriptPath) scriptTab.value = 'path';
   else if (!form.scriptText && uploadedScripts.value.length) scriptTab.value = 'file';
   else if (!form.scriptText && d.scriptSource === 'help') scriptTab.value = 'help';
@@ -228,7 +255,12 @@ async function sendFiles(slug) {
 }
 
 async function save(next = 'detail') {
-  if (!validate(form)) return;
+  if (!validate(form)) {
+    // lỗi nằm ở tab đang ẩn: mở tab đó để thấy ô lỗi (validate focus sau một khung hình)
+    if (errors.sourcePath || errors.sourceFile) sourceTab.value = isLink(form.sourcePath) ? 'drive' : 'path';
+    if (errors.scriptPath || errors.scriptFile) scriptTab.value = 'path';
+    return;
+  }
   // kịch bản AI viết từ trang help đã sửa trên form: lưu cùng lúc (bấm sinh lại thì AI ghi đè, không cần lưu)
   const saveDraft = next !== 'script' && helpDirty.value;
   if (saveDraft && !helpLines.value.length) {
@@ -414,30 +446,43 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
         <!-- 2. Nguồn quay màn hình -->
         <section class="mds-card p-6">
           <h2 class="mb-1 text-[16px] font-semibold leading-[22px]">Bản quay màn hình</h2>
-          <p class="mb-4 text-[var(--mds-text-secondary)]">Thư mục trên máy hoặc link Google Drive chứa video quay màn hình (có thể kèm file kịch bản trong cùng thư mục).</p>
-          <div class="flex flex-col gap-4">
-            <div class="grid grid-cols-[3fr_2fr] gap-4">
-              <div data-field="sourcePath">
-                <label class="field-label">Đường dẫn thư mục nguồn</label>
-                <MInput v-model="form.sourcePath" placeholder="D:\Quay\Zimbra  hoặc  https://drive.google.com/drive/folders/…" clearable :error="errors.sourcePath" @blur="validateField('sourcePath', form.sourcePath)">
-                  <template #prefix><MIcon :name="/^https?:/i.test(form.sourcePath) ? 'brand-google-drive' : 'folder'" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
-                </MInput>
-              </div>
-              <div data-field="sourceFile">
-                <label class="field-label">Tên file video</label>
-                <MInput v-model="form.sourceFile" placeholder="Để trống: lấy tất cả video" clearable :error="errors.sourceFile" @blur="validateField('sourceFile', form.sourceFile)">
-                  <template #prefix><MIcon name="movie" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
-                </MInput>
-              </div>
-            </div>
-            <p class="field-hint -mt-2">
-              <template v-if="form.sourceFile.trim()">Chỉ lấy các file đã nhập, ghép theo đúng thứ tự nhập. Nhiều file cách nhau bằng dấu ; (ví dụ <b>buoc1; buoc2</b>). Không cần gõ phần đuôi .mp4.</template>
-              <template v-else>Để trống tên file: lấy tất cả video trong thư mục, ghép lần lượt theo tên file (buoc1, buoc2, … buoc10).</template>
-              <template v-if="/^https?:/i.test(form.sourcePath) && !connections.drive"> Link Drive cần kết nối Google Drive (Thiết lập › Kết nối) để ứng dụng tải về.</template>
-            </p>
-            <div>
-              <label class="field-label">Hoặc tải video lên</label>
+          <p class="mb-3 text-[var(--mds-text-secondary)]">Tải video lên, hoặc chỉ tới thư mục trên máy hay link Google Drive chứa video quay màn hình (có thể kèm file kịch bản trong cùng thư mục).</p>
+          <MTabs v-model="sourceTab" :tabs="sourceTabs" variant="pill" />
+          <div class="mt-4 flex flex-col gap-4">
+            <div v-show="sourceTab === 'upload'">
               <MUpload :model-value="videoItems" accept="video/*,.mp4,.mov,.mkv,.webm" :maxSizeMB="8192" label="Kéo thả video quay màn hình (mp4, mov, mkv…)" @select-files="(fs) => pendingSources.push(...fs)" @oversized="(f) => tooBig(f, 8192)" @remove="(id) => removeUploaded(videoItems.find((x) => x.id === id), 'source')" />
+              <p v-if="form.sourcePath.trim()" class="field-hint">Phim còn lấy video từ {{ isLink(form.sourcePath) ? 'link Google Drive' : 'đường dẫn trên máy' }} đã nhập ở tab bên cạnh; video tải lên được ghép sau.</p>
+            </div>
+            <div v-show="sourceTab === 'path' || sourceTab === 'drive'" class="flex flex-col gap-2">
+              <div class="grid gap-4" :class="sourceTab === 'drive' && driveFileLink ? 'grid-cols-1' : 'grid-cols-[3fr_2fr]'">
+                <div data-field="sourcePath">
+                  <template v-if="sourceTab === 'path'">
+                    <label class="field-label">Đường dẫn thư mục nguồn</label>
+                    <MInput v-model="sourceLocal" placeholder="Ví dụ: D:\Quay\Zimbra" clearable :error="errors.sourcePath" @blur="validateField('sourcePath', form.sourcePath)">
+                      <template #prefix><MIcon name="folder" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
+                    </MInput>
+                  </template>
+                  <template v-else>
+                    <label class="field-label">Link Google Drive</label>
+                    <MInput v-model="sourceLink" placeholder="https://drive.google.com/drive/folders/…  hoặc link một file video" clearable :error="errors.sourcePath" @blur="validateField('sourcePath', form.sourcePath)">
+                      <template #prefix><MIcon name="brand-google-drive" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
+                    </MInput>
+                  </template>
+                </div>
+                <div v-if="!(sourceTab === 'drive' && driveFileLink)" data-field="sourceFile">
+                  <label class="field-label">Tên file video</label>
+                  <MInput v-model="form.sourceFile" placeholder="Để trống: lấy tất cả video" clearable :error="errors.sourceFile" @blur="validateField('sourceFile', form.sourceFile)">
+                    <template #prefix><MIcon name="movie" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
+                  </MInput>
+                </div>
+              </div>
+              <p v-if="sourceTab === 'drive' && !connections.drive" class="field-hint !text-[var(--mds-text-warning)]">Chưa kết nối Google Drive: vào Thiết lập › Kết nối để ứng dụng tải video về.</p>
+              <p v-if="sourceTab === 'drive' && driveFileLink" class="field-hint">Link một file: ứng dụng tải đúng video đó. Muốn ghép nhiều video thì dán link thư mục.</p>
+              <p v-else class="field-hint">
+                <template v-if="sourceTab === 'drive'">Link thư mục (Chia sẻ › Sao chép đường liên kết). Tài khoản Drive đã kết nối phải xem được thư mục này. </template>
+                <template v-if="form.sourceFile.trim()">Chỉ lấy các file đã nhập, ghép theo đúng thứ tự nhập. Nhiều file cách nhau bằng dấu ; (ví dụ <b>buoc1; buoc2</b>). Không cần gõ phần đuôi .mp4.</template>
+                <template v-else>Để trống tên file: lấy tất cả video trong thư mục, ghép lần lượt theo tên file (buoc1, buoc2, … buoc10).</template>
+              </p>
             </div>
             <div>
               <label class="field-label">Tỷ lệ và kích thước đầu ra</label>
