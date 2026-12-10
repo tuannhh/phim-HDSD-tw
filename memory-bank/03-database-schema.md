@@ -15,7 +15,7 @@ data/
     storyboard.json              kế hoạch hình (schema ở skill/SKILL.md mục 4)
     plan-notes.json              { text }            ghi chú AI khi lập kế hoạch hình
     gop-y.md                     các góp ý TW gửi AI (nhật ký gốc, AI đọc lại; mỗi lần "## Góp ý <giờ vi-VN>" + "> AI: …")
-    gop-y.json                   { entries: { "<giờ>": { items: [{ask, done, status}], confirm } } }  kết quả theo từng ý (1.2.7)
+    gop-y.json                   { entries: { "<giờ>": { items: [{ask, done, status, paths}], confirm, kept } } }  kết quả theo từng ý (1.2.7; paths/kept từ 1.2.8)
     publish.json                 { drive: {link, fileId, mp4:{mtime,size}, uploadedAt}, vimeo: {uri, link, uploadedAt, title, privacy} }
     nhat-ky.log                  log các việc của phim
     logo.png | logo-tai-len.*    logo dùng khi dựng

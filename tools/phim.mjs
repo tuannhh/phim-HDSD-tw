@@ -14,6 +14,7 @@
 //   node tools/phim.mjs <mã> publish drive|vimeo
 //   Từng bước: ingest | analyze | voice | plan | timeline | status
 //   Công cụ cho AI khi lập kế hoạch hình:
+//   node tools/phim.mjs <mã> diff                chỗ đã đổi so với lúc bắt đầu lần sửa theo góp ý (đường dẫn dùng cho "paths")
 //   node tools/phim.mjs <mã> check               kiểm tra storyboard.json + dựng thử timeline (in lỗi/cảnh báo)
 //   node tools/phim.mjs <mã> stills s3 s7 12.5   ảnh khung hình THẬT của phim (giữa câu s3, s7; hoặc giây phim)
 //   node tools/phim.mjs <mã> frame 63.2 [x,y,w,h] ảnh khung NGUỒN đúng độ phân giải, có lưới 100px
@@ -32,6 +33,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as versions from './versions.mjs';
 import * as attach from './attachments.mjs';
+import * as fixScope from './fix-scope.mjs';
 
 const log = (l) => console.log(l);
 const ctx = () => ({ log, signal: new AbortController().signal, step: (s) => log(`── ${s}`) });
@@ -112,6 +114,14 @@ export async function main(argv = process.argv.slice(2)) {
     case 'timeline': {
       const brand = await assets.ensure(log);
       log(JSON.stringify(build(slug, { brand, src: films.get(slug).video }), null, 1));
+      return;
+    }
+    case 'diff': {
+      const d = fixScope.diff(slug);
+      if (!d) return void log('Chưa có bản chụp lúc bắt đầu sửa (chỉ có trong lúc AI sửa theo góp ý).');
+      if (!d.length) return void log('Chưa đổi gì so với lúc bắt đầu sửa.');
+      log(`${d.length} chỗ đã đổi so với lúc bắt đầu sửa (đường dẫn: giá trị trước → sau):`);
+      for (const l of fixScope.fmt(d)) log(`  ${l}`);
       return;
     }
     case 'check': {

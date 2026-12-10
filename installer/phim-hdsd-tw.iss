@@ -130,6 +130,10 @@ Source: "{#NodeSrc}\*"; DestDir: "{app}\runtime\node"; Flags: recursesubdirs cre
 #ifdef GitSrc
 Source: "{#GitSrc}\*"; DestDir: "{app}\runtime\git"; Flags: recursesubdirs createallsubdirs ignoreversion
 #endif
+#ifdef VcRedistSrc
+; thư viện Microsoft Visual C++: doctor.mjs --fix cài khi máy thiếu/cũ (VieNeu cần 14.40+, bẫy #58)
+Source: "{#VcRedistSrc}"; DestDir: "{app}\runtime"; DestName: "vc_redist.x64.exe"; Flags: ignoreversion
+#endif
 #ifdef VieneuSrc
 Source: "{#VieneuSrc}\*"; DestDir: "{app}\VieNeu-TTS"; Excludes: "\.git\*"; Flags: recursesubdirs createallsubdirs ignoreversion
 #endif

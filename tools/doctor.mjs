@@ -39,11 +39,27 @@ async function ensureHeadless(fix) {
   return fs.existsSync(HEADLESS_EXE) ? ok('Đã cài trình duyệt render') : bad('Chưa cài được trình duyệt render');
 }
 
+/** thư viện Microsoft Visual C++ của Windows: thiếu/cũ thì --fix cài bản mới (tools/vcredist.mjs).
+ *  Chỉ cảnh báo, không tính là lỗi: VieNeu đã dùng bộ DLL đi kèm ứng dụng (tools/py/vcrt.py). */
+async function vcCheck(fix) {
+  const vc = await import('./vcredist.mjs');
+  let v = vc.systemVersion();
+  if (vc.enough(v)) return ok(`Thư viện Microsoft Visual C++ ${v}`);
+  const what = v ? `Thư viện Microsoft Visual C++ của Windows cũ (${v}, cần ${vc.MIN} trở lên)` : 'Windows chưa có thư viện Microsoft Visual C++';
+  if (!fix) return warn(what, 'Chạy "TW Film Agent - cài lại thành phần" (hoặc node tools/doctor.mjs --fix) để cài bản mới');
+  console.log(`  … ${what}: cài bản mới`);
+  const r = await vc.install({ log: (l) => console.log(`    ${l}`) });
+  v = vc.systemVersion();
+  if (r.ok && vc.enough(v)) return ok(`Thư viện Microsoft Visual C++ ${v}${r.note ? ` (${r.note})` : ''}`);
+  warn(`Chưa cập nhật được thư viện Visual C++ (${r.note || `vẫn là ${v ?? 'chưa có'}`})`, `Ứng dụng vẫn chạy bằng bản đi kèm. Muốn cài cho cả máy: tải ${vc.DOWNLOAD} rồi chạy`);
+}
+
 export async function doctor({ fix = false } = {}) {
   let fails = 0;
   console.log(`TW Film Agent — kiểm tra máy (${os.hostname()})\n`);
   const [maj] = process.versions.node.split('.').map(Number);
   fails += maj >= 20 ? (ok(`Node.js ${process.versions.node}`), 0) : bad(`Node.js ${process.versions.node} quá cũ`, 'Cài Node.js 20 LTS trở lên: https://nodejs.org');
+  if (IS_WIN) await vcCheck(fix);
   const ff = which('ffmpeg');
   fails += ff ? (ok(`ffmpeg${ff.toLowerCase().startsWith(path.join(ROOT, 'bin').toLowerCase()) ? ' (kèm bộ cài)' : ''}`), 0) : bad('Chưa có ffmpeg', IS_WIN ? 'Chạy "TW Film Agent - cài lại thành phần", hoặc: winget install Gyan.FFmpeg (rồi mở lại cửa sổ)' : 'Cài ffmpeg bằng trình quản lý gói');
   if (!which('ffprobe')) fails += bad('Chưa có ffprobe (đi kèm ffmpeg)');
