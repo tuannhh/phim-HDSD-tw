@@ -250,6 +250,38 @@ log(`Mã nguồn: ${n} file`);
     log('OAuth client Google: đã kèm vào bộ cài (config/google-oauth.json).');
   }
 }
+let vcRedist = null;
+// Thư viện C++ của Microsoft cho VieNeu (tools/py/vcrt.py nạp trước onnxruntime): máy có Visual C++ Redistributable cũ
+// thì onnxruntime 1.24 báo "DLL initialization routine failed". Lấy bản được phép phân phối kèm app trong thư mục Redist
+// của Visual Studio (Build Tools) trên máy đóng gói, bản mới nhất. Nằm trong gói app nên máy cập nhật cũng nhận được.
+{
+  const VC_DLLS = ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll'];
+  const vsRoots = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean).map((d) => path.join(d, 'Microsoft Visual Studio'));
+  const crts = [];
+  for (const vs of vsRoots.filter((d) => fs.existsSync(d))) {
+    for (const year of fs.readdirSync(vs).filter((y) => /^\d{4}$/.test(y))) for (const ed of fs.readdirSync(path.join(vs, year))) {
+      const redist = path.join(vs, year, ed, 'VC', 'Redist', 'MSVC');
+      if (!fs.existsSync(redist)) continue;
+      for (const v of fs.readdirSync(redist).filter((x) => /^\d+\.\d+\.\d+$/.test(x))) {
+        const x64 = path.join(redist, v, 'x64');
+        const crt = fs.existsSync(x64) && fs.readdirSync(x64).find((x) => /^Microsoft\.VC\d+\.CRT$/.test(x));
+        if (crt && VC_DLLS.every((f) => fs.existsSync(path.join(x64, crt, f)))) crts.push({ v, dir: path.join(x64, crt) });
+      }
+    }
+  }
+  const num = (v) => v.split('.').map(Number);
+  crts.sort((a, b) => { const [x, y] = [num(a.v), num(b.v)]; return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; });
+  const best = crts.at(-1);
+  // bộ cài Visual C++ cùng bản (VC\Redist\MSVC\<bản>\vc_redist.x64.exe): bộ cài .exe kèm vào runtime\, doctor.mjs --fix cài khi máy thiếu/cũ
+  const redistExe = best && path.join(best.dir, '..', '..', 'vc_redist.x64.exe');
+  if (redistExe && fs.existsSync(redistExe)) { vcRedist = redistExe; log(`Bộ cài Visual C++: ${redistExe}`); }
+  else log('Không thấy vc_redist.x64.exe cùng thư mục Redist: bộ cài không kèm (máy thiếu thì doctor tải từ Microsoft).');
+  if (!best) die('Không thấy thư mục VC\\Redist\\MSVC\\<bản>\\x64\\Microsoft.VC143.CRT của Visual Studio Build Tools (cần cho VieNeu trên máy có Visual C++ cũ). Cài: winget install Microsoft.VisualStudio.2022.BuildTools');
+  const dst = path.join(STAGE, 'app', 'tools', 'py', 'vcrt');
+  fs.mkdirSync(dst, { recursive: true });
+  for (const f of VC_DLLS) fs.copyFileSync(path.join(best.dir, f), path.join(dst, f));
+  log(`Thư viện C++ cho VieNeu: ${VC_DLLS.length} DLL bản ${best.v} (tools/py/vcrt).`);
+}
 const assets = assetsDir();
 if (fs.existsSync(path.join(assets, 'repo'))) {
   fs.cpSync(assets, path.join(STAGE, 'data', 'assets'), { recursive: true });
@@ -299,7 +331,7 @@ fs.writeFileSync(path.join(OUT, 'update.json'), `${JSON.stringify(manifest, null
 log(`Gói cập nhật: ${manifest.app.name} (${(manifest.app.size / 2 ** 20).toFixed(1)} MB), ${manifest.modules.name} (${Math.round(manifest.modules.size / 2 ** 20)} MB), update.json`);
 
 // 4. Inno Setup
-const r = spawnSync(iscc, ['/Qp', `/DAppVersion=${version}`, `/DChannel=${CHANNEL}`, `/DStage=${STAGE}`, `/DOutDir=${OUT}`, `/DFfmpegSrc=${ff.dir}`, `/DFfmpegVer=${ff.ver}`, `/DVieneuSrc=${vdir}`, `/DVieneuTag=${vn.VIENEU_TAG}`, `/DRemotionVer=${rv}`, `/DNodeSrc=${nd.dir}`, `/DNodeVer=${nd.ver}`, `/DGitSrc=${mg.dir}`, `/DGitVer=${mg.ver}`, `/DHfSrc=${path.join(hf, 'hub')}`, path.join(ROOT, 'installer', 'phim-hdsd-tw.iss')], { stdio: 'inherit' });
+const r = spawnSync(iscc, ['/Qp', `/DAppVersion=${version}`, `/DChannel=${CHANNEL}`, `/DStage=${STAGE}`, `/DOutDir=${OUT}`, `/DFfmpegSrc=${ff.dir}`, `/DFfmpegVer=${ff.ver}`, `/DVieneuSrc=${vdir}`, `/DVieneuTag=${vn.VIENEU_TAG}`, `/DRemotionVer=${rv}`, `/DNodeSrc=${nd.dir}`, `/DNodeVer=${nd.ver}`, `/DGitSrc=${mg.dir}`, `/DGitVer=${mg.ver}`, `/DHfSrc=${path.join(hf, 'hub')}`, ...(vcRedist ? [`/DVcRedistSrc=${vcRedist}`] : []), path.join(ROOT, 'installer', 'phim-hdsd-tw.iss')], { stdio: 'inherit' });
 if (r.status !== 0) die('ISCC lỗi.');
 fs.rmSync(STAGE, { recursive: true, force: true });
 const exe = path.join(OUT, `${ID.setup}${version}.exe`);

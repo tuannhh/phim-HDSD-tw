@@ -93,6 +93,10 @@ const nth = (i) => total.value - i; // lần thứ mấy (cũ nhất = 1)
                 </div>
               </li>
             </ul>
+            <div v-if="e.kept" class="mt-2 flex gap-2 text-[var(--mds-text-secondary)]">
+              <MIcon name="lock" :size="16" class="mt-[2px] shrink-0" />
+              <div>Giữ nguyên {{ e.kept }} chỗ AI định đổi ngoài góp ý (phần không yêu cầu sửa thì không đổi).</div>
+            </div>
             <div v-if="e.confirm" class="mt-2 flex gap-2 rounded-lg bg-[var(--mds-warning-soft)] px-3 py-2">
               <MIcon name="alert-triangle" :size="18" class="mt-[1px] shrink-0 text-[var(--mds-warning)]" />
               <div><b>Cần TW xác nhận:</b> {{ e.confirm }}</div>

@@ -9,6 +9,7 @@ import * as voices from './voices.mjs';
 import { cleanMask } from './mask.mjs';
 import { KINDS, DEFAULT_KIND, kindOf } from './kinds.mjs';
 import { MODES as THUMB_MODES } from './thumb.mjs';
+import { parseLink } from './web/drive.mjs';
 
 const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 const bool = (v, d) => (typeof v === 'boolean' ? v : d);
@@ -35,6 +36,16 @@ export const YT_PRIVACY = ['public', 'unlisted', 'private'];
 /** nền phía sau thẻ tóm tắt/các bước/lưu ý: light = phủ trắng nhẹ (vẫn thấy giao diện), none = không phủ, strong = phủ đậm + làm nhoè (bản cũ) */
 export const BACKDROPS = ['light', 'none', 'strong'];
 
+/** link http(s) trong ô nguồn quay / kịch bản phải là link Google Drive tới một thư mục hoặc một file.
+ *  (Bản 1.0.0–1.2.7 kiểm bằng /(^|\.)(drive|docs)\.google\.com\// trên CẢ chuỗi: trước "drive" là "//" nên mọi link Drive đều bị từ chối.) */
+function checkDriveLink(v, what) {
+  if (!/^https?:\/\//i.test(v) || parseLink(v)) return;
+  let host = '';
+  try { host = new URL(v).hostname; } catch { /* link hỏng */ }
+  if (!/(^|\.)(drive|docs)\.google\.com$/i.test(host)) throw bad(`Link ${what} phải là link Google Drive.`);
+  throw bad(`Link Google Drive ${what} chưa đúng dạng: dán link thư mục (…/drive/folders/…) hoặc link file (…/file/d/…) lấy từ nút "Chia sẻ" › "Sao chép đường liên kết".`);
+}
+
 /** chuẩn hoá các trường form; partial=true khi sửa một phần. kind: loại phim (chọn lúc tạo, không đổi khi sửa) */
 function clean(input, partial = false, kind = DEFAULT_KIND) {
   const o = {};
@@ -45,7 +56,7 @@ function clean(input, partial = false, kind = DEFAULT_KIND) {
   if (has('sourcePath')) {
     o.sourcePath = str(input.sourcePath, 1000).replace(/^"(.*)"$/, '$1');
     if (o.sourcePath && !/^https?:\/\//i.test(o.sourcePath) && !path.isAbsolute(o.sourcePath)) throw bad('Nguồn phim: nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive.');
-    if (/^https?:\/\//i.test(o.sourcePath) && !/(^|\.)(drive|docs)\.google\.com\//i.test(o.sourcePath)) throw bad('Link nguồn phim phải là link Google Drive.');
+    checkDriveLink(o.sourcePath, 'nguồn phim');
   }
   // nguồn phim: 'file' (TW quay sẵn — sourcePath) hoặc 'auto' (Beta: AI quay màn hình phần mềm tại appUrl, steps/quay.mjs)
   if (has('sourceMode')) o.sourceMode = input.sourceMode === 'auto' ? 'auto' : 'file';
@@ -55,7 +66,7 @@ function clean(input, partial = false, kind = DEFAULT_KIND) {
   if (has('scriptPath')) {
     o.scriptPath = str(input.scriptPath, 1000).replace(/^"(.*)"$/, '$1');
     if (o.scriptPath && !/^https?:\/\//i.test(o.scriptPath) && !path.isAbsolute(o.scriptPath)) throw bad('Đường dẫn kịch bản: nhập đường dẫn đầy đủ (ví dụ D:\\Kich ban) hoặc link Google Drive.');
-    if (/^https?:\/\//i.test(o.scriptPath) && !/(^|\.)(drive|docs)\.google\.com\//i.test(o.scriptPath)) throw bad('Link kịch bản phải là link Google Drive.');
+    checkDriveLink(o.scriptPath, 'kịch bản');
   }
   if (has('scriptFile')) o.scriptFile = fileNames(input.scriptFile);
   if (has('scriptSheet')) o.scriptSheet = sheetList(input.scriptSheet);

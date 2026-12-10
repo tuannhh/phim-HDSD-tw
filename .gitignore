@@ -19,3 +19,4 @@ dist-installer/
 runtime/
 # OAuth client Google đi kèm bộ cài (build-installer đặt vào lúc đóng gói, không đưa lên repo)
 config/google-oauth.json
+tools/py/vcrt/

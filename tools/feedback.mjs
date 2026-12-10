@@ -1,7 +1,7 @@
 // Lịch sử góp ý cho AI của một phim, tách thành từng lần để tab "Góp ý cho AI" hiện gọn.
 //   gop-y.md            nhật ký gốc (AI đọc lại khi sửa): "## Góp ý <giờ>" + nội dung + "Đính kèm: …" + "> AI: <trả lời>"
 //   gop-y-ket-qua.json  AI ghi sau mỗi lần sửa: { items: [{ ask, done, status }], confirm } — ứng dụng đọc rồi chuyển vào gop-y.json
-//   gop-y.json          { entries: { "<giờ>": { items, confirm } } } — kết quả theo từng ý của mỗi lần góp ý
+//   gop-y.json          { entries: { "<giờ>": { items: [{ask,done,status,paths}], confirm, kept } } } (kept: số chỗ AI tự đổi ngoài góp ý đã được trả lại, 1.2.8) — kết quả theo từng ý của mỗi lần góp ý
 // Góp ý trước bản 1.2.7 không có kết quả theo ý: hiện nguyên văn câu trả lời của AI.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,7 +50,11 @@ const clip = (s, n) => String(s ?? '').replace(/\s+\n/g, '\n').trim().slice(0, n
 export function cleanResult(x) {
   if (!x || typeof x !== 'object' || !Array.isArray(x.items)) return null;
   const items = x.items.slice(0, MAX_ITEMS)
-    .map((it) => ({ ask: clip(it?.ask, 400), done: clip(it?.done, 800), status: STATUS.has(it?.status) ? it.status : 'done' }))
+    .map((it) => ({
+      ask: clip(it?.ask, 400), done: clip(it?.done, 800), status: STATUS.has(it?.status) ? it.status : 'done',
+      // chỗ đã sửa cho ý này (đường dẫn của lệnh diff, tools/fix-scope.mjs); ngoài các chỗ này ứng dụng trả về như cũ
+      paths: (Array.isArray(it?.paths) ? it.paths : []).map((x) => clip(x, 200)).filter(Boolean).slice(0, 60),
+    }))
     .filter((it) => it.ask && it.done);
   if (!items.length) return null;
   return { items, confirm: clip(x.confirm, 800) || '' };
@@ -69,6 +73,18 @@ export function takeResult(slug, stamp) {
   store.entries[stamp] = r;
   writeJSON(path.join(p.dir, STORE), store);
   return r;
+}
+
+/** ghi số chỗ AI tự đổi ngoài góp ý đã được trả lại (hiện cho TW biết) */
+export function noteKept(slug, stamp, kept) {
+  if (!kept?.length) return;
+  const p = P(slug);
+  const store = readJSON(path.join(p.dir, STORE), { entries: {} });
+  if (!store.entries[stamp]) return; // chỉ trả lại khi AI có khai báo kết quả, nên mục này luôn có
+  // gom theo nhóm (câu / thẻ / trường) cho dễ đếm: storyboard.lines[s3].hl[0].box[1] → storyboard.lines[s3]
+  const groups = new Set(kept.map((x) => (/^(\w+\.(?:lines\[[^\]]+\]|cards\.[^.[(]+|[^.[(]+))/.exec(x) ?? [x])[1] ?? x));
+  store.entries[stamp].kept = groups.size;
+  writeJSON(path.join(p.dir, STORE), store);
 }
 
 /** xoá file kết quả còn sót (lần sửa trước bị dừng) để AI không đọc nhầm */
@@ -91,7 +107,7 @@ export function history(slug, { versions = [], running = false } = {}) {
     if (v) used.add(v.id);
     const last = i === entries.length - 1;
     const state = e.ai ? (r?.items.some((x) => x.status !== 'done') ? 'partial' : 'done') : last && running ? 'running' : 'failed';
-    return { id: e.stamp, stamp: e.stamp, at: e.at, note: e.note, attachments: e.attachments, ai: e.ai, items: r?.items ?? null, confirm: r?.confirm ?? '',
+    return { id: e.stamp, stamp: e.stamp, at: e.at, note: e.note, attachments: e.attachments, ai: e.ai, items: r?.items?.map(({ paths: _p, ...it }) => it) ?? null, confirm: r?.confirm ?? '', kept: r?.kept ?? 0,
       version: v ? { id: v.id, n: v.n, current: !!v.current } : null, state };
   });
   return list.reverse();

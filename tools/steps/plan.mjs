@@ -26,6 +26,7 @@ export function skillsFor(film) {
     : `Đọc kỹ ${k.skill} trước (quy chuẩn ${k.role}: ĐÈ lên quy chuẩn HDSD), rồi ${base} (định dạng storyboard, công cụ, cách lập kế hoạch hình — phần nào ${k.skill} không nói khác thì theo ${base}).`;
 }
 import * as feedback from '../feedback.mjs';
+import * as fixScope from '../fix-scope.mjs';
 
 const rel = (f) => path.relative(ROOT, f).replaceAll('\\', '/');
 const addDirs = () => (path.resolve(dataDir()).startsWith(path.resolve(ROOT)) ? [] : [dataDir()]);
@@ -134,6 +135,25 @@ function attachNote(attachments) {
 
 /** sửa phim theo góp ý của TW (ghi thêm vào gop-y.md để giữ lịch sử).
  *  attachments: file TW gửi kèm (attachments.take); sourceNote: mô tả bản quay đã thay (steps/swap.mjs) */
+/** sau khi AI sửa: trả về như cũ mọi chỗ AI đổi ngoài các đường dẫn đã khai báo (tools/fix-scope.mjs).
+ *  AI không khai báo đường dẫn nào → không trả lại (tránh mất cả phần đã sửa đúng), chỉ ghi nhật ký.
+ *  Trả lại xong mà kế hoạch hình lỗi (các chỗ phụ thuộc nhau) → giữ nguyên bản AI. */
+async function keepScope(slug, stamp, res, log) {
+  try {
+    const paths = (res?.items ?? []).flatMap((it) => it.paths ?? []);
+    const changed = fixScope.diff(slug) ?? [];
+    if (!changed.length) return;
+    if (!paths.length) { log(`  ! AI chưa khai báo chỗ đã sửa (${changed.length} chỗ đổi) — chưa khoá được phạm vi lần này.`); return; }
+    const aiVersion = fixScope.current(slug);
+    const k = fixScope.enforce(slug, paths);
+    if (!k.reverted.length) return;
+    const c = await check(slug, { log: () => {} });
+    if (!c.ok) { fixScope.restoreFiles(slug, aiVersion); log(`  ! Có ${k.reverted.length} chỗ AI đổi ngoài góp ý nhưng trả lại thì kế hoạch hình lỗi — giữ bản AI.`); return; }
+    log(`Giữ nguyên ${k.reverted.length} chỗ AI tự đổi ngoài góp ý: ${k.reverted.slice(0, 8).join(', ')}${k.reverted.length > 8 ? '…' : ''}`);
+    feedback.noteKept(slug, stamp, k.reverted);
+  } finally { fixScope.clear(slug); }
+}
+
 export async function fix(slug, note, { log = console.log, signal, attachments = [], sourceNote = '' } = {}) {
   const p = P(slug);
   note = String(note ?? '').trim();
@@ -150,21 +170,27 @@ export async function fix(slug, note, { log = console.log, signal, attachments =
     `Phim đã dựng xong một bản. TW góp ý (mục mới nhất ở cuối ${rel(p.notes)}):\n"""\n${note}\n"""`,
     sourceNote,
     attachNote(attachments),
-    `Sửa đúng phần được góp ý, giữ nguyên phần khác:
+    `PHẠM VI — chỉ đổi đúng chỗ TW yêu cầu, giữ nguyên mọi thứ khác, kể cả trong cùng thẻ/câu đang sửa (ví dụ góp ý màu viền thẻ thì chỉ đổi màu: giữ kiểu thẻ, ảnh, tiêu đề, các bước, dòng mô tả). Không tự viết lại, đổi kiểu, rút gọn hay bỏ nội dung TW không nhắc. Kết quả các lần góp ý trước đang có trong phim là TW đã duyệt: giữ nguyên, trừ khi lần này TW yêu cầu sửa lại đúng chỗ đó.
+Sửa đúng phần được góp ý:
 - sửa hình (camera, highlight, thẻ chữ, vùng che, đoạn video) → sửa ${rel(p.storyboard)};
 - sửa lời → sửa "text" trong ${rel(p.script)} (giữ id; câu mới đặt id mới không trùng, thêm vào storyboard);
 - cách đọc sai → thêm vào "pronounce" của ${rel(p.film)} (dạng {"Từ":"cách đọc"}), KHÔNG sửa text;
 - đổi vị trí/kiểu nhãn bước, trường hợp (chip/case) → "stepLabel" trong ${rel(p.storyboard)} (xem SKILL), áp cho cả phim.
 CHỈ sửa file trong thư mục phim. KHÔNG sửa mã ứng dụng (remotion/, tools/, web/…): ứng dụng cấm ghi, và sửa ở đó thì phim dựng ra không theo. Góp ý nào storyboard/script/film.json không làm được → nói rõ trong câu trả lời.
 Chạy check tới khi hết lỗi; chạy stills các câu đã sửa và xem lại.
+Trước khi ghi kết quả, chạy "node tools/phim.mjs ${slug} diff": lệnh in mọi chỗ đã đổi so với lúc bắt đầu lần sửa này. Chỗ nào không thuộc góp ý thì hoàn lại như cũ.
 Xong thì ghi ${rel(path.join(p.dir, feedback.RESULT_FILE))} (JSON) để TW tra lại từng ý:
-{"items": [{"ask": "một ý TW góp (ngắn, giữ mốc giây/tên câu nếu có)", "done": "đã sửa gì trong phim, 1–2 câu", "status": "done | partial | not"}], "confirm": "điều cần TW xác nhận, bỏ trống nếu không có"}
-Mỗi ý TW nêu (thường là một gạch đầu dòng hoặc một mốc giây) là một item, đúng thứ tự TW viết. "partial" = mới làm được một phần, "not" = chưa làm được (nói lý do trong "done").
+{"items": [{"ask": "một ý TW góp (ngắn, giữ mốc giây/tên câu nếu có)", "done": "đã sửa gì trong phim, 1–2 câu", "status": "done | partial | not", "paths": ["đường dẫn đã sửa cho ý này, chép từ lệnh diff"]}], "confirm": "điều cần TW xác nhận, bỏ trống nếu không có"}
+Mỗi ý TW nêu (thường là một gạch đầu dòng hoặc một mốc giây) là một item, đúng thứ tự TW viết. "paths": đúng các đường dẫn lệnh diff in ra cho chỗ đã sửa vì ý này (được ghi đường dẫn cha để gồm cả nhóm, ví dụ "storyboard.cards.overview.tone", "storyboard.lines[s12].cam", "script.lines[s3].text"). Ứng dụng tự trả về như cũ mọi thay đổi không nằm trong "paths" của ý nào. "partial" = mới làm được một phần, "not" = chưa làm được (nói lý do trong "done").
 Câu trả lời cuối và file này viết cho TW đọc: tiếng Việt, ngắn, nói về phim (vị trí, màu, chữ, câu, giây); không nhắc tên file, lệnh hay mã.`,
   ].filter(Boolean).join('\n\n');
   log('AI đang sửa phim theo góp ý…');
-  const r = await runClaude(prompt, 'fix', { log, signal, addDirs: addDirs(), film: slug });
-  feedback.takeResult(slug, stamp); // kết quả theo từng ý (nếu AI ghi) → gop-y.json
+  fixScope.begin(slug); // chụp trạng thái: chỗ AI đổi mà không khai báo sẽ được trả lại
+  let r;
+  try { r = await runClaude(prompt, 'fix', { log, signal, addDirs: addDirs(), film: slug }); }
+  catch (e) { fixScope.clear(slug); throw e; }
+  const res = feedback.takeResult(slug, stamp); // kết quả theo từng ý (nếu AI ghi) → gop-y.json
+  await keepScope(slug, stamp, res, log);
   const c = await check(slug, { log: () => {} });
   if (!c.ok) throw new Error(`Sau khi sửa, kế hoạch hình còn lỗi:\n- ${c.errors.join('\n- ')}`);
   markMask(slug); // lần sửa nào AI cũng được dặn lựa chọn che hiện tại

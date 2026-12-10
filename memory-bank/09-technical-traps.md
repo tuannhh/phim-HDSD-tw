@@ -463,12 +463,31 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 - `ai.appCodeDeny()`: mọi lần gọi `claude -p` chặn `Edit(...)` lên từng mục ở thư mục ứng dụng (trừ mục chứa thư mục dữ liệu) và `<dữ liệu>/.cache/**` (bundle Remotion). Luật `Edit` chặn cả công cụ Write: đã thử thật với Claude Code (haiku) — ghi vào thư mục bị chặn báo "denied", file giữ nguyên.
 - SKILL mục 1 và lời dặn `fix`: chỉ sửa file trong thư mục phim; góp ý storyboard không làm được thì nói rõ trong câu trả lời.
 
-## 57. Quay tự động: bấm vào giữa ô soạn thư → gõ vào sau chữ ký
+## 57. Link Google Drive ở ô nguồn quay / kịch bản luôn bị báo "phải là link Google Drive" (1.0.0–1.2.7)
+
+- Máy Châu (10/12): dán link `https://drive.google.com/file/d/…` vào ô "Đường dẫn thư mục nguồn" → toast "Link nguồn phim phải là link Google Drive.". Nguyên nhân: `films.clean` kiểm bằng `/(^|\.)(drive|docs)\.google\.com\//` trên CẢ chuỗi; trước "drive" là "//" (không phải đầu chuỗi, không phải dấu chấm) nên mọi link Drive đều trượt. Form phía trình duyệt kiểm đúng nên chỉ lộ khi lưu. Test cũ chỉ kiểm link bị từ chối, chưa từng kiểm link Drive được nhận.
+- Sửa (1.2.8): `checkDriveLink()` dùng `drive.parseLink` (cùng bộ đọc link với bước tải): nhận link thư mục, file, `open?id=`, Docs/Sheets/Slides; link Drive không trỏ tới thư mục/file (vd. `/drive/my-drive`) báo cách lấy link qua "Chia sẻ › Sao chép đường liên kết". Test `films.test.mjs` có cả link được nhận.
+- Bài học: kiểm host bằng `new URL(v).hostname`, không bằng regex trên cả chuỗi; luật kiểm dữ liệu cần test cả nhánh "được nhận".
+
+## 58. VieNeu "DLL load failed while importing onnxruntime_pybind11_state: A dynamic link library (DLL) initialization routine failed"
+
+- Máy Nhung (10/12), lúc sinh giọng. onnxruntime 1.24.4 (trong VieNeu v3.8.6) cần `msvcp140.dll` đời mới. Python của VieNeu chỉ kèm `vcruntime140*.dll`, nên `msvcp140.dll` lấy từ System32; máy có Microsoft Visual C++ Redistributable cũ (vd. 14.29, cài theo phần mềm khác) thì hàm khởi tạo DLL của onnxruntime lỗi. Thiếu hẳn thì lỗi khác ("could not be found").
+- Tái hiện trên máy gốc: `os.add_dll_directory(<thư mục có msvcp140 14.29>)` rồi `import onnxruntime` → đúng lỗi trên. Nạp trước bản mới bằng đường dẫn đầy đủ (`ctypes.WinDLL`) thì các lần nạp sau theo tên dùng lại bản đã nạp → `Vieneu()` dựng được.
+- Sửa (1.2.8): `tools/py/vcrt.py` nạp `vcruntime140, vcruntime140_1, msvcp140, msvcp140_1, msvcp140_2` từ `tools/py/vcrt/` (không có trong repo, .gitignore); 4 script dùng VieNeu `import vcrt` trước VieNeu (test kiểm thứ tự). `build-installer` chép bộ DLL từ `VC\Redist\MSVC\<bản mới nhất>\x64\Microsoft.VC143.CRT` của Visual Studio Build Tools (bản được phép phân phối kèm app) vào `stage/app/tools/py/vcrt`, không thấy thì dừng. Nằm trong gói app nên máy tự cập nhật cũng nhận. Vẫn lỗi DLL thì `voice.mjs` nhắc cài `https://aka.ms/vs/17/release/vc_redist.x64.exe`.
+
+## 59. Góp ý một chỗ, AI sửa luôn chỗ khác (bản 3 → bản 4 của Tú)
+
+- Tú (10/12) chỉ góp ý màu viền phía trên các khung chữ; bản 4 thẻ "Tìm báo cáo với AVA Kinh doanh" bị viết lại: từ thẻ quy trình có ảnh AVA và dòng "Cách 1/Cách 2" thành thẻ tóm tắt có dấu tích, mất dòng mô tả. Lời dặn "sửa đúng phần được góp ý" không đủ: AI hay viết lại cả đối tượng nó đang sửa.
+- Sửa (1.2.8, `tools/fix-scope.mjs`): trước khi AI sửa, `begin()` chụp storyboard/script/film.json vào `<dữ liệu>/.cache/sua-goc/<phim>.json` (AI bị cấm ghi `.cache`). AI chạy `node tools/phim.mjs <phim> diff` để xem chỗ đã đổi (đường dẫn kiểu `storyboard.cards.overview.steps[0].desc`, `storyboard.lines[s12].cam`, `script.lines[s3].text`, `film.pronounce.X`; mảng có `id` so theo id, thêm `(thứ tự)` khi đảo câu), hoàn lại chỗ ngoài góp ý, ghi `paths` cho từng ý trong `gop-y-ket-qua.json`. Sau đó `plan.keepScope` → `enforce()` trả mọi chỗ đổi không nằm dưới `paths` về như bản chụp (câu thêm/xoá/đảo thứ tự không khai báo cũng trả lại). Kết quả các lần góp ý trước nằm sẵn trong bản chụp nên được giữ (yêu cầu của người dùng: lần 1 sửa A, B, C; lần 2 sửa lại A, B thì C giữ nguyên).
+- Ngoại lệ an toàn: AI không khai báo `paths` nào → không trả lại (tránh mất phần sửa đúng), chỉ ghi nhật ký; trả lại xong mà `check` lỗi → giữ bản AI. Số chỗ đã giữ nguyên (gom theo câu/thẻ) ghi `kept` trong `gop-y.json`, lịch sử góp ý hiện "Giữ nguyên N chỗ AI định đổi ngoài góp ý".
+- Thử thật (memtest, Claude): góp ý đổi màu viền thẻ `zimbra-way` → AI chạy `diff`, khai báo đúng `storyboard.cards.zimbra-way.tone`, thẻ giữ kiểu/tiêu đề/các bước/mô tả.
+
+## 60. Quay tự động: bấm vào giữa ô soạn thư → gõ vào sau chữ ký
 
 **Bối cảnh (TW góp ý phim AMIS Mail, 09/12):** bước `click` placeholder "Nhập nội dung email tại đây" bấm vào TÂM phần tử. Ô nội dung (contenteditable) đã có sẵn chữ ký "-- / BÙI MINH TUẤN / …", tâm ô rơi đúng dòng tên → con trỏ gõ nằm sau "BÙI MINH TUẤN", lời chào dính sau chữ ký. Lúc AI dò đường không thấy vì chỉ đọc "OK: click".
 **Cách xử lý:** `runStep` sau khi bấm, nếu ô đang nhận phím là contenteditable thì đặt con trỏ về đầu ô (`__quay.caret`, HELPER v5) — bước ghi `"caret": "end" | "keep"` để đổi. Lệnh dò đường `bam … caret=end`; kết quả `bam` ghi rõ "con trỏ gõ đặt ở ĐẦU ô"; prompt dặn AI `doc`/`chup` ô sau khi gõ để chắc chữ đúng chỗ. Thêm thao tác mới vào ô soạn thảo thì kiểm vị trí con trỏ, đừng tin vào toạ độ bấm.
 
-## 58. Dựng nhiều phim cùng lúc: khâu nặng phải qua `lane()`, đo hạn mức AI bị lẫn
+## 61. Dựng nhiều phim cùng lúc: khâu nặng phải qua `lane()`, đo hạn mức AI bị lẫn
 
 **Bối cảnh (09/12, `tools/jobs.mjs` viết lại):** trước đây hàng đợi chạy MỘT việc mỗi lúc nên VieNeu, Remotion, Chrome quay không bao giờ chạy chồng. Giờ nhiều phim chạy song song:
 - Khâu nặng gọi qua `jobs.lane(name, fn, { signal })`: `voice` (VieNeu trong `steps/voice.mjs`, clone, câu mẫu), `render` (`render.video`), `quay` (`record` trong `steps/quay.mjs`). Thêm khâu nặng mới (ffmpeg dài, model mới) thì bọc lane. **Không gọi lồng cùng một lane** (fn bên trong lại xin lane đó) → treo vĩnh viễn. `render.video` là hàm async (kiểm quảng cáo ném lỗi thành promise bị từ chối — test `kinds` cần vậy).
