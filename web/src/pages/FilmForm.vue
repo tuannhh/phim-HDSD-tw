@@ -571,6 +571,8 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
                   </MInput>
                 </div>
               </div>
+              <!-- video tải lên vẫn được ghép sau video ở đường dẫn/link (máy NTNANH2 14/12: tải lên lỗi rồi chuyển sang đường dẫn, video cũ vẫn còn) -->
+              <p v-if="uploadedVideos.length" class="field-hint !text-[var(--mds-text-warning)]">Phim còn {{ uploadedVideos.length }} {{ feature ? 'file video, ảnh' : 'video' }} đã tải lên ({{ uploadedVideos.join(', ') }}): khi dựng, {{ feature ? 'chúng' : 'video tải lên' }} được ghép sau {{ feature ? 'nguồn' : 'video' }} ở đây. Không dùng thì xoá ở tab <b>{{ sourceTabs[0].label }}</b>.</p>
               <p v-if="sourceTab === 'drive' && !connections.drive" class="field-hint !text-[var(--mds-text-warning)]">Chưa kết nối Google Drive: vào Thiết lập › Kết nối để ứng dụng tải video về.</p>
               <p v-if="sourceTab === 'drive' && driveFileLink" class="field-hint">Link một file: ứng dụng tải đúng video đó. Muốn ghép nhiều video thì dán link thư mục.</p>
               <p v-else class="field-hint">

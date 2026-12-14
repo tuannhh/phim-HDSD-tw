@@ -78,9 +78,29 @@ export function spawnError(cmd, e) {
   const why = e.code === 'ENOENT' ? 'chưa cài hoặc không có trong PATH' : e.code === 'EACCES' ? 'không có quyền chạy' : `Windows không mở được file chạy (${e.code ?? e.message})`;
   return Object.assign(new Error(`Không chạy được ${name}: ${why}. Mở Thiết lập › Máy và hiệu năng xem công cụ nào còn đỏ, rồi chạy "TW Film Agent - cài lại thành phần" (hoặc setup.cmd).`), { code: e.code, cause: e });
 }
-export async function mustRun(cmd, args, opts) {
-  const code = await run(cmd, args, opts);
-  if (code !== 0) throw new Error(`${path.basename(cmd)} thoát với mã ${code}`);
+// mã thoát Windows của chương trình trả số âm (ffmpeg trả AVERROR = -errno): 4294967274 → -22
+const ERRNO = { 1: 'Operation not permitted', 2: 'No such file or directory', 5: 'I/O error', 12: 'Out of memory', 13: 'Permission denied', 22: 'Invalid argument', 28: 'No space left on device' };
+export function exitText(code) {
+  const s = code > 0x7fffffff ? code - 0x100000000 : code;
+  return s < 0 ? `${s}${ERRNO[-s] ? `, ${ERRNO[-s]}` : ''}` : String(code);
+}
+/** như run, lỗi thì ném Error kèm vài dòng cuối chương trình in ra (trước đây chỉ có mã thoát: TW không biết lỗi gì — máy NTNANH2 14/12,
+ *  "ffmpeg thoát với mã 4294967274"). Bỏ dòng tiến độ (frame=/time=/size=) khỏi phần trích. */
+export async function mustRun(cmd, args, opts = {}) {
+  // giữ 3 dòng đầu (ffmpeg in nguyên nhân trước, vd "Invalid value NaN for volume") + 2 dòng cuối
+  const head = [], tail = [];
+  const onLine = opts.onLine ?? ((l) => process.stdout.write(`${l}\n`));
+  const keep = (l) => {
+    const t = l.trim().replace(/ @ (0x)?[0-9a-f]{8,}\]/gi, ']');
+    if (!t || /^\s*(frame|size)=|time=\d/.test(t)) return;
+    if (head.length < 3) head.push(t); else { tail.push(t); if (tail.length > 2) tail.shift(); }
+  };
+  const code = await run(cmd, args, { ...opts, onLine: (l) => { onLine(l); keep(l); } });
+  if (code !== 0) {
+    const out = [...head, ...(tail.length ? ['…', ...tail] : [])];
+    const why = out.join(' | ').slice(0, 600);
+    throw Object.assign(new Error(`${path.basename(cmd)} thoát với mã ${exitText(code)}${why ? `: ${why}` : ''}`), { exitCode: code, output: out });
+  }
 }
 
 /** ffprobe: { width, height, duration, fps } của video đầu tiên trong file */

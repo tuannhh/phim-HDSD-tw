@@ -124,3 +124,20 @@ test('một phim chỉ có một việc chạy/chờ', () => {
   assert.throws(() => jobs.enqueue({ kind: 'fix', slug: 'dup', title: 'D2', run: () => g.p }), /đang có việc/);
   g.release();
 });
+
+test('nhật ký: việc vừa lỗi khi việc khác còn chạy vẫn gửi đủ dòng cuối (✗ …)', async () => {
+  saveSettings({ parallel: 2 });
+  const a = gate(), b = gate();
+  const from = jobs.snapshot(Number.MAX_SAFE_INTEGER).next;
+  jobs.enqueue({ kind: 'make', slug: 'la', title: 'Lâu', run: () => a.p });
+  jobs.enqueue({ kind: 'make', slug: 'lb', title: 'Lỗi', run: () => b.p.then(() => { throw new Error('ffmpeg thoát với mã -22'); }) });
+  await until(() => running().length === 2);
+  const mid = jobs.snapshot(from).next; // trang web đã lấy tới đây
+  b.release();
+  await until(() => running().length === 1);
+  const s = jobs.snapshot(mid);
+  assert.equal(s.last.title, 'Lỗi');
+  assert.ok(s.log.some((l) => l.j === s.last.id && /✗ .*mã -22/.test(l.l)), 'thiếu dòng ✗ của việc vừa lỗi');
+  a.release();
+  await until(() => !jobs.busy());
+});

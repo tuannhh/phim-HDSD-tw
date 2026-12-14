@@ -170,8 +170,9 @@ export const laneStatus = () => Object.fromEntries(Object.keys(LANES).map((k) =>
 export function snapshot(from = 0) {
   const runs = [...running.values()];
   const lastDone = history[0] ?? null;
-  const logs = runs.length ? runs.flatMap((j) => j.log.filter((x) => x.n >= from).map((x) => ({ ...x, j: j.id }))).sort((a, b) => a.n - b.n)
-    : (lastDone?.log ?? []).filter((x) => x.n >= from).map((x) => ({ ...x, j: lastDone.id }));
+  const logOf = (j) => (j?.log ?? []).filter((x) => x.n >= from).map((x) => ({ ...x, j: j.id }));
+  // kèm cả việc vừa xong khi việc khác còn chạy: không thì mất mấy dòng cuối (dòng "✗ …") của nó (bản 1.2.11, máy NTNANH2)
+  const logs = [...runs.flatMap(logOf), ...logOf(lastDone)].sort((a, b) => a.n - b.n);
   return {
     current: pub(runs[0] ?? null), // giữ cho chỗ cũ chỉ cần biết "có việc đang chạy"
     running: runs.map(pub),
