@@ -312,9 +312,12 @@ begin
 end;
 
 // Chạy cả khi cài im lặng (/VERYSILENT): thiếu chỗ thì dừng trước khi chép file
+#include "tat-app-dang-chay.isi"
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := DiskError(ExpandConstant('{app}'));
+  if Result = '' then StopRunningApp(ExpandConstant('{app}'));
 end;
 
 // Thư mục mặc định: ổ (không phải ổ hệ thống) còn nhiều chỗ trống nhất, tối thiểu MIN_DISK_GB; không có thì ổ hệ thống.

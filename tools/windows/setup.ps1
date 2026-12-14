@@ -87,14 +87,21 @@ try {
   }
 
   Say 'Kiem tra Claude Code'
-  if (-not (Have 'claude')) {
+  # Claude Code di kem Claude Desktop (tab Code tai ve): ung dung tu dung ban nay, khong can tai qua npm (1.2.10, bay #62)
+  $DesktopClaude = @(Get-ChildItem -Path "$env:LOCALAPPDATA\Claude-Data\*\claude-code\*\*\claude.exe", "$env:APPDATA\Claude\claude-code\*\claude.exe", "$env:APPDATA\Claude\claude-code\*\*\claude.exe" -ErrorAction SilentlyContinue)
+  if (-not (Have 'claude') -and $DesktopClaude.Count) { Write-Host "Dung Claude Code cua Claude Desktop: $($DesktopClaude[0].FullName)" }
+  elseif (-not (Have 'claude')) {
     # cai rieng trong thu muc ung dung bang npm di kem (khong can quyen quan tri, khong can winget)
     Write-Host 'Tai Claude Code (khoang 200 MB)...'
     npm install -g --prefix "$ClaudeDir" --no-fund --no-audit --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code
     Refresh-Path
   }
   # chua cai duoc (mat mang): van cai tiep cac phan khac; doctor bao thieu, chay lai setup.cmd khi co mang
-  if (Have 'claude') { claude --version } else { Write-Host 'Chua cai duoc Claude Code (kiem tra mang roi chay lai setup.cmd).' -ForegroundColor Yellow }
+  if (Have 'claude') { claude --version }
+  elseif (-not $DesktopClaude.Count) {
+    Write-Host 'Chua cai duoc Claude Code. Cach 1: cai Claude Desktop (claude.ai/download), mo tab Code mot lan, roi mo TW Film Agent bam "Kiem tra lai".' -ForegroundColor Yellow
+    Write-Host "Cach 2: neu loi EACCES o tren, nho IT cho phep $((Get-Command node).Source) ra Internet (tuong lua / phan mem diet virus) roi chay lai setup.cmd." -ForegroundColor Yellow
+  }
 
   # bo cai .exe kem san node_modules (Remotion + trinh duyet render) va web\dist: khong can tai lai
   $BundledNpm = (Test-Path (Join-Path $Root 'node_modules\.phim-bundled')) -and (Test-Path (Join-Path $Root 'web\dist\index.html'))
