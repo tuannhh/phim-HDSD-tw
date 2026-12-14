@@ -1,0 +1,15 @@
+﻿// Tắt mọi chương trình đang chạy từ thư mục cài (máy chủ node.exe, python VieNeu, ffmpeg, trình duyệt render, claude) trước khi chép:
+// cài đè khi ứng dụng đang mở thì Windows không cho ghi đè node.exe ("DeleteFile failed; code 5. Access is denied" — máy LTTLAM
+// 14/12, bẫy #63). Chỉ tắt chương trình nằm trong {app}, không đụng bản Beta hay Node.js khác trên máy.
+procedure StopRunningApp(Dir: String);
+var
+  Code: Integer;
+  D: String;
+begin
+  D := AddBackslash(Dir);
+  StringChangeEx(D, '''', '''''', True);
+  Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "$d=''' + D + '''; ' +
+    '$p = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) }; ' +
+    'foreach ($x in $p) { Stop-Process -Id $x.ProcessId -Force -ErrorAction SilentlyContinue }; ' +
+    'if ($p) { Start-Sleep -Seconds 2 }"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
