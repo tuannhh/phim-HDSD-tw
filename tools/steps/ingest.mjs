@@ -68,9 +68,15 @@ export function pick(files, names, { what, where }) {
 }
 
 async function streamInfo(file) {
+  // ffprobe in lỗi (stderr) lẫn vào cùng luồng với JSON: tách riêng, video hỏng thì báo rõ thay vì "Unexpected token … is not valid JSON"
   let out = '';
-  await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,pix_fmt,r_frame_rate,avg_frame_rate', '-of', 'json', file], { onLine: (l) => { out += l; } });
-  return JSON.parse(out || '{}').streams?.[0] ?? {};
+  const errs = [];
+  await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,pix_fmt,r_frame_rate,avg_frame_rate', '-of', 'json', file], { onLine: (l) => { if (/^\s*[[{}\]"]/.test(l)) out += l; else errs.push(l.trim()); } });
+  let j;
+  try { j = JSON.parse(out || '{}'); } catch { j = {}; }
+  const st = j.streams?.[0];
+  if (!st) throw bad(`Không đọc được video "${path.basename(file)}"${errs.length ? ` (${errs[0].replace(/ @ (0x)?[0-9a-f]{8,}\]/gi, ']').slice(0, 200)})` : ''}.`, 'File quay bị hỏng hoặc chưa tải/chép xong. Mở thử bằng trình xem video; hỏng thì xuất/quay lại rồi dựng lại.');
+  return st;
 }
 const rate = (s) => { const [a, b] = String(s ?? '0/1').split('/').map(Number); return b ? a / b : 0; };
 const stampOf = (list) => list.map((f) => { const s = fs.statSync(f); return `${f}|${s.size}|${s.mtimeMs}`; }).join(';');

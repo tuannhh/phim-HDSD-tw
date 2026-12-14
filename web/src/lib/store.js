@@ -23,10 +23,12 @@ export function startJobPolling() {
   if (timer) return;
   const tick = async () => {
     try {
-      const s = await get(`/api/job?from=${from}`);
+      let s = await get(`/api/job?from=${from}`);
       store.offline = false;
       const id = s.current?.id ?? null;
-      if (id !== lastId) { store.job.log = []; from = 0; }
+      // đổi việc (việc mới bắt đầu, hoặc việc vừa xong → hiện nhật ký của việc gần nhất): lấy lại nhật ký từ đầu.
+      // Trước đây chỉ xoá rồi giữ phần đã lấy theo `from` cũ → việc vừa lỗi chỉ còn dòng "✗ …" (máy NTNANH2 14/12)
+      if (id !== lastId) { store.job.log = []; if (from !== 0) s = await get('/api/job?from=0'); from = 0; }
       const fresh = s.log.filter((l) => l.n >= from);
       store.job.log = [...store.job.log, ...fresh].slice(-600);
       from = s.next ?? from;
