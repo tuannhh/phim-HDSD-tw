@@ -1,4 +1,4 @@
-// Cài Claude Code trên máy TW (LTTLAM 14/12): npm báo EACCES khi tải — Windows chặn node.exe ra mạng (bẫy #60).
+// Cài Claude Code trên máy TW (LTTLAM 14/12): npm báo EACCES khi tải — Windows chặn node.exe ra mạng (bẫy #62).
 // 1.2.9: báo đúng nguyên nhân, và dùng luôn Claude Code đi kèm Claude Desktop nếu máy đã có.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
