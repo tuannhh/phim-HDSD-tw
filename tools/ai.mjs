@@ -10,7 +10,40 @@ import { readConf, writeConf, projectsDir, dataDir } from './config.mjs';
 import * as usage from './usage.mjs';
 import { jobContext } from './jobs.mjs';
 
-export const BIN = () => process.env.PHIM_CLAUDE_BIN || which('claude');
+const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
+const ls = (d) => { try { return fs.readdirSync(d); } catch { return []; } };
+const verCmp = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+
+/** Claude Code đi kèm Claude Desktop (tab Code tải về) — 1.2.9. Máy TW cài npm bị chặn mạng (EACCES) nhưng đã có Claude Desktop:
+ *  dùng luôn bản đó, không cần cài. Bản Store/MSIX: %LOCALAPPDATA%\Claude-Data\claude_<gói>\claude-code\<bản>\<mã>\claude.exe;
+ *  bản cài kiểu cũ: %APPDATA%\Claude\claude-code\<bản>\[<mã>\]claude.exe. Lấy bản mới nhất; Desktop tự cập nhật và xoá bản cũ,
+ *  nên mỗi lần đều tìm lại. */
+export function desktopClaude(env = process.env) {
+  if (!IS_WIN) return null;
+  const roots = [];
+  if (env.LOCALAPPDATA) for (const x of ls(path.join(env.LOCALAPPDATA, 'Claude-Data'))) roots.push(path.join(env.LOCALAPPDATA, 'Claude-Data', x, 'claude-code'));
+  if (env.APPDATA) roots.push(path.join(env.APPDATA, 'Claude', 'claude-code'));
+  const found = [];
+  for (const r of roots) {
+    for (const v of ls(r).filter((x) => /^\d+\.\d+\.\d+$/.test(x))) {
+      const vd = path.join(r, v);
+      const f = [path.join(vd, 'claude.exe'), ...ls(vd).map((h) => path.join(vd, h, 'claude.exe'))].find(isFile);
+      if (f) found.push({ v, f });
+    }
+  }
+  return found.sort((a, b) => verCmp(b.v, a.v))[0]?.f ?? null;
+}
+
+/** lệnh claude: biến PHIM_CLAUDE_BIN › PATH (gồm <ứng dụng>/runtime/claude) › bản đi kèm Claude Desktop (đưa thư mục lên đầu PATH để
+ *  cửa sổ đăng nhập "claude auth login" và các tiến trình con cùng tìm thấy) */
+export const BIN = () => {
+  if (process.env.PHIM_CLAUDE_BIN) return process.env.PHIM_CLAUDE_BIN;
+  const w = which('claude');
+  if (w) return w;
+  const d = desktopClaude();
+  if (d) pathFirst(path.dirname(d));
+  return d;
+};
 
 // model + effort theo vai trò (lưu ở settings.json → ai)
 export const ROLES = {
@@ -89,13 +122,56 @@ export function openLogin() {
 // ───────── cài Claude Code ngay trong ứng dụng (khi setup chưa cài được: mất mạng, máy thiếu Node.js/winget ở bản 1.1.1…)
 // Dùng npm đi cùng chính Node.js đang chạy máy chủ, cài vào <ứng dụng>/runtime/claude như setup.ps1 — không cần quyền quản trị.
 export const CLAUDE_DIR = path.join(ROOT, 'runtime', 'claude');
+// Lỗi kết nối của Node → lời giải thích cho TW. EACCES/EPERM khi mở kết nối = Windows (tường lửa, phần mềm diệt virus) không cho
+// chương trình này ra Internet — KHÔNG phải lỗi quyền ghi file như npm gợi ý (máy LTTLAM 14/12, có Kaspersky). Node 20+ thử cả
+// IPv4/IPv6 nên lỗi là AggregateError, message rỗng ("reason: " trống trong log npm), mã nằm ở errors[].
+const NET_CODES = /\b(EACCES|EPERM|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENETUNREACH|EHOSTUNREACH|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|SELF_SIGNED_CERT_IN_CHAIN|DEPTH_ZERO_SELF_SIGNED_CERT|CERT_HAS_EXPIRED)\b/;
+export function explainNet(code, host = 'registry.npmjs.org') {
+  const exe = process.execPath;
+  const desktop = 'Cách khác: cài Claude Desktop (claude.ai/download), mở tab Code một lần rồi bấm "Kiểm tra lại" — ứng dụng tự dùng Claude Code của Claude Desktop.';
+  if (/^(EACCES|EPERM)$/.test(code)) return {
+    message: `Windows chặn chương trình ${exe} kết nối Internet (lỗi ${code}) — thường do tường lửa hoặc phần mềm diệt virus (Kaspersky…), không phải do mạng hay quyền ghi file.`,
+    hint: `Nhờ IT cho phép ${exe} (hoặc cả thư mục ${ROOT}) ra Internet trong tường lửa/phần mềm diệt virus rồi bấm cài lại. ${desktop}`,
+  };
+  if (/^(ENOTFOUND|EAI_AGAIN)$/.test(code)) return { message: `Không tìm thấy máy chủ ${host} (lỗi ${code}): máy đang mất mạng hoặc DNS lỗi.`, hint: `Kiểm tra mạng rồi bấm cài lại. ${desktop}` };
+  if (/CERT/.test(code)) return { message: `Kết nối HTTPS tới ${host} bị chặn kiểm tra (lỗi chứng chỉ ${code}) — thường do proxy công ty hoặc phần mềm diệt virus quét HTTPS.`, hint: `Nhờ IT cho phép ${host} không qua quét HTTPS rồi bấm cài lại. ${desktop}` };
+  return { message: `Không kết nối được ${host} (lỗi ${code}): mạng chặn hoặc cần proxy.`, hint: `Kiểm tra mạng/proxy (máy cần vào được ${host}) rồi bấm cài lại. ${desktop}` };
+}
+/** thử mở kết nối HTTPS bằng chính Node của ứng dụng (cùng chương trình npm dùng). Trả null nếu được, không thì mã lỗi */
+export function probe(url, { timeout = 15000 } = {}) {
+  return new Promise((ok) => {
+    import('node:https').then(({ request }) => {
+      const req = request(url, { method: 'HEAD', timeout }, (res) => { res.resume(); ok(null); });
+      req.on('timeout', () => req.destroy(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })));
+      req.on('error', (e) => ok(e.code ?? e.errors?.find((x) => x.code)?.code ?? 'ELOI'));
+      req.end();
+    });
+  });
+}
+
+/** mã lỗi kết nối trong log npm, hoặc null. npm báo "code EACCES" cho cả lỗi ghi file lẫn lỗi kết nối:
+ *  chỉ coi là lỗi mạng khi có dòng FetchError / "request to https://… failed" */
+export function npmNetCode(lines) {
+  if (!lines.some((l) => /FetchError|request to https?:\S+ failed/.test(l))) return null;
+  const m = lines.map((l) => /^npm (?:error|ERR!) code (\w+)/.exec(l)).find(Boolean);
+  return m && NET_CODES.test(m[1]) ? m[1] : null;
+}
+
 export async function installClaude({ log = console.log, signal } = {}) {
+  log('Kiểm tra kết nối tới registry.npmjs.org…');
+  const pre = await probe('https://registry.npmjs.org/@anthropic-ai%2fclaude-code');
+  if (pre) { const x = explainNet(pre); throw Object.assign(new Error(x.message), { hint: x.hint }); }
   const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
   if (!fs.existsSync(npmCli)) throw Object.assign(new Error('Không thấy npm đi cùng Node.js của ứng dụng.'), { hint: 'Chạy "TW Film Agent - cài lại thành phần" (setup.cmd) để cài lại Node.js và Claude Code.' });
   log('Đang tải Claude Code (khoảng 200 MB)…');
-  const code = await run(process.execPath, [npmCli, 'install', '-g', '--prefix', CLAUDE_DIR, '--no-fund', '--no-audit', '--allow-scripts=@anthropic-ai/claude-code', '@anthropic-ai/claude-code'], { onLine: log, signal });
+  const out = [];
+  const code = await run(process.execPath, [npmCli, 'install', '-g', '--prefix', CLAUDE_DIR, '--no-fund', '--no-audit', '--allow-scripts=@anthropic-ai/claude-code', '@anthropic-ai/claude-code'], {
+    signal, onLine: (l) => { log(l); if (out.length < 400) out.push(l); },
+  });
+  const netErr = npmNetCode(out);
   const bin = path.join(CLAUDE_DIR, IS_WIN ? 'claude.cmd' : path.join('bin', 'claude'));
-  if (code !== 0 || !fs.existsSync(bin)) throw Object.assign(new Error(`Chưa cài được Claude Code (npm thoát với mã ${code}).`), { hint: 'Kiểm tra mạng (máy cần vào được registry.npmjs.org) rồi bấm cài lại.' });
+  if (code !== 0 && netErr) { const x = explainNet(netErr); throw Object.assign(new Error(`Chưa cài được Claude Code: ${x.message}`), { hint: x.hint }); }
+  if (code !== 0 || !fs.existsSync(bin)) throw Object.assign(new Error(`Chưa cài được Claude Code (npm thoát với mã ${code}).`), { hint: 'Kiểm tra mạng (máy cần vào được registry.npmjs.org) rồi bấm cài lại. Cách khác: cài Claude Desktop (claude.ai/download), mở tab Code một lần rồi bấm "Kiểm tra lại".' });
   pathFirst(path.dirname(bin));
   cache = { at: 0, v: null };
   log('✓ Đã cài Claude Code. Bấm "Đăng nhập Claude Code" để đăng nhập.');

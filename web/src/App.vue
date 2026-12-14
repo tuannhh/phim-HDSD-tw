@@ -221,7 +221,7 @@ const reloadPage = () => location.reload();
               <img src="/logo-misa.png" alt="MISA" class="mx-auto h-12 w-auto" />
               <h1 class="mt-5 text-[20px] font-semibold leading-7">Đăng nhập Claude Code để bắt đầu</h1>
               <p class="mt-2 text-[var(--mds-text-muted)]">
-                <template v-if="!auth?.installed">Máy này chưa cài Claude Code (lần cài trước chưa xong bước này). Bấm <b>Cài Claude Code</b>: ứng dụng tự tải khoảng 200 MB, xong thì đăng nhập.</template>
+                <template v-if="!auth?.installed">Máy này chưa cài Claude Code (lần cài trước chưa xong bước này). Bấm <b>Cài Claude Code</b>: ứng dụng tự tải khoảng 200 MB, xong thì đăng nhập. Máy đã có Claude Desktop thì mở tab <b>Code</b> trong Claude Desktop một lần rồi bấm <b>Kiểm tra lại</b>: ứng dụng dùng luôn Claude Code của Claude Desktop.</template>
                 <template v-else>Ứng dụng dùng tài khoản Claude Code của anh/chị để AI viết kịch bản, xem video quay màn hình và dựng phim. Bấm Đăng nhập, một cửa sổ sẽ mở trình duyệt để đăng nhập; xong quay lại đây bấm Kiểm tra lại.</template>
               </p>
               <p v-if="auth?.error" class="mt-2 text-[12px] text-[var(--mds-danger)]">{{ auth.error }}</p>
