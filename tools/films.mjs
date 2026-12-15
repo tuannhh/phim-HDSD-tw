@@ -151,9 +151,13 @@ export function update(slug, input) {
   const f = get(slug);
   const o = clean(input, true);
   const next = { ...f, ...o, updatedAt: new Date().toISOString() };
-  // đổi sản phẩm → logo tự theo sản phẩm mới (trừ khi TW đã chỉ logo riêng)
-  if ((o.product !== undefined && o.product !== f.product) || (o.logoUrl !== undefined && !o.logoUrl)) {
-    if (!next.logoUrl) { const lg = logoFor(next.product); next.logoPath = lg ?? null; next.logoAuto = !!lg; }
+  // logo tự theo sản phẩm. Logo riêng đã tải lên (logoAuto false) giữ nguyên khi lưu lại form; chỉ thay khi
+  // đổi sang sản phẩm có trong kho logo, khi bỏ link logo, hoặc khi TW bấm "Dùng logo trong kho" (logoReset)
+  const productChanged = o.product !== undefined && o.product !== f.product;
+  const linkCleared = o.logoUrl !== undefined && !o.logoUrl && !!f.logoUrl;
+  const ownLogo = f.logoAuto === false && !f.logoUrl && !!f.logoPath && exists(f.logoPath);
+  if (!next.logoUrl && (input?.logoReset === true || linkCleared || (productChanged && (!ownLogo || logoFor(next.product))))) {
+    const lg = logoFor(next.product); next.logoPath = lg ?? null; next.logoAuto = !!lg;
   }
   if (o.logoUrl !== undefined && o.logoUrl && o.logoUrl !== f.logoUrl) { next.logoPath = null; next.logoAuto = false; } // tải ở bước dựng
   // đổi nguồn quay → ghép lại từ đầu; bỏ cả các bản quay thay thế đã gửi kèm góp ý (tên file có thể trùng file khác)

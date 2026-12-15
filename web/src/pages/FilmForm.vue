@@ -197,6 +197,7 @@ function fill(d) {
     options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: { ...MASK_DEFAULT, ...f.options?.mask } },
     publish: { ...PUBLISH0, ...f.publish, thumbMode: d.thumbMode || 'intro', thumbAt: f.publish?.thumbAt || 3 },
   });
+  wantOwnLogo.value = false; resetLogo.value = false;
   if (['nu', 'nam'].includes(form.voice)) voiceMode.value = form.voice;
   else { voicePick.value = form.voice; voiceMode.value = 'other'; }
   sourceTab.value = isLink(form.sourcePath) ? 'drive' : form.sourcePath ? 'path' : 'upload';
@@ -214,24 +215,41 @@ onMounted(async () => {
   }
 });
 
-// logo xem trước
+// logo: hai cách — chọn sản phẩm có trong kho logo (tự lấy logo), hoặc gõ tên sản phẩm mới rồi tải logo lên.
+// Server giữ cùng quy tắc (films.update): đổi sang sản phẩm có trong kho → lấy logo kho; logo riêng chỉ bị thay khi vậy hoặc khi bấm "Dùng logo trong kho".
 const logoBust = ref(0);
+const inLibrary = computed(() => !!productFile.value);
+const wantOwnLogo = ref(false); // sản phẩm có trong kho nhưng muốn dùng logo khác
+const resetLogo = ref(false); // bỏ logo riêng đã lưu, quay về logo trong kho (gửi kèm lần lưu tới)
+const savedOwnLogo = computed(() => {
+  const f = detail.value?.film;
+  if (isNew.value || !f?.hasLogo || f.logoAuto !== false || f.logoUrl || resetLogo.value) return false;
+  return !(f.product !== form.product && inLibrary.value);
+});
+const hasOwnLogo = computed(() => !!pendingLogo.value || !!form.logoUrl || savedOwnLogo.value);
+const showLogoUpload = computed(() => hasOwnLogo.value || wantOwnLogo.value || (!!form.product && !inLibrary.value));
 const logoPreview = computed(() => {
   if (pendingLogo.value) return URL.createObjectURL(pendingLogo.value);
-  if (!isNew.value && detail.value?.film?.hasLogo && !form.logoUrl && detail.value.film.product === form.product) return `/api/films/${slugNow.value}/file?p=logo&v=${logoBust.value}`;
+  if (/^https?:\/\//i.test(form.logoUrl)) return form.logoUrl;
+  if (savedOwnLogo.value) return `/api/films/${slugNow.value}/file?p=logo&v=${logoBust.value}`;
   if (!form.logoUrl && productFile.value) return `/api/assets/logo/${encodeURIComponent(productFile.value)}`;
   return null;
 });
 const logoNote = computed(() => {
   if (pendingLogo.value) return `Logo tải lên: ${pendingLogo.value.name}`;
   if (form.logoUrl) return 'Logo lấy từ link khi dựng phim.';
-  if (detail.value?.film?.logoAuto === false && detail.value?.film?.hasLogo) return 'Logo riêng đã tải lên.';
-  if (productFile.value) return `Tự lấy logo "${form.product}" từ kho logo MISA.`;
-  return form.product ? 'Kho logo chưa có sản phẩm này: nhập link logo hoặc tải ảnh lên.' : 'Chọn sản phẩm để tự lấy logo. Không có sản phẩm và logo thì intro chỉ hiện tên phim.';
+  if (savedOwnLogo.value) return 'Logo riêng đã tải lên.';
+  if (inLibrary.value) return `Tự lấy logo "${form.product}" từ kho logo MISA.`;
+  return form.product ? `Kho logo chưa có "${form.product}": tải logo lên.` : 'Chọn sản phẩm để tự lấy logo, hoặc gõ tên sản phẩm mới rồi tải logo lên. Không có logo thì intro chỉ hiện tên phim.';
 });
+const logoUploadLabel = computed(() => (form.product ? `Tải logo "${form.product}" lên (PNG nền trong)` : 'Tải logo lên (PNG nền trong)'));
+function useLibraryLogo() {
+  pendingLogo.value = null; form.logoUrl = ''; wantOwnLogo.value = false;
+  if (detail.value?.film?.logoAuto === false && detail.value?.film?.hasLogo) resetLogo.value = true;
+}
 
 // ───── lưu
-const payload = () => ({ ...form, options: { ...form.options }, publish: { ...form.publish } });
+const payload = () => ({ ...form, ...(resetLogo.value ? { logoReset: true } : {}), options: { ...form.options }, publish: { ...form.publish } });
 
 async function sendFiles(slug) {
   const jobs = [
@@ -274,7 +292,7 @@ async function save(next = 'detail') {
     let slug = slugNow.value;
     const wasNew = isNew.value;
     if (wasNew) { slug = (await post('/api/films', payload())).slug; }
-    else await put(`/api/films/${slug}`, payload());
+    else { detail.value = await put(`/api/films/${slug}`, payload()); resetLogo.value = false; }
     await sendFiles(slug);
     if (saveDraft) await put(`/api/films/${slug}/script`, { lines: draftLines() });
     if (next === 'script') {
@@ -414,19 +432,23 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
             <div class="flex flex-col gap-4">
               <div data-field="product">
                 <label class="field-label">Sản phẩm</label>
-                <MCombobox v-model="form.product" :options="productOptions" allow-create placeholder="Chọn sản phẩm MISA (gõ để tìm), có thể bỏ trống" @create="(v) => (form.product = v)" />
+                <MCombobox v-model="form.product" :options="productOptions" allow-create create-on-blur placeholder="Chọn sản phẩm có sẵn logo, hoặc gõ tên sản phẩm mới" @create="(v) => (form.product = v)" />
               </div>
               <div data-field="title">
                 <label class="field-label">Tên phim <span class="req">*</span></label>
                 <MInput v-model="form.title" placeholder="Ví dụ: Hướng dẫn kết nối tài khoản Zimbra" :error="errors.title" @blur="validateField('title', form.title)" />
               </div>
-              <div>
+              <div v-if="showLogoUpload" data-field="logo">
                 <label class="field-label">Logo sản phẩm</label>
-                <MInput v-model="form.logoUrl" placeholder="Để trống: tự lấy theo sản phẩm. Hoặc dán link ảnh logo (https://…)" clearable @update:model-value="pendingLogo = null" />
-                <div class="mt-2 w-full">
-                  <MUpload :model-value="[]" accept=".png,.jpg,.jpeg,.webp" :multiple="false" :maxSizeMB="10" label="Hoặc tải ảnh logo lên (PNG nền trong)" @select-files="pickLogo" @oversized="(f) => tooBig(f, 10)" />
+                <div v-if="form.logoUrl" class="mb-2 flex min-w-0 items-center gap-2 text-[13px] leading-[18px]">
+                  <span class="shrink-0 text-[var(--mds-text-secondary)]">Đang lấy logo từ link:</span>
+                  <span class="min-w-0 truncate" :title="form.logoUrl">{{ form.logoUrl }}</span>
+                  <MButton variant="link" class="shrink-0" @click="form.logoUrl = ''">Bỏ link</MButton>
                 </div>
+                <MUpload :model-value="[]" accept=".png,.jpg,.jpeg,.webp" :multiple="false" :maxSizeMB="10" :label="logoUploadLabel" @select-files="pickLogo" @oversized="(f) => tooBig(f, 10)" />
+                <MButton v-if="inLibrary" variant="link" class="mt-1" @click="useLibraryLogo">Dùng logo "{{ form.product }}" trong kho</MButton>
               </div>
+              <MButton v-else-if="inLibrary" variant="link" class="self-start" @click="wantOwnLogo = true">Dùng logo khác cho phim này</MButton>
             </div>
             <div class="flex flex-col items-center gap-2">
               <span class="field-label self-start">Xem trước logo</span>
