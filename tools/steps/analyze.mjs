@@ -65,9 +65,11 @@ export async function analyze(slug, { log = console.log, signal } = {}) {
     e.kind = e.peak > 0.25 ? 'đổi màn/popup lớn' : e.peak > 0.03 ? 'thay đổi vừa' : 'thay đổi nhỏ (gõ, di chuột, hover)';
   }
   // khung cần trích: đầu video, trước/sau mỗi sự kiện, định kỳ 5 s khi lâu không có ảnh
+  // ảnh cuối phải trước khung hình cuối (khung cuối bắt đầu ở thời lượng − 1/fps); trích sau đó ffmpeg không có khung nào → lỗi -22 (bẫy #65)
+  const last = Math.max(0, Math.floor((v.duration - 1.5 / (v.fps || 30)) * 100) / 100);
   const want = new Set([0]);
-  for (const e of events) { want.add(Math.max(0, e.start - 0.1)); want.add(Math.min(v.duration - 0.05, e.end + 0.3)); }
-  for (let t = 0; t < v.duration; t += 5) want.add(t);
+  for (const e of events) { want.add(Math.min(last, Math.max(0, e.start - 0.1))); want.add(Math.min(last, e.end + 0.3)); }
+  for (let t = 0; t <= last; t += 5) want.add(t);
   let times = [...want].map((t) => +t.toFixed(2)).sort((a, b) => a - b);
   times = times.filter((t, i) => i === 0 || t - times[i - 1] >= 0.45);
   if (times.length > 180) { const step = times.length / 180; times = Array.from({ length: 180 }, (_, i) => times[Math.floor(i * step)]); }
@@ -92,7 +94,7 @@ export async function analyze(slug, { log = console.log, signal } = {}) {
     '',
     '| # | từ (s) | đến (s) | mức | vùng thay đổi | ảnh trước / sau |',
     '|---|---|---|---|---|---|',
-    ...events.map((e, i) => `| ${i + 1} | ${e.start} | ${e.end} | ${e.kind} (${(e.peak * 100).toFixed(1)}%) | ${JSON.stringify(e.box)} | t_${fmt(Math.max(0, e.start - 0.1))}.jpg / t_${fmt(Math.min(v.duration - 0.05, e.end + 0.3))}.jpg |`),
+    ...events.map((e, i) => `| ${i + 1} | ${e.start} | ${e.end} | ${e.kind} (${(e.peak * 100).toFixed(1)}%) | ${JSON.stringify(e.box)} | t_${fmt(Math.min(last, Math.max(0, e.start - 0.1)))}.jpg / t_${fmt(Math.min(last, e.end + 0.3))}.jpg |`),
     '',
     `## Ảnh đã trích (${times.length})`,
     '',

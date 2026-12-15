@@ -152,7 +152,7 @@ export async function ingest(slug, { log = console.log, signal } = {}) {
       videoPath = out;
     }
     const v = await probe(videoPath);
-    film.video = { path: videoPath, original: q, auto: true, speed: sp, width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100 };
+    film.video = { path: videoPath, original: q, auto: true, speed: sp, width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100, fps: Math.round(v.fps * 100) / 100 };
     writeJSON(p.film, film);
     log(`Video quay tự động${sp !== 1 ? ` (tốc độ ×${sp})` : ''} · ${v.width}×${v.height} · ${v.duration.toFixed(1)} giây`);
     await gatherScripts(slug, [], { log, signal });
@@ -184,7 +184,7 @@ export async function ingest(slug, { log = console.log, signal } = {}) {
   else ({ path: videoPath, parts } = await join(videos, p, { log, signal }));
   const v = await probe(videoPath);
 
-  film.video = { path: videoPath, original: videos.length === 1 ? videos[0] : videoPath, ...(parts ? { parts } : {}), width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100 };
+  film.video = { path: videoPath, original: videos.length === 1 ? videos[0] : videoPath, ...(parts ? { parts } : {}), width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100, fps: Math.round(v.fps * 100) / 100 };
   writeJSON(p.film, film);
   if (parts) log(`Video ghép từ ${parts.length} file: ${parts.map((x) => `${x.name}${x.image ? ' [ảnh]' : ''} (${x.start}–${x.end}s)`).join(', ')}`);
   else log(`Video: ${path.basename(videos[0])} · ${v.width}×${v.height} · ${v.duration.toFixed(1)} giây`);
