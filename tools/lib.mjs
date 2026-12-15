@@ -106,9 +106,12 @@ export async function mustRun(cmd, args, opts = {}) {
 /** ffprobe: { width, height, duration, fps } của video đầu tiên trong file */
 export async function probe(file) {
   let out = '';
-  await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,avg_frame_rate:format=duration', '-of', 'json', file], { onLine: (l) => { out += l; } });
+  await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,avg_frame_rate,duration:format=duration', '-of', 'json', file], { onLine: (l) => { out += l; } });
   const j = JSON.parse(out || '{}');
   const s = j.streams?.[0] ?? {};
   const [a, b] = String(s.avg_frame_rate ?? '30/1').split('/').map(Number);
-  return { width: s.width ?? 0, height: s.height ?? 0, duration: +(j.format?.duration ?? 0), fps: b ? a / b : 30 };
+  // thời lượng PHẦN HÌNH: thời lượng cả file tính cả tiếng, có thể dài hơn hình (máy TW 15/12: file 107,2 s, hình 107,17 s →
+  // trích ảnh sau khung cuối, ffmpeg báo "[mjpeg] Non full-range YUV…" mã -22). mkv/webm không ghi thời lượng luồng → dùng của file.
+  const vd = +s.duration;
+  return { width: s.width ?? 0, height: s.height ?? 0, duration: vd > 0 ? vd : +(j.format?.duration ?? 0), fps: b ? a / b : 30 };
 }

@@ -143,7 +143,7 @@ export async function ingest(slug, { log = console.log, signal } = {}) {
   else ({ path: videoPath, parts } = await join(videos, p, { log, signal }));
   const v = await probe(videoPath);
 
-  film.video = { path: videoPath, original: videos.length === 1 ? videos[0] : videoPath, ...(parts ? { parts } : {}), width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100 };
+  film.video = { path: videoPath, original: videos.length === 1 ? videos[0] : videoPath, ...(parts ? { parts } : {}), width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100, fps: Math.round(v.fps * 100) / 100 };
   writeJSON(p.film, film);
   if (parts) log(`Video ghép từ ${parts.length} file: ${parts.map((x) => `${x.name} (${x.start}–${x.end}s)`).join(', ')}`);
   else log(`Video: ${path.basename(videos[0])} · ${v.width}×${v.height} · ${v.duration.toFixed(1)} giây`);
