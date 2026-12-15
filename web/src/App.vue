@@ -95,7 +95,14 @@ async function installClaude() {
   catch (e) { toast.error(e.hint ? `${e.message} ${e.hint}` : e.message); }
   finally { startingInstall.value = false; }
 }
-watch(() => store.job.last, async (j) => {
+// Việc vừa xong: store.job.last là object MỚI sau mỗi lần thăm dò (1–3 giây) nên không watch thẳng nó — chỉ chạy khi việc xong
+// gần nhất đổi (mã việc/trạng thái), bỏ qua lần đọc đầu khi mở trang. Trước đây việc "Cài Claude Code" lỗi mà là việc xong gần nhất
+// thì toast lỗi hiện lại sau mỗi lần thăm dò, chồng liên tục (máy LTTLAM 15/12, bẫy #67).
+const jobFinished = (fn) => watch(
+  () => [store.job.last ? `${store.job.last.id}:${store.job.last.state}` : '', store.job.loaded],
+  ([k], [k0, wasLoaded]) => { if (wasLoaded && k && k !== k0) fn(store.job.last); },
+);
+jobFinished(async (j) => {
   if (j?.kind !== 'claude') return;
   if (j.state === 'done') { await loadAuth(true); toast.success('Đã cài Claude Code. Bấm "Đăng nhập Claude Code".'); }
   else if (j.state === 'error') toast.error(j.hint ? `${j.error} ${j.hint}` : j.error);
@@ -121,7 +128,7 @@ onBeforeUnmount(() => clearInterval(updTimer));
 // mở lại trang khi đang tải bản mới → vẫn hiện màn chờ
 watch(() => store.job.current, (j) => { if (j?.kind === 'update' && !store.updating) store.updating = { from: store.meta?.version, to: store.update?.latest }; });
 const restart = ref(null); // { phase: 'wait'|'failed'|'timeout', message }
-watch(() => store.job.last, (j) => {
+jobFinished((j) => {
   if (!store.updating || j?.kind !== 'update') return;
   if (j.state === 'done') waitRestart();
   else if (['error', 'stopped'].includes(j.state)) { toast.error(j.error || 'Cập nhật không thành công.'); store.updating = null; }
