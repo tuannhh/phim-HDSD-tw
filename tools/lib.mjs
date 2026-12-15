@@ -78,12 +78,6 @@ export function spawnError(cmd, e) {
   const why = e.code === 'ENOENT' ? 'chưa cài hoặc không có trong PATH' : e.code === 'EACCES' ? 'không có quyền chạy' : `Windows không mở được file chạy (${e.code ?? e.message})`;
   return Object.assign(new Error(`Không chạy được ${name}: ${why}. Mở Thiết lập › Máy và hiệu năng xem công cụ nào còn đỏ, rồi chạy "TW Film Agent - cài lại thành phần" (hoặc setup.cmd).`), { code: e.code, cause: e });
 }
-/** tham số ffmpeg khi ghi ảnh JPG từ video: mjpeg của ffmpeg mới từ chối dải màu hẹp (TV)
- *  "Non full-range YUV is non-standard" → mã -22 (máy TW 15/12, video "…_Final.mp4" dùng thẳng làm nguồn).
- *  Đổi hẳn sang dải đầy đủ ở bộ lọc, và nếu vẫn lọt dải hẹp thì cho bộ mã hoá chấp nhận. Dùng: ['-vf', jpegVf('scale=…'), ...JPEG_OUT] */
-export const jpegVf = (vf) => `${vf ? `${vf},` : ''}scale=out_range=full`;
-export const JPEG_OUT = ['-strict', 'unofficial'];
-
 // mã thoát Windows của chương trình trả số âm (ffmpeg trả AVERROR = -errno): 4294967274 → -22
 const ERRNO = { 1: 'Operation not permitted', 2: 'No such file or directory', 5: 'I/O error', 12: 'Out of memory', 13: 'Permission denied', 22: 'Invalid argument', 28: 'No space left on device' };
 export function exitText(code) {

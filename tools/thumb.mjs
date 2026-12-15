@@ -8,7 +8,7 @@
 // (giới hạn của YouTube). Vẽ lại cũng loại bỏ dữ liệu lạ trong file ảnh tải lên. Lưu ở <thư mục phim>/thumbnail.jpg.
 import fs from 'node:fs';
 import path from 'node:path';
-import { P, exists, run, probe, readJSON, jpegVf, JPEG_OUT } from './lib.mjs';
+import { P, exists, run, probe, readJSON } from './lib.mjs';
 
 const MAX = 2 * 1024 * 1024;
 const VF = 'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black,format=yuvj420p';
@@ -28,7 +28,7 @@ async function render(args, out) {
   const tmp = `${out}.tmp.jpg`;
   for (const q of [2, 4, 7]) {
     // lỗi chi tiết của ffmpeg chỉ ghi ra log máy chủ; người dùng thấy câu dễ hiểu
-    const code = await run('ffmpeg', ['-v', 'error', '-y', ...args, '-frames:v', '1', '-vf', jpegVf(VF), ...JPEG_OUT, '-q:v', String(q), tmp], { onLine: (l) => console.warn(`thumbnail: ${l}`) });
+    const code = await run('ffmpeg', ['-v', 'error', '-y', ...args, '-frames:v', '1', '-vf', VF, '-q:v', String(q), tmp], { onLine: (l) => console.warn(`thumbnail: ${l}`) });
     if (code !== 0 || !exists(tmp)) { fs.rmSync(tmp, { force: true }); throw bad('Không đọc được ảnh: file hỏng hoặc không phải ảnh. Dùng ảnh JPG, PNG hoặc WebP.'); }
     if (fs.statSync(tmp).size <= MAX) { fs.renameSync(tmp, out); return out; }
   }
