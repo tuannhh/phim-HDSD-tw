@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { P, readJSON, writeJSON, mustRun, spawnError } from '../lib.mjs';
+import { P, readJSON, writeJSON, mustRun, spawnError, jpegVf, JPEG_OUT } from '../lib.mjs';
 
 const SW = 192, SH = 108, FPS = 4;
 
@@ -75,7 +75,7 @@ export async function analyze(slug, { log = console.log, signal } = {}) {
   const worker = async () => {
     for (let t; (t = jobs.shift()) !== undefined;) {
       if (signal?.aborted) return;
-      await mustRun('ffmpeg', ['-v', 'error', '-y', '-ss', String(t), '-i', v.path, '-frames:v', '1', '-vf', 'scale=1280:-2', '-q:v', '4', path.join(p.frames, `t_${fmt(t)}.jpg`)], { onLine: () => {} });
+      await mustRun('ffmpeg', ['-v', 'error', '-y', '-ss', String(t), '-i', v.path, '-frames:v', '1', '-vf', jpegVf('scale=1280:-2'), ...JPEG_OUT, '-q:v', '4', path.join(p.frames, `t_${fmt(t)}.jpg`)], { onLine: () => {} });
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
