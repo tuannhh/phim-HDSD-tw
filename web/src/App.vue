@@ -23,7 +23,16 @@ import { useToast } from './components/mds/toast.js';
 
 const toast = useToast();
 const hash = ref(location.hash || '#/');
-const onHash = () => { hash.value = location.hash || '#/'; };
+// Trang đang sửa dở (form phim) đặt store.leaveGuard: trả true thì giữ lại — đưa địa chỉ về như cũ, trang tự hỏi Lưu / Không lưu / Ở lại.
+// Trước đây bấm nhầm sang mục khác là mất hết phần khai báo chưa lưu (bẫy #68).
+const onHash = (e) => {
+  const next = location.hash || '#/';
+  if (next !== hash.value && store.leaveGuard?.(next)) {
+    history.replaceState(null, '', e?.oldURL ? new URL(e.oldURL).hash || '#/' : hash.value);
+    return;
+  }
+  hash.value = next;
+};
 onMounted(() => window.addEventListener('hashchange', onHash));
 onBeforeUnmount(() => window.removeEventListener('hashchange', onHash));
 

@@ -24,6 +24,7 @@ import SampleHint from '../components/SampleHint.vue';
 import { sheetNames, sheetKey, splitSheets } from '../../../tools/xlsx.mjs';
 import { MASKS, MASK_DEFAULT } from '../../../tools/mask.mjs';
 import MCheckbox from '../components/mds/MCheckbox.vue';
+import MDialog from '../components/mds/MDialog.vue';
 
 const props = defineProps({ slug: { type: String, default: null } });
 const toast = useToast();
@@ -213,6 +214,7 @@ onMounted(async () => {
     catch (e) { toast.error(e.message); }
     finally { loading.value = false; }
   }
+  markClean();
 });
 
 // logo: hai cách — chọn sản phẩm có trong kho logo (tự lấy logo), hoặc gõ tên sản phẩm mới rồi tải logo lên.
@@ -299,13 +301,14 @@ async function save(next = 'detail') {
       // ở lại form: AI viết xong thì lời thoại hiện ngay trong tab "Sinh từ trang help" để sửa
       const job = await post(`/api/films/${slug}/run`, { action: 'script', mode: 'help' });
       if (wasNew) { createdSlug.value = slug; history.replaceState(null, '', `#/phim/${slug}/sua`); }
-      genJob.value = job.id; genSeen = false; genError.value = '';
+      genJob.value = job.id; genSeen = false; genError.value = ''; markClean();
       toast.info('AI đang đọc trang help để viết kịch bản. Viết xong lời thoại hiện ngay bên dưới để sửa.');
       return;
     }
     if (next === 'make') { await post(`/api/films/${slug}/run`, { action: 'make' }); toast.success('Đã lưu và đưa phim vào hàng đợi dựng.'); }
     else toast.success('Đã lưu thông tin phim.');
-    location.hash = `#/phim/${slug}`;
+    leaving = true; // sự kiện đổi địa chỉ tới sau finally (saving đã tắt) → báo trước để không hỏi lại
+    location.hash = next === 'leave' && leaveTarget ? leaveTarget : `#/phim/${slug}`;
   } catch (e) {
     toast.error(e.hint ? `${e.message} ${e.hint}` : e.message);
   } finally { saving.value = ''; }
@@ -413,6 +416,24 @@ async function syncLogos() {
   catch (e) { toast.error(e.message); syncingLogos.value = false; }
 }
 watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value = false; loadMeta(); } });
+
+// ───── rời form khi còn khai báo chưa lưu (bấm nhầm mục khác ở thanh bên, nút quay lại, đóng tab): hỏi Lưu / Không lưu / Ở lại (bẫy #68)
+const snap = () => JSON.stringify([payload(), resetLogo.value]);
+const baseline = ref(null); // ảnh chụp form lúc vừa mở/vừa lưu
+async function markClean() { await nextTick(); await nextTick(); baseline.value = snap(); }
+const pendingFiles = computed(() => pendingSources.value.length + pendingScripts.value.length + [pendingLogo.value, pendingMusic.value, pendingThumb.value].filter(Boolean).length);
+const dirty = computed(() => baseline.value !== null && (snap() !== baseline.value || pendingFiles.value > 0 || helpDirty.value));
+const leaveTo = ref(null);
+let leaving = false; // đã lưu xong hoặc chọn Không lưu: cho đi
+const guard = (to) => { if (saving.value || leaving || !dirty.value) return false; leaveTo.value = to; return true; };
+store.leaveGuard = guard;
+const onUnload = (e) => { if (dirty.value && !saving.value && !leaving) { e.preventDefault(); e.returnValue = ''; } };
+window.addEventListener('beforeunload', onUnload);
+onBeforeUnmount(() => { if (store.leaveGuard === guard) store.leaveGuard = null; window.removeEventListener('beforeunload', onUnload); });
+let leaveTarget = null;
+function leaveDiscard() { const to = leaveTo.value; leaveTo.value = null; leaving = true; location.hash = to; }
+// Lưu rồi đi tiếp tới chỗ đã bấm; thiếu thông tin bắt buộc thì ở lại form, ô lỗi được tô đỏ
+function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('leave'); }
 </script>
 
 <template>
@@ -743,5 +764,14 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
         </MButton>
       </div>
     </div>
+
+    <MDialog :model-value="!!leaveTo" type="confirm" :title="isNew ? 'Lưu phim đang khai báo?' : 'Lưu thay đổi của phim?'" @update:model-value="(v) => !v && (leaveTo = null)">
+      <p>Phần khai báo trên form chưa được lưu. Rời trang mà không lưu thì phần này sẽ mất.</p>
+      <template #footer>
+        <MButton variant="secondary" @click="leaveTo = null">Ở lại</MButton>
+        <MButton variant="secondary" @click="leaveDiscard">Không lưu</MButton>
+        <MButton variant="primary" @click="leaveSave">Lưu</MButton>
+      </template>
+    </MDialog>
   </div>
 </template>
