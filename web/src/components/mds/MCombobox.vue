@@ -18,6 +18,9 @@ const props = defineProps({
   error: { type: String, default: '' }, // có giá trị → viền danger + message đỏ dưới control
   loading: { type: Boolean, default: false }, // spinner khi đang LoadOnDemand từ server
   allowCreate: { type: Boolean, default: false }, // thêm nhanh danh mục ngay từ combo (spec MDS)
+  // Rời ô (bấm ra ngoài / Tab) khi đang gõ: giữ chữ đã gõ — khớp đúng tên option thì chọn option đó,
+  // không khớp thì coi như thêm mới (emit 'create'). Mặc định tắt: rời ô là bỏ chữ đang gõ.
+  createOnBlur: { type: Boolean, default: false },
 })
 
 const emit = defineEmits([
@@ -238,6 +241,22 @@ function doCreate() {
   }
 }
 
+// createOnBlur: rời ô khi còn chữ đang gõ → giữ lại thay vì khôi phục giá trị cũ
+function commitTyped() {
+  if (!props.createOnBlur || !props.allowCreate || props.multiple || !hasTyped.value) return
+  const text = inputText.value.trim()
+  if (!text) return
+  const hit = props.options.find((o) => !o.disabled && String(o.label).toLowerCase() === text.toLowerCase())
+  if (hit) {
+    if (hit.value !== props.modelValue) {
+      emit('update:modelValue', hit.value)
+      emit('change', hit.value)
+    }
+  } else if (text !== props.modelValue) {
+    emit('create', text)
+  }
+}
+
 /* ── Nhập liệu & tìm kiếm ───────────────────────────────────── */
 function onInput(e) {
   inputText.value = e.target.value
@@ -315,6 +334,7 @@ function onKeydown(e) {
       break
     case 'Tab':
       // Tab rời control thì đóng popover, không chặn Tab
+      commitTyped()
       closePopover()
       break
   }
@@ -326,6 +346,7 @@ function onDocMousedown(e) {
     !wrapperRef.value?.contains(e.target) &&
     !popoverRef.value?.contains(e.target)
   ) {
+    commitTyped()
     closePopover()
   }
 }

@@ -62,3 +62,31 @@ test('xoá phim chuyển vào thùng rác, không xoá hẳn', () => {
   const r = films.remove('ket-noi-zimbra-2');
   assert.ok(fs.existsSync(path.join(r.trashed, 'film.json')));
 });
+test('logo riêng tải lên giữ nguyên khi lưu lại form; đổi sang sản phẩm có trong kho hoặc "Dùng logo trong kho" thì lấy logo kho (1.2.13, máy Ánh)', async () => {
+  const { products, logoFor } = await import('../tools/assets.mjs');
+  const lib = products()[0];
+  assert.ok(lib, 'cần ít nhất một logo kèm sẵn trong assets/logos');
+  const f = films.create({ title: 'Logo riêng', product: 'Sản phẩm chưa có trong kho' });
+  assert.equal(f.logoPath ?? null, null);
+  // giả lập bước tải logo lên (app-server kind=logo)
+  const own = path.join(tmp, 'logo-tai-len.png');
+  fs.writeFileSync(own, 'png');
+  const { writeJSON, P } = await import('../tools/lib.mjs');
+  writeJSON(P(f.slug).film, { ...films.get(f.slug), logoUrl: '', logoPath: own, logoAuto: false });
+  // lưu lại form (form luôn gửi logoUrl rỗng): logo riêng còn nguyên (1.2.12 trở về trước: bị xoá)
+  let g = films.update(f.slug, { title: 'Logo riêng', product: 'Sản phẩm chưa có trong kho', logoUrl: '' });
+  assert.equal(g.logoPath, own); assert.equal(g.logoAuto, false);
+  // sửa tên sản phẩm (vẫn không có trong kho): giữ logo riêng
+  g = films.update(f.slug, { product: 'Sản phẩm chưa có trong kho 2', logoUrl: '' });
+  assert.equal(g.logoPath, own);
+  // đổi sang sản phẩm có trong kho: lấy logo kho
+  g = films.update(f.slug, { product: lib.name, logoUrl: '' });
+  assert.equal(g.logoPath, logoFor(lib.name)); assert.equal(g.logoAuto, true);
+  // sản phẩm trong kho + logo riêng, bấm "Dùng logo trong kho"
+  writeJSON(P(f.slug).film, { ...films.get(f.slug), logoPath: own, logoAuto: false });
+  assert.equal(films.update(f.slug, { product: lib.name, logoUrl: '' }).logoPath, own);
+  g = films.update(f.slug, { product: lib.name, logoUrl: '', logoReset: true });
+  assert.equal(g.logoPath, logoFor(lib.name)); assert.equal(g.logoAuto, true);
+  assert.equal('logoReset' in g, false);
+  films.remove(f.slug);
+});
