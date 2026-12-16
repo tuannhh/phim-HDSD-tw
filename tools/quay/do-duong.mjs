@@ -133,6 +133,69 @@ export async function closeExplore({ profile, stateFile }) {
   fs.rmSync(stateFile, { force: true });
 }
 
+// ───── chờ TW đăng nhập (máy Châu 16/12: bấm Dựng phim khi Chrome quay chưa đăng nhập → AI thấy trang đăng nhập và dừng
+// ngay, TW "chưa kịp đăng nhập đã báo hết hạn"). Ứng dụng tự kiểm TRƯỚC khi gọi AI: đang ở trang đăng nhập thì để cửa sổ
+// dò đường mở ở đó và chờ TW đăng nhập (mặc định ≤ 15 phút), đăng nhập xong mới cho AI dò đường.
+const LOGIN_PATH = /\/(log-?in|sign-?in|dang-?nhap|auth|sso|oauth2?|account\/log-?in)(\/|$|\?|#)/i;
+/** trang đang mở có phải trang đăng nhập? info = { href, pw (có ô mật khẩu đang hiện), ready (document.readyState) } */
+export function isLoginPage(info) {
+  if (!info?.href || /^(about|chrome|edge):/i.test(info.href)) return true; // chưa tải xong trang phần mềm
+  if (info.pw) return true;
+  try { return LOGIN_PATH.test(new URL(info.href).pathname + '/'); } catch { return true; }
+}
+const LOGIN_PROBE = `(() => ({ href: location.href, ready: document.readyState,
+  pw: [...document.querySelectorAll('input[type=password]')].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }) }))()`;
+
+/** vòng chờ (tách riêng để test): check() → info; đã đăng nhập khi 2 lần đọc liên tiếp không phải trang đăng nhập. */
+export async function untilLoggedIn(check, { timeoutMs = 15 * 60e3, interval = 2000, signal, onWait = () => {} } = {}) {
+  const t0 = Date.now();
+  let ok = 0, waited = false, last = null;
+  for (;;) {
+    if (signal?.aborted) throw Object.assign(new Error('Đã dừng'), { aborted: true });
+    last = await check().catch(() => null);
+    // trang chưa tải xong / cửa sổ vừa mở (about:blank): chưa kết luận — chỉ báo chờ khi quá 20 giây vẫn vậy
+    const loaded = !!last?.href && last.ready === 'complete' && !/^(about|chrome|edge):/i.test(last.href);
+    if (loaded && !isLoginPage(last)) { if (++ok >= 2) return { waited, info: last }; }
+    else {
+      ok = 0;
+      if (!waited && (loaded || Date.now() - t0 > 20e3)) { waited = true; onWait(last ?? { href: '' }); }
+    }
+    if (Date.now() - t0 > timeoutMs) return { timeout: true, waited, info: last };
+    await sleep(ok ? 1000 : interval);
+  }
+}
+
+/** mở cửa sổ dò đường tại trang phần mềm; chưa đăng nhập thì chờ TW đăng nhập ngay trong cửa sổ đó. */
+export async function waitLogin({ profile, stateFile, url, log = () => {}, onWait = () => {}, signal, timeoutMs } = {}) {
+  let cdp = null;
+  const check = async () => {
+    if (!cdp) { // cửa sổ dò đường (AI dùng lại qua stateFile) nhưng KHÔNG ép khung 1920×1080: TW đăng nhập ở cửa sổ bình thường
+      const { port } = await launch({ profile, url: 'about:blank' });
+      const st = (() => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } })();
+      let tab = st.targetId ? (await pages(port)).find((p) => p.id === st.targetId) : null;
+      if (!tab) {
+        tab = await openWindow(port, url || 'about:blank');
+        fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+        fs.writeFileSync(stateFile, JSON.stringify({ targetId: tab.id, openedAt: new Date().toISOString() }));
+      }
+      cdp = await connect(tab.webSocketDebuggerUrl);
+      cdp.send('Page.bringToFront').catch(() => {});
+    }
+    try { return await evalIn(cdp, LOGIN_PROBE); } catch (e) { try { cdp.close(); } catch { /* đã đóng */ } cdp = null; throw e; } // TW lỡ đóng cửa sổ → mở lại
+  };
+  try {
+    const r = await untilLoggedIn(check, { timeoutMs, signal, onWait: (info) => {
+      log(`Phần mềm ${info.href ? `đang ở trang đăng nhập (${info.href.split('?')[0]})` : 'chưa mở được trang bắt đầu'}. Đăng nhập trong cửa sổ Chrome quay vừa mở (hồ sơ riêng của ứng dụng, khác Chrome thường ngày) — đăng nhập xong ứng dụng tự chạy tiếp.`);
+      onWait(info);
+    } });
+    if (r.waited && !r.timeout && cdp && url) { // đăng nhập xong có thể dừng ở trang chủ: về trang bắt đầu cho AI
+      await cdp.send('Page.navigate', { url }).catch(() => {});
+      await sleep(4000);
+    }
+    return r;
+  } finally { try { cdp?.close(); } catch { /* đã đóng */ } }
+}
+
 const fmtXem = (r) => [
   `Trang: ${r.url}  (${r.title})`,
   `Ô đang nhận phím: ${r.focus}`,

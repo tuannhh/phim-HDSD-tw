@@ -20,7 +20,7 @@ import { skillsFor } from './plan.mjs';
 import { launch } from '../quay/chrome.mjs';
 import { record } from '../quay/quay.mjs';
 import { lane } from '../jobs.mjs';
-import { cli as doDuong, closeExplore, validateActions } from '../quay/do-duong.mjs';
+import { cli as doDuong, closeExplore, validateActions, waitLogin } from '../quay/do-duong.mjs';
 
 export const isAuto = (film) => film?.sourceMode === 'auto';
 /** hồ sơ Chrome quay (giữ cookie đăng nhập phần mềm của TW) — trong thư mục dữ liệu, KHÔNG trong repo */
@@ -73,6 +73,8 @@ export function redo(slug, note = '') {
   return { redo: true };
 }
 
+/** chờ TW đăng nhập phần mềm trong Chrome quay tối đa bao lâu (PHIM_QUAY_LOGIN_MIN ghi đè, phút) */
+const LOGIN_WAIT_MS = (+process.env.PHIM_QUAY_LOGIN_MIN > 0 ? +process.env.PHIM_QUAY_LOGIN_MIN : 15) * 60e3;
 const rel = (f) => path.relative(ROOT, f).replaceAll('\\', '/');
 const bad = (msg, hint) => Object.assign(new Error(msg), { status: 400, hint });
 const lineIds = (slug) => new Set((readJSON(P(slug).script, {}).lines ?? []).map((l) => l.id));
@@ -140,10 +142,15 @@ export async function quay(slug, { log = console.log, signal, step = () => {} } 
   const q = paths(slug);
   fs.mkdirSync(q.dir, { recursive: true });
   if (!exists(q.actions)) {
+    const stateFile = path.join(q.dir, 'cua-so-do-duong.json');
+    const login = await waitLogin({ profile: profileDir(), stateFile, url: film.appUrl, log, signal, timeoutMs: LOGIN_WAIT_MS,
+      onWait: () => step('Chờ TW đăng nhập phần mềm trong Chrome quay') });
+    if (login.timeout) throw bad(`Chờ ${Math.round(LOGIN_WAIT_MS / 60e3)} phút chưa thấy đăng nhập phần mềm trong Chrome quay.`, 'Bấm "Mở Chrome quay để đăng nhập" trên form phim, đăng nhập phần mềm, rồi bấm Dựng phim lại.');
+    if (login.waited) log('✓ Đã đăng nhập phần mềm.');
     step('AI dò đường trên phần mềm');
     log('AI thao tác thử trên phần mềm (cửa sổ Chrome quay) để viết kịch bản thao tác…');
     const r = await runClaude(explorePrompt(slug, film, q), 'quay', { log, signal, film: slug, addDirs: path.resolve(dataDir()).startsWith(path.resolve(ROOT)) ? [] : [dataDir()] });
-    await closeExplore({ profile: profileDir(), stateFile: path.join(q.dir, 'cua-so-do-duong.json') });
+    await closeExplore({ profile: profileDir(), stateFile });
     if (/CHƯA ĐĂNG NHẬP/i.test(r.summary ?? '') && !exists(q.actions)) throw bad('Phần mềm trong Chrome quay chưa đăng nhập (hoặc đã hết phiên).', 'Bấm "Mở Chrome quay để đăng nhập" trên form phim, đăng nhập phần mềm, rồi bấm Dựng phim lại.');
     if (!exists(q.actions)) throw new Error('AI chưa ghi được kịch bản thao tác. Xem nhật ký rồi chạy lại.');
   }

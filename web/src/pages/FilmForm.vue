@@ -572,7 +572,7 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
                 </div>
               </div>
               <p class="field-hint -mt-2">
-                Bấm "Mở Chrome quay để đăng nhập", đăng nhập phần mềm bằng tài khoản dùng để quay (tài khoản thử nghiệm), rồi để cửa sổ đó mở. Khi dựng phim, AI đọc kịch bản, thao tác thử trên phần mềm, ghi kịch bản thao tác rồi quay lại sạch sẽ (1920×1080, có con trỏ chuột).
+                Bấm "Mở Chrome quay để đăng nhập", đăng nhập phần mềm bằng tài khoản dùng để quay (tài khoản thử nghiệm), rồi để cửa sổ đó mở. Chrome quay là hồ sơ riêng của ứng dụng (khác Chrome thường ngày) nên phải đăng nhập riêng một lần; quên đăng nhập thì khi dựng phim ứng dụng mở trang đăng nhập và chờ tối đa 15 phút. Khi dựng phim, AI đọc kịch bản, thao tác thử trên phần mềm, ghi kịch bản thao tác rồi quay lại sạch sẽ (1920×1080, có con trỏ chuột).
                 AI không nhập mật khẩu, không bấm nút Gửi/Xác nhận, không xoá dữ liệu. Cần có kịch bản (mục Kịch bản bên dưới).
               </p>
               <div v-if="detail?.quay" class="flex flex-wrap items-center gap-2">
