@@ -63,3 +63,10 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
 - **Băng "Đã lưu nhưng phim chưa cập nhật"** (tab Phim và Kịch bản) theo `detail.pending`, nút "Áp dụng vào phim" chạy `voice` hoặc `replan`.
 - **Lịch sử bản dựng**: `components/VersionHistory.vue` (Xem · Dùng bản này (hỏi lại) · Tải về · Xoá (hỏi, khoá với bản đang dùng)). Trình phát có dải "Đang dùng bản N" hoặc "Đang xem bản N — chưa phải phim chính · Về bản đang dùng · Dùng bản này"; khung Thông tin có dòng "Bản đang dùng".
 - **Đính kèm khi góp ý**: `components/FixAttachments.vue` (MUpload vào nháp, mỗi video một MSelect "Để AI xem tham khảo" / "Thay cho bản quay: X"; phim chỉ có một file quay thì mặc định thay). Gửi góp ý kèm `attachments: [{name, replace}]`.
+
+## Nhánh Beta 22/12 — form phim và Thiết lập
+
+- Form phim: ô "TW thực hiện" bắt buộc (MCombobox `allow-create create-on-blur`, danh sách từ `/api/team`, phim mới tự điền "TW của máy này" TRƯỚC `markClean` để mở form rồi rời không bị hỏi). Ô "Yêu cầu, góp ý cho AI" cuối mục Kịch bản (gợi ý theo loại phim). Mục Giọng đọc có "Lời đọc lấy từ" VieNeu / Voice thu sẵn (MUpload, `pendingVoice`, lỗi `voiceErr`). Mục che có thêm 3 ô (lặp theo `MASKS`). Mục xuất bản: Drive là dòng cố định "luôn đẩy" kèm thẻ Đã/Chưa kết nối; chưa kết nối thì chân form báo đỏ + link "Kết nối" (`#/settings?tab=connect`) và khoá "Lưu và dựng phim".
+- `FeedbackHistory.vue`: mục `initial` hiện "Khi tạo phim", thẻ "Yêu cầu khi tạo phim".
+- Trang phim tab Xuất bản: câu thư mục Drive chung, dòng trạng thái Sheet tổng hợp (đã ghi / lần đăng thứ N / lỗi + "Đẩy lại").
+- `Settings.vue` thẻ Google Drive: ô "TW của máy này" + nút Lưu (`PUT /api/settings { tw }`), link Sheet tổng hợp và thư mục chung, lỗi đọc Sheet.

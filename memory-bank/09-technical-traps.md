@@ -553,3 +553,19 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 - Bẫy con: lần đọc đầu rơi vào lúc cửa sổ còn `about:blank` → đừng kết luận/báo; chỉ báo chờ khi trang đã tải xong mà là trang đăng nhập (hoặc quá 20 s vẫn chưa tải được).
 - Test: `tests/quay-login.test.mjs`. Thử thật bằng Chrome hồ sơ tạm + trang đăng nhập giả (tự đăng nhập sau 5 s): lần 1 chờ ~11 s rồi chạy tiếp, cửa sổ về `/calendar/`; lần 2 (cookie còn) đi thẳng sau 1,4 s.
 - Số bẫy: beta dùng #69; main tiếp từ #70.
+
+## 70. Đổi nghĩa một loại che làm phim cũ bị nhắc "che lại" sai (Beta 22/12)
+
+**Bối cảnh:** tách `identity` ("tên khách hàng, MST, địa chỉ, biển số") thành `identity` + `org` + `address` + thêm `dataName`.
+
+**Bẫy:** `maskStale` so dấu che lúc AI lập kế hoạch (`mask.json` `key`) với lựa chọn hiện tại. Phim cũ không có khoá mới → nếu lấy mặc định mới thì phim tính năng cũ có thêm `dataName` và mọi phim cũ bị báo "vùng che không theo lựa chọn hiện tại"; phim chưa ghi `mask.json` cũng so với mặc định MỚI thay vì mặc định lúc lập.
+
+**Cách xử lý:** `cleanMask` nhận ra lựa chọn cũ (`isLegacy`: không có khoá mới nào) → `org`/`address` theo `identity` cũ, `dataName` false; `maskOf` coi phim chưa có `options.mask` là cũ. `mask.json` mới ghi `v: 2`; bản không có `v` đổi qua `legacyKey`. Phim chưa có `mask.json` so với mặc định cũ nếu film.json còn dạng cũ. Form sửa phim nạp `maskOf(f)` (không trộn mặc định mới). Test `tests/mask.test.mjs`, `tests/kinds.test.mjs`.
+
+**Bài học:** đổi nghĩa một lựa chọn đã lưu thì phải có đường đổi dữ liệu cũ cho cả lựa chọn lẫn dấu đã ghi, và chạy cả bộ test cũ trước khi commit.
+
+## 71. Google Sheet: ngày đọc lại rồi ghi lại bị thành chữ; công thức phụ thuộc locale (Beta 22/12)
+
+**Bẫy:** đọc dòng cũ bằng giá trị đã định dạng ("22/12/2026 10:00" theo locale vi) rồi ghi lại với `USER_ENTERED` ở locale khác → thành chữ hoặc sai ngày/tháng; công thức gửi qua API theo cú pháp locale của Sheet (dấu phân cách tham số).
+
+**Cách xử lý:** `setup` đặt locale `en_US` + múi giờ `Asia/Ho_Chi_Minh`; đọc tab Phim bằng `UNFORMATTED_VALUE` + `SERIAL_NUMBER` (ngày đầu ghi lại đúng số serial); ngày mới ghi dạng `yyyy-mm-dd hh:mm:ss`; cột ngày định dạng `dd/mm/yyyy hh:mm`. Thời lượng ghi `'m:ss` (không để Sheet hiểu thành giờ), chữ người dùng qua `txt()`.

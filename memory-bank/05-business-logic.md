@@ -172,3 +172,35 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
 - **Phim AI quay tự động** dừng ở `review` sau khi quay → nhả chỗ cho phim khác; TW duyệt thì phim xếp hàng lại.
 - **Giao diện:** dải việc mỗi việc một dòng (tên, bước hoặc lý do chờ màu cam, dòng log cuối, thời gian, Dừng riêng), "n/limit phim", "Chờ: k" (tooltip danh sách + lý do); ngăn kéo nhật ký có tab từng việc. Telegram `/trangthai` liệt kê mọi việc đang chạy.
 
+
+## 11. Yêu cầu cho AI ngay khi tạo phim — `film.aiNote` (nhánh Beta 22/12)
+
+- Ô "Yêu cầu, góp ý cho AI" ở mục Kịch bản của form (≤ 20 000 ký tự, `films.clean`).
+- `feedback.aiNotePrompt(film)` thêm đoạn "Yêu cầu riêng của TW cho phim này (ƯU TIÊN…)" vào lời nhắc: viết kịch bản (`script.mjs`, cả HDSD và tính năng), lập kế hoạch hình và sửa theo góp ý (`plan.context`), AI quay dò đường (`quay.explorePrompt`). Trống thì không thêm gì.
+- `feedback.history` thêm mục `state: 'initial'` ("Khi tạo phim") làm mục cũ nhất của lịch sử góp ý; giao diện không đếm mục này vào "Lần N", không có nút "Gửi lại".
+
+## 12. Voice thu sẵn chọn ngay khi tạo phim (nhánh Beta 22/12)
+
+- Mục Giọng đọc của form: "Lời đọc lấy từ" Máy đọc (VieNeu) / Voice thu sẵn (`form.voiceSource`). Chọn file thì gửi sau khi lưu trong `sendFiles` (kind `voice` → `POST /api/films/:slug/voice-upload`).
+- Chưa có kịch bản lúc tải lên: `ingestRecording` chỉ lưu `rec.wav` + `split.json` (cuts rỗng). Bước lời đọc (`voiceFromUpload`) thấy danh sách câu khác điểm cắt thì tự `autoSplit` theo kịch bản.
+- Form chặn lưu khi chọn Voice thu sẵn mà chưa có file, hoặc chưa có kịch bản TW (dán / tải file / đường dẫn / phim đã có câu): lời thu phải khớp câu kịch bản.
+
+## 13. Che thông tin: thêm Tên đơn vị, Tên dữ liệu, Địa chỉ — `tools/mask.mjs` (nhánh Beta 22/12)
+
+- `MASKS` thêm `org` (tên công ty, khách hàng doanh nghiệp, nhà cung cấp, cửa hàng), `dataName` (tên mọi bản ghi người dùng nhập; KHÔNG che menu, nút, tab, tiêu đề cột, tên trường), `address` (chỉ che số nhà + ngõ/ngách/hẻm + tên đường, giữ phường/xã, quận/huyện, tỉnh). `identity` thu hẹp còn tên cá nhân, MST, biển số xe.
+- Mặc định: phim tính năng bật hết; phim HDSD tắt `identity` và 3 loại mới.
+- Phim cũ (lựa chọn lưu trước khi có loại mới, `isLegacy`): `org`/`address` = `identity` cũ, `dataName` = false. `mask.json` ghi từ nay có `v: 2`; bản cũ đổi qua `legacyKey` (identity cũ = identity + org + address) để không bị nhắc "che lại" sai (bẫy #70).
+
+## 14. Drive chung của đội TW + Google Sheet tổng hợp — `tools/web/drive.mjs`, `tools/web/sheets.mjs` (nhánh Beta 22/12)
+
+- Cả đội dùng CHUNG một tài khoản Google (cùng OAuth client có sẵn) → file do ứng dụng tạo (quyền `drive.file`) máy nào cũng thấy. Tên TW lấy từ form (`film.tw`, bắt buộc trên form, `films.twName` bỏ ký tự cấm), không theo tài khoản.
+- Bắt buộc kết nối: chưa kết nối thì form khoá "Lưu và dựng phim" và máy chủ từ chối việc `make` (409; `PHIM_DRIVE_OPTIONAL=1` chỉ để thử trên máy phát triển). Dựng xong `pipeline.make` LUÔN gọi `publishDrive` (bỏ công tắc `publish.drive`).
+- Thư mục: `TW Film Agent/<TW>/<Tên phim>/` (`filmFolderNames`, `folderPath` nhớ id theo tài khoản + đường dẫn ở `drive-folders.json`). `ensureFolder` lấy thư mục tạo sớm nhất; vừa tạo mà máy khác đã tạo trước thì chuyển cái mình vào thùng rác. Đổi thư mục/tài khoản thì tạo file mới (không ghi đè file ở thư mục cũ).
+- Mã phim `film.uid` (uuid, tạo khi thêm phim; phim cũ được cấp một lần bởi `films.ensureUid`) để phim hai máy trùng slug vẫn tách dòng.
+- Sheet "TW Film Agent – Tổng hợp phim" trong thư mục gốc (tìm hoặc tạo như thư mục, `setup` chạy lại được). Locale en_US + múi giờ Asia/Ho_Chi_Minh. 3 tab:
+  - **Phim**: Mã phim | Tên phim | Loại phim | Sản phẩm | TW thực hiện | Ngày đăng (lần đầu) | Cập nhật lần cuối | Số lần đăng | Thời lượng | Link Drive | Máy tính | Phiên bản ứng dụng. `upsertFilm` ghi đè theo mã: giữ ngày đăng đầu, tăng số lần đăng. Chữ người dùng gõ đi qua `txt()` (chặn công thức).
+  - **Tổng hợp**: công thức đếm số phim mỗi TW hôm nay / tuần này (thứ Hai) / tháng này / năm nay / tổng, theo ngày đăng lần đầu; bảng QUERY pivot theo tháng.
+  - **Danh sách TW**: cột A; form lấy qua `GET /api/team` (bản nhớ `team.json`, `?cache=1` trả ngay), gõ tên mới thì `noteMember` thêm vào khi lưu phim.
+- `publishDrive` ghi Sheet sau khi đẩy; lỗi ghi `publish.json` `sheet: { ok: false, error }` và nhật ký, lần đẩy sau thử lại. Sheets API chưa bật → `friendly()` báo người quản lý bật "Google Sheets API".
+- Thiết lập › Kết nối › Google Drive: "TW của máy này" (`settings.tw`, form thêm phim tự điền), link mở Sheet và thư mục chung.
+- Giới hạn: tài khoản chung nên ai cũng sửa được Sheet; chỉ phát hiện qua lịch sử phiên bản của Sheet và cột Máy tính.
