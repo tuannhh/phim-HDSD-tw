@@ -52,7 +52,7 @@ test('che thông tin: HDSD giữ mặc định cũ (không thêm loại định 
   assert.equal(hd.identity, false);
   assert.deepEqual(m.MASK_DEFAULT, hd);
   // khoá che của phim HDSD cũ không đổi → không bị nhắc "che lại"
-  assert.equal(m.maskKey(m.maskOf({ options: {} })), m.MASKS.filter((x) => x.key !== 'identity').map((x) => x.key).join(','));
+  assert.equal(m.maskKey(m.maskOf({ options: {} })), m.MASKS.filter((x) => !['identity', 'org', 'dataName', 'address'].includes(x.key)).map((x) => x.key).join(','));
   const fe = m.maskDefault('tinh-nang');
   assert.ok(Object.values(fe).every(Boolean));
   assert.equal(m.maskOf({ kind: 'tinh-nang', options: {} }).identity, true);

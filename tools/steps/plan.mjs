@@ -12,7 +12,7 @@ import * as assets from '../assets.mjs';
 import { build, validate } from './timeline.mjs';
 import { estimate } from './voice.mjs';
 import { speakable } from './script.mjs';
-import { maskOf, maskKey, maskRules, legacyKey } from '../mask.mjs';
+import { maskOf, maskKey, maskRules, legacyKey, isLegacy, maskDefault, cleanMask } from '../mask.mjs';
 import { resolveRel } from '../attachments.mjs';
 import { kindOf, brandFor } from '../kinds.mjs';
 import * as adRules from '../ad-rules.mjs';
@@ -117,7 +117,13 @@ export function maskStale(slug) {
   const film = readJSON(p.film);
   const mk = readJSON(maskFile(slug), null);
   // mask.json ghi trước khi có loại che org/dataName/address (không có v: 2) → đổi dấu cũ sang cách hiểu mới; chưa ghi = mặc định lúc đó
-  const used = mk?.v >= 2 ? mk.key : legacyKey(mk?.key ?? maskKey(maskOf({ kind: film?.kind })));
+  let used;
+  if (mk?.v >= 2) used = mk.key;
+  else if (mk) used = legacyKey(mk.key);
+  else { // chưa ghi mask.json: lập theo mặc định của loại phim, tính theo bản lúc lưu film.json (phim cũ chưa có loại che mới)
+    const m0 = film?.options?.mask;
+    used = maskKey(!m0 || isLegacy(m0) ? cleanMask({ identity: maskDefault(film?.kind).identity }, film?.kind, { legacy: true }) : maskDefault(film?.kind));
+  }
   return used !== maskKey(maskOf(film));
 }
 /** góp ý tự sinh khi TW đổi lựa chọn che */

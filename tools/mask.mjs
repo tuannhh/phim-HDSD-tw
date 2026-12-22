@@ -38,7 +38,7 @@ export const MASK_DEFAULT = maskDefault('hdsd');
 
 /** lựa chọn che lưu trước khi có loại org/dataName/address: "identity" cũ gồm cả tên tổ chức và địa chỉ → giữ nguyên ý,
  *  "tên dữ liệu" là loại mới hẳn → tắt (phim cũ không bị nhắc che lại) */
-const isLegacy = (v) => !!v && typeof v === 'object' && !NEW_KEYS.some((k) => typeof v[k] === 'boolean');
+export const isLegacy = (v) => !!v && typeof v === 'object' && !NEW_KEYS.some((k) => typeof v[k] === 'boolean');
 const legacyFill = (v, d) => ({ org: typeof v.identity === 'boolean' ? v.identity : d.identity, address: typeof v.identity === 'boolean' ? v.identity : d.identity, dataName: false });
 
 /** chuẩn hoá lựa chọn che: { face: bool, … } — khoá lạ bị bỏ, thiếu khoá lấy mặc định của loại phim.
