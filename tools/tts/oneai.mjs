@@ -7,7 +7,7 @@
 //   SystemVoices (giọng OneAI/MISA), GoogleVoices (Google Gemini TTS), CloneVoices (giọng clone của tài khoản).
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, pages, connect } from '../quay/chrome.mjs';
+import { launch, pages, connect, openWindow } from '../quay/chrome.mjs';
 import { evalIn } from '../quay/quay.mjs';
 import { waitLogin } from '../quay/do-duong.mjs';
 import { dataDir } from '../config.mjs';
@@ -87,6 +87,22 @@ export async function voices({ log, signal, timeoutMs } = {}) {
 /** mở cửa sổ Chrome OneAI tại trang tạo voice để TW đăng nhập (không chờ) */
 export async function openLogin() {
   const r = await launch({ profile: oneaiProfile(), url: ONEAI_TTS_URL });
+  if (r.reused) { // Chrome OneAI đang chạy: launch không mở gì thêm → đưa cửa sổ OneAI lên trước, không còn thì mở cửa sổ mới
+    const st = (() => { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; } })();
+    const list = await pages(r.port);
+    let tab = list.find((p) => p.id === st.targetId) ?? list.find((p) => /\/oneai\//.test(p.url ?? ''));
+    if (!tab) {
+      tab = await openWindow(r.port, ONEAI_TTS_URL);
+      fs.mkdirSync(dir(), { recursive: true });
+      fs.writeFileSync(stateFile(), JSON.stringify({ targetId: tab.id, openedAt: new Date().toISOString() }));
+    } else {
+      const cdp = await connect(tab.webSocketDebuggerUrl);
+      try {
+        if (!/\/oneai\/|\/login/i.test(tab.url ?? '')) await cdp.send('Page.navigate', { url: ONEAI_TTS_URL });
+        await cdp.send('Page.bringToFront');
+      } finally { try { cdp.close(); } catch { /* đã đóng */ } }
+    }
+  }
   return { opened: true, reused: !!r.reused, url: ONEAI_TTS_URL };
 }
 
@@ -96,6 +112,7 @@ export async function openLogin() {
 // 3) GET business/v1/message/by-conversation/new/<mã> → câu trả lời của bot: MessageContent = "<id>.mp3"
 // 4) GET file/v1/files/audio/stream-v2/<id>.mp3 → MP3 đầy đủ
 const PT = { '.': 0.6, ',': 0.25, ';': 0.25, n: 0.6 }; // khoảng nghỉ theo dấu câu, như mặc định của trang
+export const ONEAI_DIR = 'voice-oneai';
 export const MAX_BLOCK = +process.env.PHIM_ONEAI_BLOCK || 4000; // mỗi lần chuyển đổi ≤ 4 000 ký tự (trang cho tới 30 000) — file trả về qua CDP nhỏ, lỗi giữa chừng mất ít
 
 /** chia các câu thành khối ≤ max ký tự, mỗi câu một dòng (xuống dòng = nghỉ 0,6 giây → dễ cắt theo câu) */
@@ -163,12 +180,13 @@ export async function voiceFromOneai(slug, { log = console.log, signal } = {}) {
   if (!lines.length) throw bad('Chưa có kịch bản.');
   const parts = blocks(lines.map((l) => l.say));
   const hash = crypto.createHash('sha1').update(JSON.stringify([v.id, v.group, parts])).digest('hex').slice(0, 16);
-  const d = up.dirOf(slug);
+  const sub = ONEAI_DIR; // thư mục riêng, không đụng file voice thu sẵn của TW (voice-upload)
+  const d = up.dirOf(slug, sub);
   const mark = path.join(d, 'oneai.json');
   const prev = readJSON(mark, null);
   if (prev?.hash === hash && exists(path.join(d, 'rec.wav'))) {
     log(`Lời đọc OneAI (giọng ${v.name}): kịch bản không đổi → dùng lại bản đã tạo.`);
-    return up.voiceFromUpload(slug, { log });
+    return up.voiceFromUpload(slug, { log, sub });
   }
   const chars = parts.reduce((n, t) => n + t.length, 0);
   log(`Lời đọc OneAI: giọng ${v.name} (${GROUPS[v.group] ?? v.group}), ${lines.length} câu, ${chars} ký tự, ${parts.length} lần chuyển đổi — khoảng ${(Math.ceil(chars / 500) * 0.1).toFixed(1)} credit.`);
@@ -177,12 +195,17 @@ export async function voiceFromOneai(slug, { log = console.log, signal } = {}) {
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.mkdirSync(tmp, { recursive: true });
   const files = [];
+  // bấm Dừng giữa lúc OneAI đang chuyển đổi: thôi chờ ngay (phần đang chuyển đổi dở OneAI vẫn tính credit)
+  const stop = () => Object.assign(new Error('Đã dừng'), { aborted: true });
+  let onAbort = null;
+  const aborted = new Promise((_, no) => { onAbort = () => no(stop()); signal?.addEventListener('abort', onAbort, { once: true }); });
+  aborted.catch(() => {});
   try {
     for (const [i, text] of parts.entries()) {
-      if (signal?.aborted) throw Object.assign(new Error('Đã dừng'), { aborted: true });
+      if (signal?.aborted) throw stop();
       const title = `TW Film Agent – ${film.title}`.slice(0, 120) + (parts.length > 1 ? ` (${i + 1}/${parts.length})` : '');
       log(`  Chuyển đổi phần ${i + 1}/${parts.length} (${text.length} ký tự)…`);
-      const r = await evalIn(cdp, convertScript(convertBody(v, text, title), title));
+      const r = await Promise.race([evalIn(cdp, convertScript(convertBody(v, text, title), title)), aborted]);
       if (r?.login) throw bad('Phiên đăng nhập OneAI đã hết: đăng nhập lại trong cửa sổ Chrome OneAI rồi bấm Dựng lại.', { code: 'oneai-login' });
       if (r?.quota) throw bad('Tài khoản OneAI đã hết credit chuyển văn bản thành giọng nói. Nạp thêm credit hoặc chọn giọng VieNeu / Voice thu sẵn.', { code: 'oneai-quota' });
       if (!r?.b64) throw bad(`OneAI: ${r?.err ?? 'không nhận được file âm thanh'}${r?.cid ? ` (xem ở Lịch sử OneAI)` : ''}`);
@@ -190,7 +213,8 @@ export async function voiceFromOneai(slug, { log = console.log, signal } = {}) {
       fs.writeFileSync(f, Buffer.from(r.b64, 'base64'));
       files.push(f);
     }
-  } finally { try { cdp.close(); } catch { /* đã đóng */ } }
+  } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); throw e; }
+  finally { signal?.removeEventListener('abort', onAbort); try { cdp.close(); } catch { /* đã đóng */ } }
   let src = files[0];
   if (files.length > 1) { // ghép các phần, chèn 0,6 giây lặng giữa hai phần (như xuống dòng)
     src = path.join(tmp, 'all.wav');
@@ -198,8 +222,8 @@ export async function voiceFromOneai(slug, { log = console.log, signal } = {}) {
     const graph = files.map((_, i) => `[${i}:a]aresample=24000,aformat=channel_layouts=mono,apad=pad_dur=0.6[a${i}]`).join(';') + `;${files.map((_, i) => `[a${i}]`).join('')}concat=n=${files.length}:v=0:a=1[o]`;
     await mustRun('ffmpeg', ['-v', 'error', '-y', ...inputs, '-filter_complex', graph, '-map', '[o]', '-c:a', 'pcm_s16le', src], { signal, onLine: log });
   }
-  await up.ingestRecording(slug, src, { name: `OneAI – ${v.name}`, log, signal });
+  await up.ingestRecording(slug, src, { name: `OneAI – ${v.name}`, log, signal, sub });
   writeJSON(mark, { hash, voice: v, parts: parts.length, chars, at: new Date().toISOString() });
   fs.rmSync(tmp, { recursive: true, force: true });
-  return up.voiceFromUpload(slug, { log });
+  return up.voiceFromUpload(slug, { log, sub });
 }

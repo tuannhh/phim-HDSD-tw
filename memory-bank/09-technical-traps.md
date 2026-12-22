@@ -569,3 +569,19 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 **Bẫy:** đọc dòng cũ bằng giá trị đã định dạng ("22/12/2026 10:00" theo locale vi) rồi ghi lại với `USER_ENTERED` ở locale khác → thành chữ hoặc sai ngày/tháng; công thức gửi qua API theo cú pháp locale của Sheet (dấu phân cách tham số).
 
 **Cách xử lý:** `setup` đặt locale `en_US` + múi giờ `Asia/Ho_Chi_Minh`; đọc tab Phim bằng `UNFORMATTED_VALUE` + `SERIAL_NUMBER` (ngày đầu ghi lại đúng số serial); ngày mới ghi dạng `yyyy-mm-dd hh:mm:ss`; cột ngày định dạng `dd/mm/yyyy hh:mm`. Thời lượng ghi `'m:ss` (không để Sheet hiểu thành giờ), chữ người dùng qua `txt()`.
+
+## 72. `watch` đọc một `const` khai báo phía dưới trong `<script setup>` (Beta 22/12, rà mã trước rc.6)
+
+- Hiện tượng: `watch(() => [form.voiceSource, pendingVoice.value], …)` đứng trên dòng `const pendingVoice = ref(null)`. Getter của `watch` chạy ngay khi tạo → "Cannot access … before initialization". Bản build production chỉ ghi `console.error` (form vẫn hiện, watcher hỏng một nửa) nên thử tay không thấy; chạy `dev:web` thì form không hiện.
+- Cách tránh: khai báo `ref` trước mọi `watch`/`computed` chạy ngay dùng nó. Sau khi sửa form, mở trang và xem `console` có lỗi không (kể cả khi giao diện trông bình thường).
+
+## 73. Google Sheet (USER_ENTERED) tự đổi chữ thành ngày/số (Beta 22/12, thử Google thật)
+
+- Hiện tượng: tên máy "MAY-1" ghi vào Sheet thành ngày 1 tháng 5; tên phim "12/2026" thành ngày. Bộ lọc cũ chỉ chặn chữ bắt đầu bằng `= + - @` hoặc toàn số.
+- Cách tránh: mọi ô chữ do người dùng/máy đặt đi qua `sheets.txt()` (luôn thêm `'` đầu ô). Ô ngày giờ thì KHÔNG qua `txt` để công thức đếm được. Máy chủ Google giả lập trong test bỏ dấu `'` và ghi lại ô nào được ép chữ, giống Google.
+
+## 74. Thêm giá trị thứ ba cho một lựa chọn vốn có hai giá trị (voiceSource thêm `oneai`) (Beta 22/12, rà mã trước rc.6)
+
+- Hiện tượng 1: trang phim còn chỗ viết kiểu hai giá trị (`=== 'upload' ? 'upload' : 'vieneu'`) → phim OneAI luôn bị coi là "Giọng đọc chưa lưu", bấm "Lưu tất cả rồi dựng" là bị đổi về VieNeu.
+- Hiện tượng 2: lời đọc OneAI dùng chung thư mục `voice-upload/` với voice TW tải lên → ghi đè file thu + điểm cắt chỉnh tay, và dùng nhầm bản của nhau khi đổi qua lại.
+- Cách tránh: khi thêm giá trị mới cho `voiceSource` (hay lựa chọn tương tự), grep mọi chỗ so sánh giá trị cũ ở CẢ web và tools; mỗi nguồn một thư mục dữ liệu riêng. Số bẫy: beta dùng #70–#74; main tiếp từ #75.

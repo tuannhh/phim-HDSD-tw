@@ -149,25 +149,41 @@ async function loadOneai(fresh = false) {
 }
 async function openOneai() {
   oneaiBusy.value = 'login';
-  try { await post('/api/oneai/login', {}); toast.success('Đã mở trang tạo voice OneAI trong cửa sổ Chrome OneAI. Đăng nhập tài khoản MISA ở cửa sổ đó, rồi bấm "Lấy danh sách giọng".'); }
+  try {
+    const r = await post('/api/oneai/login', {});
+    toast.success(r.reused ? 'Chrome OneAI đang mở sẵn trên máy chạy ứng dụng: xem cửa sổ Chrome OneAI (trang tạo voice). Đăng nhập xong thì bấm "Lấy danh sách giọng".'
+      : 'Đã mở trang tạo voice OneAI trong cửa sổ Chrome OneAI. Đăng nhập tài khoản MISA ở cửa sổ đó, rồi bấm "Lấy danh sách giọng".');
+  }
   catch (e) { toast.error(e.message); } finally { oneaiBusy.value = ''; }
 }
 watch(() => form.voiceSource, (s) => { if (s === 'oneai' && !oneai.value.at) loadOneai(); });
+// file voice thu sẵn chọn trên form, gửi sau khi lưu (POST /voice-upload). Khai báo TRƯỚC watch bên dưới: watch đọc biến này ngay khi tạo
+const pendingVoice = ref(null);
+const uploadingList = ref([]); // file đang gửi lên: [{id, kind, name, size, status, progress, errorMessage}]
 const voiceErr = ref('');
-const voiceItems = computed(() => (pendingVoice.value ? [{ id: 'v', name: pendingVoice.value.name, size: pendingVoice.value.size, status: 'done' }]
+// file đang gửi / gửi lỗi hiện đúng trạng thái (không hiện dấu tích xanh cho file máy chủ đã từ chối)
+const voiceItems = computed(() => (uploadingList.value.some((x) => x.kind === 'voice') ? uploadingList.value.filter((x) => x.kind === 'voice')
+  : pendingVoice.value ? [{ id: 'v', name: pendingVoice.value.name, size: pendingVoice.value.size, status: 'done' }]
   : detail.value?.voiceUpload ? [{ id: 'v0', name: detail.value.voiceUpload.name, size: detail.value.voiceUpload.size ?? 0, status: 'done' }] : []));
 /** voice thu sẵn cắt theo câu kịch bản → cần kịch bản TW (đúng lời đã thu) hoặc phim đã có kịch bản */
-const hasTwScript = () => !!(form.scriptText.trim() || form.scriptPath.trim() || form.scriptFile.trim() || pendingScripts.value.length || uploadedScripts.value.length || detail.value?.lines?.length);
+// File kịch bản để chung thư mục / link Drive với bản quay cũng tính (form hướng dẫn cách này), nên có đường dẫn nguồn là cho qua
+const hasTwScript = () => !!(form.scriptText.trim() || form.scriptPath.trim() || form.scriptFile.trim() || pendingScripts.value.length || uploadedScripts.value.length || detail.value?.lines?.length
+  || (form.sourceMode !== 'auto' && form.sourcePath.trim()));
 function voiceError() {
   voiceErr.value = '';
   if (form.voiceSource === 'oneai') { if (!form.oneaiVoice) voiceErr.value = 'Chọn giọng OneAI (bấm "Lấy danh sách giọng" nếu danh sách trống).'; return !!voiceErr.value; }
   if (form.voiceSource !== 'upload') return false;
   if (!pendingVoice.value && !detail.value?.voiceUpload) voiceErr.value = 'Chọn file voice thu sẵn (mp3, wav, m4a…), hoặc chuyển về Máy đọc (VieNeu).';
-  else if (!hasTwScript()) voiceErr.value = 'Voice thu sẵn cần kịch bản đúng như lời đã thu: dán kịch bản, tải file hoặc nhập đường dẫn ở mục Kịch bản.';
+  else if (!hasTwScript()) voiceErr.value = 'Voice thu sẵn cần kịch bản đúng như lời đã thu: dán kịch bản, tải file hoặc nhập đường dẫn ở mục Kịch bản (hoặc để file kịch bản chung thư mục với bản quay).';
   return !!voiceErr.value;
 }
 watch(() => [form.voiceSource, pendingVoice.value], () => { if (voiceErr.value) voiceError(); });
-const pickVoice = (files) => { pendingVoice.value = files[0]; voiceErr.value = ''; };
+const pickVoice = (files) => { pendingVoice.value = files[0]; voiceErr.value = ''; uploadingList.value = uploadingList.value.filter((x) => x.kind !== 'voice'); };
+// bỏ file vừa chọn; file đã tải lên từ trước thì giữ (thay bằng cách chọn file khác, hoặc đổi nguồn lời đọc rồi Lưu)
+function removeVoice() {
+  if (pendingVoice.value) { pendingVoice.value = null; uploadingList.value = uploadingList.value.filter((x) => x.kind !== 'voice'); }
+  else toast.info('File voice này đã tải lên phim. Muốn thay: chọn file khác. Muốn bỏ: chuyển "Lời đọc lấy từ" sang Máy đọc (VieNeu) hoặc giọng OneAI rồi Lưu.');
+}
 
 // nguồn quay: 3 cách như phần kịch bản; đường dẫn máy và link Drive cùng ghi vào form.sourcePath
 const sourceTab = ref('upload');
@@ -195,8 +211,6 @@ const pendingScripts = ref([]); // File chờ tải lên (phim mới)
 const pendingSources = ref([]);
 const pendingLogo = ref(null);
 const pendingMusic = ref(null);
-const pendingVoice = ref(null); // Beta 22/12: file voice thu sẵn chọn trên form, gửi sau khi lưu (POST /voice-upload)
-const uploadingList = ref([]); // [{id, name, size, status, progress}]
 
 const uploads = computed(() => detail.value?.uploads ?? []);
 const isScriptFile = (n) => /\.(xlsx|docx|txt|md|csv|srt|pdf)$/i.test(n);
@@ -362,14 +376,25 @@ async function resetQuay() {
 }
 
 async function sendFiles(slug) {
+  // file voice gửi trước: nhỏ, và nếu hỏng thì báo ngay chứ không chờ tải xong video nguồn (có thể vài GB)
   const jobs = [
+    ...(pendingVoice.value && form.voiceSource === 'upload' ? [['voice', pendingVoice.value]] : []),
     ...pendingSources.value.map((f) => ['source', f]),
     ...pendingScripts.value.map((f) => ['script', f]),
     ...(pendingLogo.value ? [['logo', pendingLogo.value]] : []),
     ...(pendingMusic.value ? [['music', pendingMusic.value]] : []),
-    ...(pendingVoice.value && form.voiceSource === 'upload' ? [['voice', pendingVoice.value]] : []),
     ...(pendingThumb.value && form.publish.thumbMode === 'upload' ? [['thumb', pendingThumb.value]] : []),
   ];
+  // file tải xong thì bỏ khỏi danh sách chờ → lưu lại sau một file lỗi không tải lại các file đã xong
+  const sent = (kind, f) => {
+    if (kind === 'source') pendingSources.value = pendingSources.value.filter((x) => x !== f);
+    else if (kind === 'script') pendingScripts.value = pendingScripts.value.filter((x) => x !== f);
+    else if (kind === 'logo') pendingLogo.value = null;
+    else if (kind === 'music') pendingMusic.value = null;
+    else if (kind === 'voice') pendingVoice.value = null;
+    else if (kind === 'thumb') pendingThumb.value = null;
+  };
+  uploadingList.value = []; // bỏ dòng lỗi của lần lưu trước
   for (const [kind, f] of jobs) {
     const item = reactive({ id: `up:${kind}:${f.name}`, kind, name: f.name, size: f.size, status: 'uploading', progress: 0 });
     uploadingList.value.push(item);
@@ -381,6 +406,7 @@ async function sendFiles(slug) {
       if (r?.warning) toast.warning(r.warning);
       detail.value = r;
       item.status = 'done';
+      sent(kind, f);
     } catch (e) { item.status = 'error'; item.errorMessage = e.message; throw e; }
   }
   pendingSources.value = []; pendingScripts.value = []; pendingLogo.value = null; pendingMusic.value = null; pendingThumb.value = null; pendingVoice.value = null;
@@ -404,10 +430,11 @@ async function save(next = 'detail') {
     return;
   }
   saving.value = next;
+  let made = null; // phim mới vừa tạo trong lần lưu này
   try {
     let slug = slugNow.value;
     const wasNew = isNew.value;
-    if (wasNew) { slug = (await post('/api/films', payload())).slug; }
+    if (wasNew) { slug = (await post('/api/films', payload())).slug; made = slug; }
     else { detail.value = await put(`/api/films/${slug}`, payload()); resetLogo.value = false; }
     await sendFiles(slug);
     if (saveDraft) await put(`/api/films/${slug}/script`, { lines: draftLines() });
@@ -424,7 +451,13 @@ async function save(next = 'detail') {
     leaving = true; // sự kiện đổi địa chỉ tới sau finally (saving đã tắt) → báo trước để không hỏi lại
     location.hash = next === 'leave' && leaveTarget ? leaveTarget : `#/phim/${slug}`;
   } catch (e) {
-    toast.error(e.hint ? `${e.message} ${e.hint}` : e.message);
+    // phim đã được tạo nhưng bước sau (tải file, đưa vào hàng đợi) lỗi: ở lại form ở chế độ sửa phim đó,
+    // để lần lưu sau cập nhật chính phim này chứ không tạo thêm phim trùng tên
+    if (made && !createdSlug.value) {
+      createdSlug.value = made; uploadingList.value = uploadingList.value.filter((x) => x.status !== 'done');
+      history.replaceState(null, '', `#/phim/${made}/sua`);
+      toast.error(`${e.hint ? `${e.message} ${e.hint}` : e.message} Phim đã được lưu; sửa chỗ lỗi rồi bấm Lưu lại.`);
+    } else toast.error(e.hint ? `${e.message} ${e.hint}` : e.message);
   } finally { saving.value = ''; }
 }
 function genFromHelp() {
@@ -830,7 +863,7 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
             <MRadioGroup v-model="form.voiceSource" :options="voiceSources" />
           </div>
           <div v-if="form.voiceSource === 'upload'" class="flex flex-col gap-2">
-            <MUpload :model-value="voiceItems" accept=".mp3,.wav,.m4a,.flac,.ogg,.aac" :multiple="false" :maxSizeMB="2048" label="Kéo thả file voice đã thu (mp3, wav, m4a…), đọc đủ cả kịch bản trong một file" @select-files="pickVoice" @oversized="(f) => tooBig(f, 2048)" @remove="pendingVoice = null" />
+            <MUpload :model-value="voiceItems" accept=".mp3,.wav,.m4a,.flac,.ogg,.aac" :multiple="false" :maxSizeMB="2048" label="Kéo thả file voice đã thu (mp3, wav, m4a…), đọc đủ cả kịch bản trong một file" @select-files="pickVoice" @oversized="(f) => tooBig(f, 2048)" @remove="removeVoice" @retry="save()" />
             <p v-if="voiceErr" class="text-[var(--mds-text-danger)]" role="alert">{{ voiceErr }}</p>
             <p class="field-hint">Ứng dụng chuẩn âm lượng rồi tự cắt file thành từng câu theo kịch bản (dựa vào chỗ nghỉ giữa các câu), nên cần kịch bản đúng như lời đã thu và nghỉ rõ giữa các câu. Dựng xong, nghe lại và chỉnh điểm cắt ở tab Kịch bản và giọng của phim.</p>
           </div>
@@ -986,10 +1019,10 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
     <!-- Lưu/Hủy ghim cuối form; Primary ngoài cùng bên phải -->
     <div v-if="!loading" class="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--mds-border-light)] bg-[var(--mds-bg)] px-4 py-3">
       <span class="text-[var(--mds-text-secondary)]">
-        <span v-if="!connections.drive && !uploadingList.length" class="inline-flex items-center gap-1 text-[var(--mds-text-danger)]" role="alert">
+        <span v-if="!connections.drive && !saving" class="inline-flex items-center gap-1 text-[var(--mds-text-danger)]" role="alert">
           <MIcon name="alert-circle" :size="16" />Chưa kết nối Drive chung của TW nên chưa dựng được phim. <a href="#/settings?tab=connect" class="whitespace-nowrap underline">Kết nối</a>
         </span>
-        <template v-if="uploadingList.length">Đang tải file lên… {{ uploadingList.filter((x) => x.status === 'done').length }}/{{ uploadingList.length }}</template>
+        <template v-if="saving && uploadingList.length">Đang tải file lên… {{ uploadingList.filter((x) => x.status === 'done').length }}/{{ uploadingList.length }}</template>
       </span>
       <div class="flex items-center gap-2">
         <MButton variant="secondary" :disabled="!!saving" @click="cancel">Hủy</MButton>

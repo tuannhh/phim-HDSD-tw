@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { P, readJSON, writeJSON, slugify, exists, SLUG_RE } from './lib.mjs';
-import { projectsDir, dataDir } from './config.mjs';
+import { projectsDir, dataDir, settings } from './config.mjs';
 import { logoFor } from './assets.mjs';
 import * as voices from './voices.mjs';
 import { cleanMask } from './mask.mjs';
@@ -176,6 +176,7 @@ export function create(input) {
   let slug = slugify(o.title).slice(0, 50);
   for (let i = 2; exists(path.join(projectsDir(), slug)); i++) slug = `${slugify(o.title).slice(0, 46)}-${i}`;
   const now = new Date().toISOString();
+  if (!o.tw) o.tw = twName(settings().tw); // tạo qua Telegram / dòng lệnh (không có ô TW): lấy "TW của máy này" ở Thiết lập
   const film = { slug, uid: crypto.randomUUID(), ...o, createdAt: now, updatedAt: now }; // uid: mã phim trong Sheet tổng hợp (slug hai máy có thể trùng)
   const lg = logoFor(o.product);
   if (lg && !o.logoUrl) { film.logoPath = lg; film.logoAuto = true; }

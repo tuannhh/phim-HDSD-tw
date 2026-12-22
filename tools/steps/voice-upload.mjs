@@ -16,8 +16,11 @@ import { speakable } from './script.mjs';
 const RATE = 48000; // bằng lời đọc VieNeu (final/*.wav: pcm_s16le 48 kHz mono)
 const FPS = 100; // khung phân tích 10 ms
 
-export const dirOf = (slug) => path.join(P(slug).dir, 'voice-upload');
-const files = (slug) => { const d = dirOf(slug); return { dir: d, rec: path.join(d, 'rec.wav'), split: path.join(d, 'split.json') }; };
+// `sub`: thư mục chứa bản thu trong phim. Voice TW tải lên ở "voice-upload"; lời đọc OneAI (tools/tts/oneai.mjs) đi chung
+// đường cắt câu nhưng ở thư mục RIÊNG "voice-oneai" — hai nguồn không ghi đè file thu, điểm cắt chỉnh tay của nhau.
+export const UPLOAD_DIR = 'voice-upload';
+export const dirOf = (slug, sub = UPLOAD_DIR) => path.join(P(slug).dir, sub);
+const files = (slug, sub) => { const d = dirOf(slug, sub); return { dir: d, rec: path.join(d, 'rec.wav'), split: path.join(d, 'split.json') }; };
 const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
 const r3 = (x) => Math.round(x * 1000) / 1000;
 
@@ -156,8 +159,8 @@ export function info(slug) {
 const safeLines = (slug) => { try { return speakable(slug); } catch { return []; } };
 const safeIds = (slug) => safeLines(slug).map((l) => l.id);
 
-async function analyze(slug) {
-  const f = files(slug);
+async function analyze(slug, sub) {
+  const f = files(slug, sub);
   const pcm = readPcm(f.rec);
   const an = findGaps(frameDb(pcm));
   if (an.speechEnd - an.speechStart < 0.5) throw bad('File thu gần như im lặng — kiểm tra lại file.');
@@ -168,13 +171,13 @@ async function analyze(slug) {
 // lời đọc OneAI (tools/tts/oneai.mjs) đi chung đường cắt câu này: nhật ký ghi đúng nguồn
 const tag = (name) => (/^OneAI/.test(name ?? '') ? 'Lời đọc OneAI' : 'Voice thu sẵn');
 
-export async function autoSplit(slug, { log = () => {} } = {}) {
-  const f = files(slug);
+export async function autoSplit(slug, { log = () => {}, sub } = {}) {
+  const f = files(slug, sub);
   const s = readJSON(f.split, null);
   if (!s || !exists(f.rec)) throw bad('Chưa tải voice thu sẵn.');
   const lines = speakable(slug);
   if (!lines.length) throw bad('Phim chưa có kịch bản — cần kịch bản để biết cắt voice thành mấy câu.');
-  const { an, duration } = await analyze(slug);
+  const { an, duration } = await analyze(slug, sub);
   const picks = chooseCuts(an, lines.map((l) => weightOf(l.say)));
   const cuts = cutsFrom(an, picks, lines.map((l) => l.id), duration);
   writeJSON(f.split, { ...s, duration: r3(duration), gaps: an.gaps, cuts, manual: false, splitAt: new Date().toISOString() });
@@ -183,8 +186,8 @@ export async function autoSplit(slug, { log = () => {} } = {}) {
 }
 
 /** nhận file thu (đã lưu ở `src`): đổi sang wav 48 kHz mono, chuẩn âm lượng, cắt tự động nếu đã có kịch bản */
-export async function ingestRecording(slug, src, { name, log = () => {}, signal } = {}) {
-  const f = files(slug);
+export async function ingestRecording(slug, src, { name, log = () => {}, signal, sub } = {}) {
+  const f = files(slug, sub);
   fs.mkdirSync(f.dir, { recursive: true });
   const tmp = path.join(f.dir, 'rec.tmp.wav');
   // đo độ to cả file (EBU R128) rồi chỉnh một mức chung + chặn đỉnh — cùng mức -15 LUFS với lời đọc VieNeu và intro/outro
@@ -198,11 +201,11 @@ export async function ingestRecording(slug, src, { name, log = () => {}, signal 
   fs.renameSync(tmp, f.rec);
   const st = fs.statSync(src);
   const id = crypto.createHash('sha1').update(fs.readFileSync(f.rec)).digest('hex').slice(0, 12);
-  const { an, duration } = await analyze(slug);
+  const { an, duration } = await analyze(slug, sub);
   writeJSON(f.split, { name, size: st.size, uploadedAt: new Date().toISOString(), id, duration: r3(duration), gaps: an.gaps, cuts: [], manual: false });
   log(`${tag(name)}: ${duration.toFixed(1)} giây, chỉnh âm lượng ${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB.`);
   if (safeIds(slug).length) {
-    try { await autoSplit(slug, { log }); } catch (e) { if (e.status !== 400) throw e; log(`  ! ${e.message}`); return { warning: e.message }; }
+    try { await autoSplit(slug, { log, sub }); } catch (e) { if (e.status !== 400) throw e; log(`  ! ${e.message}`); return { warning: e.message }; }
   }
   return {};
 }
@@ -229,15 +232,15 @@ export function saveCuts(slug, cuts) {
 export function remove(slug) { fs.rmSync(dirOf(slug), { recursive: true, force: true }); }
 
 /** bước lời đọc khi phim dùng voice thu sẵn: cắt rec.wav thành voice/final/<id>.wav + manifest.json (như VieNeu) */
-export async function voiceFromUpload(slug, { log = console.log } = {}) {
-  const p = P(slug), f = files(slug);
+export async function voiceFromUpload(slug, { log = console.log, sub } = {}) {
+  const p = P(slug), f = files(slug, sub);
   let s = readJSON(f.split, null);
   if (!s || !exists(f.rec)) throw bad('Phim chọn "Voice thu sẵn" nhưng chưa tải file thu. Tải file ở mục Giọng đọc (Sửa thông tin phim) hoặc tab Kịch bản và giọng, hoặc chuyển lại giọng VieNeu.');
   const lines = speakable(slug);
   if (!lines.length) throw bad('Chưa có kịch bản.');
   if (lines.map((l) => l.id).join(',') !== s.cuts.map((c) => c.id).join(',')) {
     log(s.manual ? '  ! Kịch bản đã thêm/bớt câu → bỏ điểm cắt chỉnh tay, cắt lại tự động. Nghe lại từng câu ở tab Kịch bản và giọng.' : 'Kịch bản đã thêm/bớt câu → cắt lại voice thu sẵn tự động.');
-    await autoSplit(slug, { log });
+    await autoSplit(slug, { log, sub });
     s = readJSON(f.split);
   }
   const pcm = readPcm(f.rec);

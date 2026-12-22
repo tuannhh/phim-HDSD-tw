@@ -245,11 +245,16 @@ const voiceOptions = computed(() => [
 ]);
 const voicePick = ref('nu');
 // nguồn lời đọc: VieNeu (mặc định) hoặc voice TW thu sẵn — chỉ là lựa chọn trên trang; phim đổi nguồn khi bấm Lưu
-const srcOptions = [{ value: 'vieneu', label: 'Giọng máy VieNeu' }, { value: 'upload', label: 'Voice thu sẵn (tải file lên)' }];
+// Giọng AMIS OneAI chọn ở form Sửa thông tin phim (cần danh sách giọng của tài khoản); ở đây chỉ hiện khi phim đang dùng
+const srcOptions = computed(() => [
+  { value: 'vieneu', label: 'Giọng máy VieNeu' }, { value: 'upload', label: 'Voice thu sẵn (tải file lên)' },
+  ...(film.value?.voiceSource === 'oneai' ? [{ value: 'oneai', label: 'Giọng AMIS OneAI' }] : []),
+]);
 const srcPick = ref('vieneu');
 function resetVoice() {
   voicePick.value = d.value?.film?.voice ?? 'nu';
-  srcPick.value = d.value?.film?.voiceSource === 'upload' ? 'upload' : 'vieneu';
+  const s = d.value?.film?.voiceSource;
+  srcPick.value = s === 'upload' || s === 'oneai' ? s : 'vieneu';
 }
 // chọn giọng VieNeu khác giọng đã lưu (hoặc chuyển từ voice thu sẵn về VieNeu) mà chưa bấm Lưu
 const voiceDirty = computed(() => !!film.value && srcPick.value === 'vieneu' && (voicePick.value !== (film.value.voice ?? 'nu') || (film.value.voiceSource ?? 'vieneu') !== 'vieneu'));
@@ -394,6 +399,11 @@ async function pushYoutube() {
 
           <!-- ═════ PHIM -->
           <template v-if="tab === 'film'">
+            <!-- Beta 22/12: Drive chung của TW là bắt buộc — chưa kết nối thì máy chủ từ chối Dựng phim; báo sẵn ở đây thay vì chỉ toast -->
+            <div v-if="store.meta && !conn.drive" class="mds-card flex items-start gap-3 bg-[var(--mds-warning-soft)] p-4" data-section="drive-required">
+              <MIcon name="alert-triangle" :size="20" class="text-[var(--mds-warning)]" />
+              <p class="min-w-0 flex-1">Chưa kết nối Google Drive chung của TW nên {{ st.hasVideo ? 'phim chưa được đẩy lên Drive và chưa ghi vào Sheet tổng hợp' : 'chưa dựng được phim' }}. <a href="#/settings?tab=connect" class="text-[var(--mds-text-link-brand)] hover:underline">Vào Thiết lập › Kết nối</a> để kết nối{{ st.hasVideo ? ', rồi bấm "Đẩy lên Drive" ở tab Xuất bản' : ', rồi bấm Dựng phim' }}.</p>
+            </div>
             <!-- phim tính năng: còn chỗ vi phạm quy định quảng cáo thì máy chủ TỪ CHỐI dựng phim và đẩy lên (tools/ad-gate.mjs) -->
             <div v-if="adRows.length" class="mds-card flex items-start gap-3 bg-[var(--mds-danger-soft)] p-4" data-section="ad-rules">
               <MIcon name="alert-circle" :size="20" class="text-[var(--mds-danger)]" />
@@ -509,7 +519,11 @@ async function pushYoutube() {
                 <MTag v-if="voiceDirty" size="sm" color="warning">Chưa lưu</MTag>
               </div>
               <MRadioGroup v-model="srcPick" :options="srcOptions" class="mb-3" />
-              <template v-if="srcPick === 'vieneu'">
+              <div v-if="srcPick === 'oneai'" data-section="oneai-voice">
+                <p>Phim đang dùng giọng AMIS OneAI: <b>{{ film.oneaiVoice?.name ?? 'chưa chọn giọng' }}</b>. Đổi sang giọng OneAI khác ở <a :href="`#/phim/${slug}/sua`" class="text-[var(--mds-text-link-brand)] hover:underline">Sửa thông tin phim › Giọng đọc</a>.</p>
+                <p class="mt-1 text-[var(--mds-text-secondary)]">Sửa lời rồi dựng lại thì ứng dụng chuyển đổi lại cả kịch bản (tính credit OneAI); kịch bản không đổi thì dùng lại bản đã tạo. Muốn chuyển về giọng máy: chọn "Giọng máy VieNeu" ở trên rồi bấm Lưu.</p>
+              </div>
+              <template v-else-if="srcPick === 'vieneu'">
                 <div class="flex flex-wrap items-end gap-3">
                   <div class="w-[420px]">
                     <label class="field-label">Giọng VieNeu</label>
@@ -525,7 +539,7 @@ async function pushYoutube() {
                 </div>
                 <SampleHint :voice-id="sampleId" />
                 <p v-if="film.voiceSource === 'upload'" class="mt-2 text-[var(--mds-text-secondary)]">Phim đang dùng voice thu sẵn. Chọn giọng VieNeu rồi bấm Lưu để chuyển lại; file thu vẫn được giữ.</p>
-                <p v-else-if="film.voiceSource === 'oneai'" class="mt-2 text-[var(--mds-text-secondary)]">Phim đang dùng giọng AMIS OneAI: {{ film.oneaiVoice?.name ?? 'chưa chọn giọng' }}. Đổi giọng OneAI ở Sửa thông tin phim › Giọng đọc. Sửa lời rồi dựng lại thì ứng dụng chuyển đổi lại cả kịch bản (tính credit OneAI); kịch bản không đổi thì dùng lại bản cũ. Chọn giọng VieNeu rồi bấm Lưu để chuyển về giọng máy.</p>
+                <p v-else-if="film.voiceSource === 'oneai'" class="mt-2 text-[var(--mds-text-secondary)]">Phim đang dùng giọng AMIS OneAI ({{ film.oneaiVoice?.name ?? 'chưa chọn giọng' }}). Bấm Lưu để chuyển phim về giọng VieNeu đang chọn; bấm Hủy để giữ giọng OneAI.</p>
               </template>
               <VoiceUploadPanel v-else ref="uploadPanel" :slug="slug" :detail="d" :busy="busy" @update:detail="(x) => setDetail(x, { lines: linesDirty, pron: pronDirty })" @apply="savedUpload" />
             </section>

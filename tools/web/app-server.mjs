@@ -270,8 +270,9 @@ function noteMember(name) {
 // Beta 22/12 — danh sách TW (tab "Danh sách TW" của Sheet tổng hợp), TW của máy này, link Sheet + thư mục Drive chung
 on('GET', '/api/team', async (req, q) => {
   const base = { connected: drive.status().connected, me: settings().tw ?? '', ...sheets.cachedTeam() };
-  if (!base.connected || q.get('cache') === '1') return base;
-  try { return { ...base, ...(await sheets.team()), error: null }; } catch (e) { return { ...base, error: e.message }; }
+  if (q.get('cache') === '1') return base;
+  // chưa kết nối Drive vẫn lấy được tên từ Sheet danh sách TW của quản lý (đọc qua link công khai)
+  try { return { ...base, ...(await sheets.team()), error: null }; } catch (e) { return { ...base, ...sheets.cachedTeam(), error: base.connected ? e.message : null }; }
 });
 // tên sheet trong file Excel kịch bản (form chưa lưu cũng dùng được). Chỉ đọc mục lục file, không gọi AI.
 on('POST', '/api/script-sheets', async (req) => {

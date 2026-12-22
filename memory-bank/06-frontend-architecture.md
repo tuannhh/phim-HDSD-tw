@@ -68,5 +68,8 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
 
 - Form phim: ô "TW thực hiện" bắt buộc (MCombobox `allow-create create-on-blur`, danh sách từ `/api/team`, phim mới tự điền "TW của máy này" TRƯỚC `markClean` để mở form rồi rời không bị hỏi). Ô "Yêu cầu, góp ý cho AI" cuối mục Kịch bản (gợi ý theo loại phim). Mục Giọng đọc có "Lời đọc lấy từ" VieNeu / Voice thu sẵn (MUpload, `pendingVoice`, lỗi `voiceErr`). Mục che có thêm 3 ô (lặp theo `MASKS`). Mục xuất bản: Drive là dòng cố định "luôn đẩy" kèm thẻ Đã/Chưa kết nối; chưa kết nối thì chân form báo đỏ + link "Kết nối" (`#/settings?tab=connect`) và khoá "Lưu và dựng phim".
 - `FeedbackHistory.vue`: mục `initial` hiện "Khi tạo phim", thẻ "Yêu cầu khi tạo phim".
+- Trang phim tab Phim: chưa kết nối Drive chung thì có thẻ cảnh báo ngay đầu tab (`data-section="drive-required"`), không chỉ toast khi bấm Dựng phim.
+- `FilmForm.vue`: `pendingVoice` phải khai báo TRƯỚC `watch` đọc nó (bẫy #72). Nút × ở file voice đã tải lên từ trước không xoá file, chỉ báo cách thay/bỏ (`removeVoice`).
+- `Settings.vue`: link "Mở Sheet danh sách TW (N TW)" hiện cả khi chưa kết nối Drive (`data-section="team-source"`). Icon phải có trong `iconRegistry.generated.js` (icon `table` không có → dùng `chart-bar`).
 - Trang phim tab Xuất bản: câu thư mục Drive chung, dòng trạng thái Sheet tổng hợp (đã ghi / lần đăng thứ N / lỗi + "Đẩy lại").
 - `Settings.vue` thẻ Google Drive: ô "TW của máy này" + nút Lưu (`PUT /api/settings { tw }`), link Sheet tổng hợp và thư mục chung, lỗi đọc Sheet.

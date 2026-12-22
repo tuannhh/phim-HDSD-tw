@@ -247,8 +247,12 @@ const recommend = computed(() => {
               </div>
               <MButton variant="secondary" :loading="busy === 'tw'" @click="saveMyTw">Lưu</MButton>
             </div>
+            <div v-if="team.sourceLink || team.sourceError" class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1" data-section="team-source">
+              <a v-if="team.sourceLink" :href="team.sourceLink" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[var(--mds-text-link-brand)] hover:underline"><MIcon name="users" :size="16" />Mở Sheet danh sách TW ({{ team.sourceCount || 0 }} TW)</a>
+              <span v-if="team.sourceError" class="text-[var(--mds-text-warning)]">{{ team.sourceError }}</span>
+            </div>
             <div v-if="dv.connected" class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
-              <a v-if="team.sheetLink" :href="team.sheetLink" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[var(--mds-text-link-brand)] hover:underline"><MIcon name="table" :size="16" />Mở Sheet tổng hợp phim</a>
+              <a v-if="team.sheetLink" :href="team.sheetLink" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[var(--mds-text-link-brand)] hover:underline"><MIcon name="chart-bar" :size="16" />Mở Sheet tổng hợp phim</a>
               <a v-if="team.folderLink" :href="team.folderLink" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[var(--mds-text-link-brand)] hover:underline"><MIcon name="folder" :size="16" />Mở thư mục Drive chung</a>
               <span v-if="team.error" class="text-[var(--mds-text-warning)]">Chưa mở được Sheet tổng hợp: {{ team.error }}</span>
               <span v-else-if="!team.sheetLink" class="text-[var(--mds-text-secondary)]">Đang tìm Sheet tổng hợp…</span>

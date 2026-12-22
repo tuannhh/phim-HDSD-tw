@@ -250,6 +250,21 @@ log(`Mã nguồn: ${n} file`);
     log('OAuth client Google: đã kèm vào bộ cài (config/google-oauth.json).');
   }
 }
+// Sheet danh sách TW của quản lý (form thêm phim lấy tên TW từ đây, tools/web/sheets.mjs): link/mã lấy từ biến
+// PHIM_TEAM_SHEET, không đặt thì đọc file team-sheet.txt trong thư mục đóng gói. Không có trong repo (repo công khai).
+{
+  const noteFile = path.join(OUT, 'team-sheet.txt');
+  const ref = (process.env.PHIM_TEAM_SHEET ?? (fs.existsSync(noteFile) ? fs.readFileSync(noteFile, 'utf8') : '')).trim().split(/\s+/)[0] ?? '';
+  const id = /\/spreadsheets\/d\/([\w-]{20,})/.exec(ref)?.[1] ?? (/^[\w-]{20,}$/.test(ref) ? ref : null);
+  if (!ref) log('Chưa có PHIM_TEAM_SHEET / team-sheet.txt: bộ cài không kèm Sheet danh sách TW (form chỉ có tên TW tự gõ).');
+  else if (!id) die(`Link Sheet danh sách TW không đúng dạng: ${ref}`);
+  else {
+    const dst = path.join(STAGE, 'app', 'config', 'team-sheet.json');
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.writeFileSync(dst, `${JSON.stringify({ sheet: id })}\n`);
+    log('Sheet danh sách TW: đã kèm vào bộ cài (config/team-sheet.json).');
+  }
+}
 let vcRedist = null;
 // Thư viện C++ của Microsoft cho VieNeu (tools/py/vcrt.py nạp trước onnxruntime): máy có Visual C++ Redistributable cũ
 // thì onnxruntime 1.24 báo "DLL initialization routine failed". Lấy bản được phép phân phối kèm app trong thư mục Redist

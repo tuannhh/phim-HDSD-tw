@@ -183,7 +183,9 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
 
 - Mục Giọng đọc của form: "Lời đọc lấy từ" Máy đọc (VieNeu) / Voice thu sẵn (`form.voiceSource`). Chọn file thì gửi sau khi lưu trong `sendFiles` (kind `voice` → `POST /api/films/:slug/voice-upload`).
 - Chưa có kịch bản lúc tải lên: `ingestRecording` chỉ lưu `rec.wav` + `split.json` (cuts rỗng). Bước lời đọc (`voiceFromUpload`) thấy danh sách câu khác điểm cắt thì tự `autoSplit` theo kịch bản.
-- Form chặn lưu khi chọn Voice thu sẵn mà chưa có file, hoặc chưa có kịch bản TW (dán / tải file / đường dẫn / phim đã có câu): lời thu phải khớp câu kịch bản.
+- Form chặn lưu khi chọn Voice thu sẵn mà chưa có file, hoặc chưa có kịch bản TW (dán / tải file / đường dẫn / phim đã có câu / có đường dẫn nguồn quay — file kịch bản có thể nằm chung thư mục với bản quay): lời thu phải khớp câu kịch bản.
+- `sendFiles` gửi file voice TRƯỚC video nguồn (nhỏ, hỏng thì báo ngay); file nào tải xong thì bỏ khỏi danh sách chờ. Phim mới đã tạo mà bước tải file lỗi → form chuyển sang chế độ sửa phim đó (`createdSlug`), lưu lại không tạo phim trùng tên.
+- Đã dựng trọn một phim thử 22/12 (voice thu sẵn 34 giây + ô yêu cầu AI): 9 câu giữ nguyên lời TW, AI zoom + tô sáng đúng nút được dặn.
 
 ## 13. Che thông tin: thêm Tên đơn vị, Tên dữ liệu, Địa chỉ — `tools/mask.mjs` (nhánh Beta 22/12)
 
@@ -200,12 +202,18 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
 - Sheet "TW Film Agent – Tổng hợp phim" trong thư mục gốc (tìm hoặc tạo như thư mục, `setup` chạy lại được). Locale en_US + múi giờ Asia/Ho_Chi_Minh. 3 tab:
   - **Phim**: Mã phim | Tên phim | Loại phim | Sản phẩm | TW thực hiện | Ngày đăng (lần đầu) | Cập nhật lần cuối | Số lần đăng | Thời lượng | Link Drive | Máy tính | Phiên bản ứng dụng. `upsertFilm` ghi đè theo mã: giữ ngày đăng đầu, tăng số lần đăng. Chữ người dùng gõ đi qua `txt()` (chặn công thức).
   - **Tổng hợp**: công thức đếm số phim mỗi TW hôm nay / tuần này (thứ Hai) / tháng này / năm nay / tổng, theo ngày đăng lần đầu; bảng QUERY pivot theo tháng.
-  - **Danh sách TW**: cột A; form lấy qua `GET /api/team` (bản nhớ `team.json`, `?cache=1` trả ngay), gõ tên mới thì `noteMember` thêm vào khi lưu phim.
+  - **Danh sách TW**: cột A tên, cột B ghi "Từ Sheet danh sách TW" cho tên lấy từ Sheet nguồn (xem dưới); form lấy qua `GET /api/team` (bản nhớ `team.json`, `?cache=1` trả ngay), gõ tên mới thì `noteMember` thêm vào khi lưu phim.
+- **Sheet nguồn danh sách TW** (22/12, người dùng đưa link): một Google Sheet do quản lý giữ, chia sẻ "Bất kỳ ai có đường liên kết", một cột tiêu đề "Tên nhân viên TW". Ứng dụng đọc bằng link xuất CSV công khai (`teamSource`, `sourceNames`; quyền `drive.file` không đọc được file người khác tạo), viết hoa chữ đầu mỗi từ, bỏ trùng. `team()` = tên Sheet nguồn (theo thứ tự Sheet) + tên TW tự gõ; chưa kết nối Drive vẫn có danh sách. Đã kết nối thì chép vào tab "Danh sách TW" để bảng Tổng hợp hiện đủ mọi TW (kể cả người 0 phim); tên bị xoá khỏi Sheet nguồn thì tab cũng bỏ, tên tự gõ và ghi chú cột B của quản lý giữ nguyên. Sheet không đọc được → `sourceError`, giữ danh sách đang có.
+- Link Sheet nguồn KHÔNG nằm trong repo (repo công khai): máy đóng gói để ở `<thư mục build>/team-sheet.txt` hoặc biến `PHIM_TEAM_SHEET` → bộ cài kèm `config/team-sheet.json` (đã `.gitignore`); máy dev đặt biến `PHIM_TEAM_SHEET`.
+- Thư mục/Sheet do ứng dụng tạo mang dấu `appProperties { twFilmAgent: '1' }` và chỉ tìm theo dấu đó: thư mục trùng tên người dùng tạo tay (thấy được khi kết nối có quyền xem Drive, nhưng `drive.file` không ghi vào được) bị bỏ qua.
+- Chữ ghi vào Sheet (`txt`) luôn thêm dấu `'` đầu ô để ép kiểu chữ (bẫy #73). Thêm dòng dùng `insertDataOption: OVERWRITE` (ghi vào dòng trống đã định dạng ngày, không thừa hưởng chữ đậm của dòng tiêu đề). Tab bị đổi tên → lỗi `sheets-tab` nói rõ đặt lại tên tab.
+- Phim tạo ngoài form (Telegram, dòng lệnh) không có ô TW → `films.create` lấy "TW của máy này".
+- Đã thử công thức trên Google Sheets thật 22/12 (file thử, ghi đúng dãy lệnh của `setup` + dòng của `filmRow`): Hôm nay / Tuần này / Tháng này / Năm nay / Tổng và bảng theo tháng đếm đúng, ngày hiện dd/mm/yyyy hh:mm. CHƯA thử trọn luồng OAuth của ứng dụng với tài khoản chung (cần người dùng kết nối + bật Sheets API).
 - `publishDrive` ghi Sheet sau khi đẩy; lỗi ghi `publish.json` `sheet: { ok: false, error }` và nhật ký, lần đẩy sau thử lại. Sheets API chưa bật → `friendly()` báo người quản lý bật "Google Sheets API".
 - Thiết lập › Kết nối › Google Drive: "TW của máy này" (`settings.tw`, form thêm phim tự điền), link mở Sheet và thư mục chung.
 - Giới hạn: tài khoản chung nên ai cũng sửa được Sheet; chỉ phát hiện qua lịch sử phiên bản của Sheet và cột Máy tính.
 
-## 15. Giọng AMIS OneAI AI Studio — `tools/tts/oneai.mjs` (nhánh Beta 22/12, ĐANG LÀM)
+## 15. Giọng AMIS OneAI AI Studio — `tools/tts/oneai.mjs` (nhánh Beta 22/12)
 
 - Trang: tạo voice `https://misajsc.amis.vn/oneai/ai-studio/text-to-speech`, tạo video `…/oneai/ai-studio/generate-video`. Ô nhập ≤ 30 000 ký tự, chi phí 0,1 credit / 500 ký tự, nút "Chuyển đổi"; thiết lập giọng Google có Tốc độ, Phong cách.
 - Danh sách giọng: `POST /oneai/g1/api/business/v1/text-to-speech/voice-list/all`, body `{}`, header `Content-Type: application/json`, `DeviceName: Web`, `x-culture: vi`, xác thực bằng cookie → `SystemVoices` (giọng OneAI/MISA, `TypeVoice` vd `misa_hn_female_chauanh`), `GoogleVoices` (Gemini TTS, có `Styles`), `CloneVoices` (giọng clone của tài khoản: `Name`, `Status`). `normalizeVoices` chỉ lấy tiếng Việt, gom 3 nhóm `oneai` / `google` / `clone`; bản nhớ `data/oneai/voices.json`.
@@ -221,7 +229,12 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
 - Đã thử thật 22/12 cả 3 nhóm: OneAI (Châu Anh, `system` trả JSON `{"success":true}` rồi lấy file qua message), clone (Chủ tịch, `Status` 1 = sẵn sàng; khác 1 thì form khoá giọng đó), Google (Cố vấn chuyên nghiệp 2). Bước lời đọc trên phim thử `thu-giong-oneai` (9 câu, 520 ký tự): 1 khối và 3 khối (`PHIM_ONEAI_BLOCK=250` để thử ghép) đều cắt đúng 9 câu, tốc độ đều 5–7 giây/100 ký tự; chạy lại khi không đổi thì dùng lại bản cũ.
 - Thử trên máy dev: `PHIM_ONEAI_PROFILE=D:\phim-hdsd-build\chrome-oneai` (đã đăng nhập, nằm ngoài repo; preview `beta-wt` đặt sẵn biến này).
 - Form: tab như bảng "Chọn giọng đọc" của OneAI (Tất cả · Giọng của tôi · Giọng Google · Giọng OneAI) + nút "Tạo giọng cá nhân trên OneAI". Chưa có nghe thử giọng trên form.
-- CHƯA thử: dựng trọn một phim từ đầu tới cuối bằng giọng OneAI (bước lời đọc đã chạy; các bước khác không đổi).
+- Bản OneAI nằm ở thư mục RIÊNG `voice-oneai/` của phim (`ONEAI_DIR`; `ingestRecording` / `autoSplit` / `voiceFromUpload` nhận `sub`), không chung `voice-upload/` với voice TW tải lên — trước đó hai nguồn ghi đè file thu, điểm cắt chỉnh tay và dùng nhầm bản của nhau (bẫy #74).
+- Bấm Dừng lúc OneAI đang chuyển đổi: thôi chờ ngay (`Promise.race` với tín hiệu dừng), xoá `oneai-tmp`; phần đang chuyển đổi dở OneAI vẫn tính credit.
+- `openLogin` khi Chrome OneAI đang chạy: đưa cửa sổ OneAI lên trước (hoặc mở cửa sổ mới nếu đã đóng), toast nói "đang mở sẵn".
+- Trang phim (tab Kịch bản và giọng): phim OneAI có lựa chọn thứ ba "Giọng AMIS OneAI" (chỉ hiện khi phim đang dùng); không còn bị coi là "Giọng đọc chưa lưu" rồi bị đổi về VieNeu khi bấm "Lưu tất cả rồi dựng" (bẫy #74).
+- Đã dựng trọn một phim bằng giọng OneAI 22/12 (phim thử `thu-giong-oneai`, giọng clone, 9 câu 520 ký tự, 1 lần chuyển đổi).
+- CHƯA kiểm: `keepSession` trên máy KHÔNG join domain (thiết lập `session.restore_on_startup` có thể bị Chrome đặt lại; máy dev join domain nên không tái hiện được).
 
 ### Giữ phiên đăng nhập (Chrome quay và Chrome OneAI)
 

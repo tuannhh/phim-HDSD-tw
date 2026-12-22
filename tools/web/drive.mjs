@@ -155,16 +155,20 @@ export async function api(method, p, { query, json, base = URLS.api, headers = {
 
 // ───────── thư mục + tải file
 const q = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-/** file/thư mục tên `name` trong `parent`, tạo sớm nhất (hai máy cùng tạo một lúc → mọi máy cùng dùng cái cũ nhất) */
+// Dấu của thư mục/Sheet do ứng dụng tạo (appProperties: chỉ OAuth client của ứng dụng đọc được). Khi kết nối có thêm
+// quyền xem Drive, truy vấn theo tên thấy cả thư mục người dùng tạo tay trùng tên — quyền drive.file không ghi được
+// vào đó. Chỉ nhận thư mục có dấu này; thư mục tạo tay trùng tên thì bỏ qua, ứng dụng tạo thư mục của mình.
+export const APP_MARK = { twFilmAgent: '1' };
+/** file/thư mục tên `name` trong `parent` do ứng dụng tạo, tạo sớm nhất (hai máy cùng tạo một lúc → mọi máy cùng dùng cái cũ nhất) */
 export async function findOldest(name, parent, mime = FOLDER) {
-  const found = await api('GET', '/drive/v3/files', { query: { q: `mimeType='${mime}' and name='${q(name)}' and '${q(parent)}' in parents and trashed=false`, fields: 'files(id,name,createdTime)', orderBy: 'createdTime', pageSize: '10', spaces: 'drive' } });
+  const found = await api('GET', '/drive/v3/files', { query: { q: `mimeType='${mime}' and name='${q(name)}' and '${q(parent)}' in parents and trashed=false and appProperties has { key='twFilmAgent' and value='1' }`, fields: 'files(id,name,createdTime)', orderBy: 'createdTime', pageSize: '10', spaces: 'drive' } });
   return found.files?.[0]?.id ?? null;
 }
 /** tìm hoặc tạo; vừa tạo mà máy khác đã tạo trước (cùng tài khoản chung) → bỏ cái mình vừa tạo (còn trống), dùng cái cũ nhất */
 export async function ensureFolder(name, parent, { mime = FOLDER, create } = {}) {
   const have = await findOldest(name, parent, mime);
   if (have) return have;
-  const id = create ? await create() : (await api('POST', '/drive/v3/files', { query: { fields: 'id' }, json: { name, mimeType: mime, parents: [parent] } })).id;
+  const id = create ? await create() : (await api('POST', '/drive/v3/files', { query: { fields: 'id' }, json: { name, mimeType: mime, parents: [parent], appProperties: APP_MARK } })).id;
   const oldest = await findOldest(name, parent, mime);
   if (oldest && oldest !== id) { await api('PATCH', `/drive/v3/files/${id}`, { json: { trashed: true } }).catch(() => {}); return oldest; }
   return id;

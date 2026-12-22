@@ -11,6 +11,8 @@ import path from 'node:path';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'phim-sheet-'));
 process.env.PHIM_DATA_DIR = tmp;
 process.env.PHIM_CONFIG_DIR = path.join(tmp, 'conf');
+process.env.PHIM_TEAM_SHEET = ''; // Sheet danh sách TW của quản lý: mặc định chưa cấu hình, test riêng bên dưới mới bật
+let teamCsv = { code: 200, type: 'text/csv; charset=utf-8', body: '' };
 
 // ───────── Google giả lập
 const files = new Map(); // id → { id, name, mimeType, parents, createdTime, trashed }
@@ -31,7 +33,12 @@ const read = (b, r) => {
 const write = (b, r, values) => {
   const { tab, c0, r0 } = parseRange(r);
   const g = (b.grid[tab] ??= []);
-  values.forEach((row, i) => { g[r0 + i] ??= []; row.forEach((v, k) => { g[r0 + i][c0 + k] = v; }); });
+  // như Google (USER_ENTERED): dấu ' đầu ô = ép kiểu chữ, không lưu vào giá trị. Ghi lại ô nào được ép để test kiểm
+  values.forEach((row, i) => { g[r0 + i] ??= []; row.forEach((v, k) => {
+    const forced = typeof v === 'string' && v.startsWith("'");
+    (b.text ??= new Set())[forced ? 'add' : 'delete'](`${tab}!${r0 + i},${c0 + k}`);
+    g[r0 + i][c0 + k] = forced ? v.slice(1) : v;
+  }); });
 };
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -41,12 +48,14 @@ const server = http.createServer(async (req, res) => {
   const send = (o, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
   const p = decodeURIComponent(u.pathname);
   let m;
+  if (p === '/team.csv') { res.writeHead(teamCsv.code, { 'content-type': teamCsv.type }); return res.end(teamCsv.body); }
   if (p === '/drive/v3/files' && req.method === 'GET') {
     const q = u.searchParams.get('q');
     const name = /name='((?:\\'|[^'])*)'/.exec(q)[1].replace(/\\'/g, "'"), parent = /'([^']+)' in parents/.exec(q)[1], mime = /mimeType='([^']+)'/.exec(q)[1];
-    return send({ files: [...files.values()].filter((f) => !f.trashed && f.name === name && f.mimeType === mime && f.parents.includes(parent)).sort((a, b) => a.createdTime.localeCompare(b.createdTime)) });
+    const marked = /appProperties has \{ key='twFilmAgent' and value='1' \}/.test(q);
+    return send({ files: [...files.values()].filter((f) => !f.trashed && f.name === name && f.mimeType === mime && f.parents.includes(parent) && (!marked || f.appProperties?.twFilmAgent === '1')).sort((a, b) => a.createdTime.localeCompare(b.createdTime)) });
   }
-  if (p === '/drive/v3/files' && req.method === 'POST') return send({ id: newFile({ name: j.name, mimeType: j.mimeType, parents: j.parents }) });
+  if (p === '/drive/v3/files' && req.method === 'POST') return send({ id: newFile({ name: j.name, mimeType: j.mimeType, parents: j.parents, appProperties: j.appProperties }) });
   if ((m = /^\/drive\/v3\/files\/([\w]+)$/.exec(p))) {
     const f = files.get(m[1]);
     if (!f) return send({ error: { message: 'not found' } }, 404);
@@ -66,6 +75,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (rest === '/values:batchGet') return send({ valueRanges: u.searchParams.getAll('ranges').map((r) => ({ range: r, values: read(b, r) })) });
     if (rest === '/values:batchUpdate') { for (const d of j.data) write(b, d.range, d.values); return send({}); }
+    if ((m = /^\/values\/(.+?):clear$/.exec(rest))) {
+      const { tab, c0, r0, c1 } = parseRange(m[1]);
+      (b.grid[tab] ?? []).forEach((row, i) => { if (i >= r0 && row) for (let k = c0; k <= c1; k++) row[k] = ''; });
+      return send({});
+    }
     if ((m = /^\/values\/(.+?)(:append)?$/.exec(rest))) {
       if (m[2]) {
         const { tab, c0 } = parseRange(m[1]);
@@ -103,12 +117,29 @@ test('hai máy cùng tạo một thư mục: dùng thư mục tạo sớm nhất
   const root = await drive.folderPath(['TW Film Agent']);
   let mine;
   const id = await drive.ensureFolder('Trần B', root, { create: async () => {
-    newFile({ name: 'Trần B', mimeType: 'application/vnd.google-apps.folder', parents: [root] }); // máy khác tạo trước một chút
-    mine = newFile({ name: 'Trần B', mimeType: 'application/vnd.google-apps.folder', parents: [root] });
+    newFile({ name: 'Trần B', mimeType: 'application/vnd.google-apps.folder', parents: [root], appProperties: drive.APP_MARK }); // máy khác tạo trước một chút
+    mine = newFile({ name: 'Trần B', mimeType: 'application/vnd.google-apps.folder', parents: [root], appProperties: drive.APP_MARK });
     return mine;
   } });
   assert.notEqual(id, mine);
   assert.equal(files.get(mine).trashed, true);
+});
+
+test('thư mục trùng tên do người dùng tạo tay (không có dấu của ứng dụng): bỏ qua, ứng dụng tạo thư mục của mình', async () => {
+  const root = await drive.folderPath(['TW Film Agent']);
+  const manual = newFile({ name: 'Lê Tạo Tay', mimeType: 'application/vnd.google-apps.folder', parents: [root] }); // quyền drive.file không ghi được vào đây
+  const id = await drive.folderPath(['TW Film Agent', 'Lê Tạo Tay']);
+  assert.notEqual(id, manual);
+  assert.equal(files.get(id).appProperties.twFilmAgent, '1');
+  assert.equal(files.get(manual).trashed, false); // không đụng tới thư mục của người dùng
+  assert.equal(await drive.folderPath(['TW Film Agent', 'Lê Tạo Tay']), id);
+});
+
+test('Sheet: thời lượng làm tròn đúng (không ra "2:60"), tab bị đổi tên báo câu dễ hiểu', () => {
+  assert.equal(sheets.dur(179.6), "'3:00");
+  assert.equal(sheets.dur(151), "'2:31");
+  assert.equal(sheets.dur(0), '');
+  assert.match(sheets.friendly(new Error("Unable to parse range: 'Phim'!A:L")).message, /đặt lại đúng tên tab/);
 });
 
 test('Sheet tổng hợp: tạo 3 tab + tiêu đề + công thức; đẩy lại cùng phim chỉ cập nhật dòng, tăng số lần đăng', async () => {
@@ -131,7 +162,10 @@ test('Sheet tổng hợp: tạo 3 tab + tiêu đề + công thức; đẩy lại
   assert.equal(book.grid.Phim[1][10], 'MAY-2');
   const r3 = await sheets.upsertFilm({ ...base, uid: 'uid-2', title: '=IMPORTXML("x")' });
   assert.equal(r3.row, 3);
-  assert.equal(book.grid.Phim[2][1], `'=IMPORTXML("x")`); // tên phim không bị hiểu thành công thức
+  assert.equal(book.grid.Phim[2][1], '=IMPORTXML("x")');
+  assert.ok(book.text.has('Phim!2,1')); // tên phim được ép kiểu chữ, không bị hiểu thành công thức
+  assert.ok(book.text.has('Phim!2,10')); // tên máy cũng ép chữ ("MAY-1" không thành ngày 1/5)
+  assert.ok(!book.text.has('Phim!2,5')); // ngày đăng vẫn là ngày giờ thật để công thức đếm được
   // Sheet đã có (máy khác tạo): dùng lại, không tạo Sheet thứ hai
   fs.rmSync(path.join(tmp, 'drive-folders.json'));
   assert.equal((await sheets.upsertFilm({ ...base, uid: 'uid-3' })).sheetId, r1.sheetId);
@@ -146,6 +180,44 @@ test('danh sách TW: đọc từ tab "Danh sách TW", thêm tên mới (không t
   const t = await sheets.addMember('Trần B');
   assert.deepEqual(t.names, ['Nguyễn Văn A', 'Trần B']);
   assert.deepEqual(sheets.cachedTeam().names, ['Nguyễn Văn A', 'Trần B']);
+});
+
+test('Sheet danh sách TW của quản lý: đọc CSV, lấy cột "Tên nhân viên TW", viết hoa chữ đầu, bỏ trùng', () => {
+  assert.equal(sheets.sheetIdOf('https://docs.google.com/spreadsheets/d/1AbC-dEf_0123456789xyzXYZ/edit?usp=sharing'), '1AbC-dEf_0123456789xyzXYZ');
+  assert.equal(sheets.sheetIdOf('1AbC-dEf_0123456789xyzXYZ'), '1AbC-dEf_0123456789xyzXYZ');
+  assert.equal(sheets.sheetIdOf('https://example.com/x'), null);
+  assert.deepEqual(sheets.parseCsv('a,"b, c"\r\n"d ""e""",f\n'), [['a', 'b, c'], ['d "e"', 'f'], ['']]);
+  assert.equal(sheets.properName('  lý thị  kim ngân '), 'Lý Thị Kim Ngân');
+  const rows = sheets.parseCsv(',\nSTT,Tên nhân viên TW\n1,Đỗ Thị Mẫu\n2,Lý Thị Kim ngân\n3,\n4,đỗ thị mẫu\n');
+  assert.deepEqual(sheets.namesFromRows(rows), ['Đỗ Thị Mẫu', 'Lý Thị Kim Ngân']);
+  // không có dòng tiêu đề: lấy cột nhiều chữ nhất
+  assert.deepEqual(sheets.namesFromRows([['1', 'Lê A'], ['2', 'Trần B']]), ['Lê A', 'Trần B']);
+});
+
+test('danh sách TW = Sheet của quản lý + tên TW tự gõ; chép vào tab "Danh sách TW"; tên bị xoá khỏi Sheet thì bỏ', async () => {
+  process.env.PHIM_TEAM_SHEET = `${process.env.PHIM_GOOGLE_BASE}/team.csv`;
+  teamCsv = { code: 200, type: 'text/csv; charset=utf-8', body: 'STT,Tên nhân viên TW\n1,Đỗ Thị Mẫu\n2,Trần B\n3,Vũ Văn Thử\n' };
+  const t = await sheets.team();
+  // thứ tự theo Sheet của quản lý, rồi tới tên tự gõ từ trước ("Nguyễn Văn A"); "Trần B" có trong Sheet nên không lặp
+  assert.deepEqual(t.names, ['Đỗ Thị Mẫu', 'Trần B', 'Vũ Văn Thử', 'Nguyễn Văn A']);
+  assert.equal(t.sourceCount, 3);
+  assert.equal(t.sourceError, null);
+  const grid = () => [...books.values()][0].grid['Danh sách TW'].slice(1).filter((r) => r?.[0]).map((r) => [r[0], r[1] ?? '']);
+  assert.deepEqual(grid(), [['Đỗ Thị Mẫu', sheets.SOURCE_MARK], ['Trần B', sheets.SOURCE_MARK], ['Vũ Văn Thử', sheets.SOURCE_MARK], ['Nguyễn Văn A', '']]);
+  // quản lý bỏ "Trần B" khỏi Sheet → danh sách và tab cùng bỏ; tên tự gõ vẫn giữ
+  teamCsv.body = 'STT,Tên nhân viên TW\n1,Đỗ Thị Mẫu\n3,Vũ Văn Thử\n';
+  assert.deepEqual((await sheets.team()).names, ['Đỗ Thị Mẫu', 'Vũ Văn Thử', 'Nguyễn Văn A']);
+  assert.deepEqual(grid(), [['Đỗ Thị Mẫu', sheets.SOURCE_MARK], ['Vũ Văn Thử', sheets.SOURCE_MARK], ['Nguyễn Văn A', '']]);
+  // TW gõ tên mới trên form: thêm vào sau, lần đồng bộ sau vẫn còn
+  await sheets.addMember('Phạm D');
+  assert.deepEqual((await sheets.team()).names, ['Đỗ Thị Mẫu', 'Vũ Văn Thử', 'Nguyễn Văn A', 'Phạm D']);
+  // Sheet không còn chia sẻ công khai (Google trả trang đăng nhập HTML): báo rõ, giữ danh sách đang có, không xoá tab
+  teamCsv = { code: 200, type: 'text/html; charset=utf-8', body: '<html>Sign in</html>' };
+  const bad = await sheets.team();
+  assert.match(bad.sourceError, /Bất kỳ ai có đường liên kết/);
+  assert.deepEqual(bad.names, ['Đỗ Thị Mẫu', 'Vũ Văn Thử', 'Nguyễn Văn A', 'Phạm D']);
+  assert.equal(grid().length, 4);
+  process.env.PHIM_TEAM_SHEET = '';
 });
 
 test('lỗi Sheets API chưa bật → câu dễ hiểu cho TW', () => {
@@ -194,4 +266,13 @@ test('OneAI: chia khối ≤ giới hạn theo câu, nội dung gửi đúng the
   assert.deepEqual([c.VoiceSource, c.CloneVoiceId, c.VoiceType], ['clone', 'c1', 'c1']);
   const s = oneai.convertBody({ id: 's', group: 'oneai', type: 'misa_hn_female_chauanh' }, 'a', 'T');
   assert.deepEqual([s.VoiceSource, s.VoiceType, s.UseStreaming], ['system', 'misa_hn_female_chauanh', undefined]);
+});
+
+test('phim tạo không qua form (Telegram, dòng lệnh) lấy "TW của máy này" trong Thiết lập', async () => {
+  const films = await import('../tools/films.mjs');
+  const { saveSettings } = await import('../tools/config.mjs');
+  saveSettings({ tw: 'Đỗ Thị Mẫu' });
+  assert.equal(films.create({ product: 'AMIS', title: 'Phim tạo từ Telegram' }).tw, 'Đỗ Thị Mẫu');
+  assert.equal(films.create({ product: 'AMIS', title: 'Phim tạo từ form', tw: 'Trần B' }).tw, 'Trần B');
+  saveSettings({ tw: '' });
 });

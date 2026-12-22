@@ -93,3 +93,34 @@ test('tải voice trước khi có kịch bản: chỉ lưu file, dựng thì t�
   assert.deepEqual(man.lines.map((x) => x.id), ['s1', 's2', 's3']);
   assert.ok(man.lines.every((x) => x.duration > 1));
 });
+
+test('lời đọc OneAI ở thư mục riêng (voice-oneai): không ghi đè file thu và điểm cắt chỉnh tay của voice thu sẵn', async () => {
+  const films = await import('../tools/films.mjs');
+  const { P, writeJSON, readJSON } = await import('../tools/lib.mjs');
+  const { ONEAI_DIR } = await import('../tools/tts/oneai.mjs');
+  const f = films.create({ product: 'AMIS', title: 'Hai nguồn lời đọc', voiceSource: 'upload' });
+  writeJSON(P(f.slug).script, { lines: [{ id: 's1', text: 'Câu một có mười tiếng để thử cắt voice nhé.' }, { id: 's2', text: 'Câu hai dài hơn một chút, có cả dấu phẩy ở giữa câu.' }, { id: 's3', text: 'Câu ba kết thúc phim.' }] });
+  const a = path.join(tmp, 'tw-thu.wav'), b = path.join(tmp, 'oneai.wav');
+  fs.writeFileSync(a, wavBytes(build([10, 14, 8]).pcm));
+  fs.writeFileSync(b, wavBytes(build([9, 12, 6], [0.6, 0.6]).pcm));
+  await vu.ingestRecording(f.slug, a, { name: 'tw-thu.wav' });
+  const cuts = vu.info(f.slug).cuts.map((c) => ({ id: c.id, start: c.start, end: c.end }));
+  cuts[0].end = +(cuts[0].end - 0.05).toFixed(3);
+  vu.saveCuts(f.slug, cuts); // TW chỉnh tay một điểm cắt
+  const before = fs.readFileSync(path.join(vu.dirOf(f.slug), 'rec.wav'));
+  // phim chuyển sang giọng OneAI: bản OneAI vào thư mục riêng
+  await vu.ingestRecording(f.slug, b, { name: 'OneAI – Thử', sub: ONEAI_DIR });
+  const man = await vu.voiceFromUpload(f.slug, { log: () => {}, sub: ONEAI_DIR });
+  assert.equal(man.lines.length, 3);
+  assert.ok(fs.existsSync(path.join(P(f.slug).dir, 'voice-oneai', 'rec.wav')));
+  assert.ok(before.equals(fs.readFileSync(path.join(vu.dirOf(f.slug), 'rec.wav')))); // file thu của TW còn nguyên
+  const u = vu.info(f.slug);
+  assert.equal(u.name, 'tw-thu.wav'); // trang phim/form vẫn thấy đúng file TW tải, không phải "OneAI – …"
+  assert.equal(u.manual, true);
+  assert.equal(u.cuts[0].end, cuts[0].end);
+  // hai nguồn cho ra lời đọc khác nhau (hash theo file gốc) → đổi nguồn thì các câu được cắt lại
+  const h1 = man.lines.map((x) => x.hash).join();
+  const h2 = (await vu.voiceFromUpload(f.slug, { log: () => {} })).lines.map((x) => x.hash).join();
+  assert.notEqual(h1, h2);
+  assert.equal(readJSON(path.join(P(f.slug).voice, 'manifest.json')).lines.length, 3);
+});

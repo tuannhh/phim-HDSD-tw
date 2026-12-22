@@ -233,5 +233,12 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
   - ô "Yêu cầu, góp ý cho AI" ngay khi tạo phim, AI dùng ở mọi bước, hiện đầu lịch sử góp ý;
   - chọn Voice thu sẵn và tải file ngay trên form, tự cắt theo kịch bản lúc dựng;
   - Drive chung của đội (cả đội một tài khoản Google): ô TW bắt buộc, thư mục `TW Film Agent/<TW>/<phim>`, Sheet tổng hợp (Phim / Tổng hợp / Danh sách TW), chưa kết nối thì không dựng (bẫy #71). Kiểm bằng máy chủ Google giả lập (`tests/team-sheet.test.mjs`); CHƯA thử với Google thật (cần người quản lý bật Google Sheets API cho project của OAuth client, kết nối tài khoản chung trên bản Beta, nhập danh sách TW);
-  - Voice OneAI (AMIS AI Studio) chưa làm: cần người dùng đăng nhập trang TTS trong Chrome quay để dò giao diện.
+  - Voice OneAI (AMIS AI Studio): làm xong trong ngày (mục 15 của 05), 3 nhóm giọng OneAI / Google / giọng clone của tài khoản.
   Test 172/172, typecheck, build web; form thử trên trình duyệt (cổng 5721).
+- **Rà lại trước rc.6** (22/12, beta; người dùng: "testcase lại những tính năng đã làm, có lỗi thì sửa, tâm đắc hết mới phát hành rc6"). Rà mã độc lập (một agent chỉ đọc) + thử trên trình duyệt cổng 5721 + dựng trọn 2 phim thử (voice thu sẵn + yêu cầu AI; giọng OneAI clone) + thử công thức Sheet trên Google thật. Lỗi đã sửa:
+  - phim OneAI bị coi là "Giọng đọc chưa lưu" ở trang phim và bị đổi về VieNeu; lời đọc OneAI dùng chung thư mục với voice thu sẵn (bẫy #74);
+  - `pendingVoice` dùng trước khi khai báo (bẫy #72); tải file lỗi trên phim mới rồi lưu lại tạo phim trùng; voice gửi sau video nguồn;
+  - Sheet: tên máy/tên phim bị đổi thành ngày (bẫy #73), thời lượng "2:60", dòng mới thừa hưởng chữ đậm, tab bị đổi tên lỗi khó hiểu; thư mục Drive tạo tay trùng tên;
+  - nút "Mở OneAI để đăng nhập" không làm gì khi Chrome OneAI đang chạy; Dừng không ngắt được lượt chuyển đổi OneAI; icon `table` không có; kiểm tra "cần kịch bản" chặn nhầm; phim tạo qua Telegram không có tên TW; trang phim chỉ báo thiếu Drive bằng toast.
+  - Thêm theo người dùng: danh sách TW lấy từ Sheet của quản lý (20 tên, đọc qua link công khai; mục 14 của 05).
+  Test 181/181, typecheck, build web.
