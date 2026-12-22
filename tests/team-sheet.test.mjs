@@ -167,3 +167,19 @@ test('phim: mã phim (uid) tạo khi thêm phim, không đổi khi sửa; phim c
   assert.match(u, /^[0-9a-f-]{36}$/);
   assert.equal(films.ensureUid(f.slug), u);
 });
+
+test('giọng OneAI: 3 nhóm (OneAI, Google, clone), chỉ lấy giọng tiếng Việt; phim lưu giọng đã chọn', async () => {
+  const oneai = await import('../tools/tts/oneai.mjs');
+  const list = oneai.normalizeVoices({
+    SystemVoices: [{ Id: 'a', NameVoice: 'Châu Anh', Gender: 0, Region: 'Miền Bắc', Domain: 'Hướng dẫn', Language: 'vi', TypeVoice: 'misa_hn_female_chauanh' }, { Id: 'e', NameVoice: 'Bella', Language: 'en' }],
+    GoogleVoices: [{ Id: 'g', NameVoice: 'Cố vấn chuyên nghiệp 1', Gender: 0, Language: 'vi', Styles: ['Tự nhiên'] }],
+    CloneVoices: [{ Id: 'c', Name: 'Thùy', Gender: 0, Language: 'Tiếng Việt', Region: 'Miền Bắc' }],
+  });
+  assert.deepEqual(list.map((v) => [v.id, v.group]), [['a', 'oneai'], ['g', 'google'], ['c', 'clone']]);
+  assert.equal(list[0].desc, 'Giọng nữ · Miền Bắc · Hướng dẫn');
+  const films = await import('../tools/films.mjs');
+  const f = films.create({ product: 'AMIS', title: 'Phim OneAI', voiceSource: 'oneai', oneaiVoice: { id: 'c', name: 'Thùy', group: 'clone', hack: 1 } });
+  assert.equal(f.voiceSource, 'oneai');
+  assert.deepEqual(f.oneaiVoice, { id: 'c', name: 'Thùy', group: 'clone', type: null });
+  assert.equal(films.create({ product: 'AMIS', title: 'Phim lạ', voiceSource: 'xyz' }).voiceSource, 'vieneu');
+});

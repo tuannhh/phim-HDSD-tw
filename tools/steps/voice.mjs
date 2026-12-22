@@ -8,12 +8,14 @@ import { settings, VIENEU_PY, pyEnv } from '../config.mjs';
 import * as voices from '../voices.mjs';
 import { speakable } from './script.mjs';
 import { voiceFromUpload } from './voice-upload.mjs';
+import { voiceFromOneai } from '../tts/oneai.mjs';
 import { lane } from '../jobs.mjs';
 
 export async function voice(slug, { log = console.log, signal } = {}) {
   const p = P(slug);
   const film = readJSON(p.film);
   if (film.voiceSource === 'upload') return voiceFromUpload(slug, { log }); // phim dùng voice thu sẵn: cắt file thu, không gọi VieNeu
+  if (film.voiceSource === 'oneai') return voiceFromOneai(slug, { log, signal }); // Beta 22/12: giọng AMIS OneAI
   const py = VIENEU_PY();
   if (!py || !exists(py)) throw new Error('Chưa cài VieNeu-TTS trên máy. Chạy setup.cmd, hoặc chỉ đường dẫn VieNeu ở trang Thiết lập.');
   const lines = speakable(slug);

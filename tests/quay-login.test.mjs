@@ -47,3 +47,21 @@ test('bấm Dừng trong lúc chờ: dừng ngay', async () => {
   setTimeout(() => ctrl.abort(), 20);
   await assert.rejects(untilLoggedIn(async () => page('https://misajsc.amis.vn/login/'), { interval: 5, signal: ctrl.signal }), (e) => e.aborted === true);
 });
+
+test('giữ phiên đăng nhập khi đóng Chrome/tắt máy: hồ sơ bật "Tiếp tục từ chỗ đã dừng", giữ thiết lập khác', async () => {
+  const { keepSession } = await import('../tools/quay/chrome.mjs');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'phim-prof-'));
+  try {
+    assert.equal(keepSession(prof), true);
+    const f = path.join(prof, 'Default', 'Preferences');
+    assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).session.restore_on_startup, 1);
+    fs.writeFileSync(f, JSON.stringify({ profile: { name: 'Quay' }, session: { restore_on_startup: 5, x: 1 } }));
+    keepSession(prof);
+    const p = JSON.parse(fs.readFileSync(f, 'utf8'));
+    assert.deepEqual([p.profile.name, p.session.restore_on_startup, p.session.x], ['Quay', 1, 1]);
+    assert.equal(keepSession(prof), false);
+  } finally { fs.rmSync(prof, { recursive: true, force: true }); }
+});

@@ -28,6 +28,7 @@ import * as voiceUpload from '../steps/voice-upload.mjs';
 import { perf, outName } from '../steps/render.mjs';
 import * as drive from './drive.mjs';
 import * as sheets from './sheets.mjs';
+import * as oneai from '../tts/oneai.mjs';
 import * as vimeo from './vimeo.mjs';
 import * as youtube from './youtube.mjs';
 import * as thumb from '../thumb.mjs';
@@ -288,6 +289,12 @@ on('PUT', '/api/films/:slug/script', async (req, q, m) => { const b = await body
 // Beta — quay tự động: mở Chrome quay (hồ sơ riêng của ứng dụng) tại link phần mềm để TW đăng nhập; AI quay xong thì
 // "Quay lại" xoá kịch bản thao tác + bản quay để lần Dựng phim sau AI dò đường lại từ đầu
 on('POST', '/api/quay/login', async (req) => quayStep.openLogin((await body(req)).url));
+// Beta 22/12 — giọng AMIS OneAI: mở trang tạo voice trong Chrome quay để TW đăng nhập; danh sách giọng (bản nhớ / hỏi lại trang)
+on('POST', '/api/oneai/login', () => oneai.openLogin());
+on('GET', '/api/oneai/voices', async (req, q) => {
+  if (q.get('fresh') !== '1') return { ...oneai.cachedVoices(), groups: oneai.GROUPS, url: oneai.ONEAI_TTS_URL };
+  return { ...(await oneai.voices({ timeoutMs: 3 * 60e3 })), groups: oneai.GROUPS, url: oneai.ONEAI_TTS_URL };
+});
 on('DELETE', '/api/films/:slug/quay', (req, q, m) => {
   films.get(m.slug);
   if (jobs.isRunning(m.slug)) throw new HttpError(409, 'Phim đang chạy việc — bấm Dừng trước.');

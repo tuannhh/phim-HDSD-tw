@@ -41,11 +41,26 @@ export async function running(profile) {
   return port && (await version(port)) ? port : null;
 }
 
+/** Beta 22/12: giữ phiên đăng nhập khi TW đóng Chrome quay hoặc tắt máy. Trang nào lưu đăng nhập bằng cookie "phiên"
+ *  (không có hạn) thì Chrome xoá khi đóng — trừ khi hồ sơ bật "Tiếp tục từ chỗ đã dừng" (restore_on_startup = 1).
+ *  Chỉ sửa khi Chrome của hồ sơ chưa chạy (Chrome ghi đè Preferences lúc thoát). */
+export function keepSession(profile) {
+  const f = path.join(profile, 'Default', 'Preferences');
+  let p = {};
+  try { p = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* hồ sơ mới */ }
+  if (p.session?.restore_on_startup === 1) return false;
+  p.session = { ...p.session, restore_on_startup: 1 };
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify(p));
+  return true;
+}
+
 /** mở Chrome với hồ sơ riêng (đang mở thì dùng lại), trả cổng CDP */
 export async function launch({ profile, url = 'about:blank' }) {
   const have = await running(profile);
   if (have) return { port: have, reused: true };
   fs.mkdirSync(profile, { recursive: true });
+  try { keepSession(profile); } catch { /* không ghi được thì vẫn mở */ }
   fs.rmSync(portFile(profile), { force: true });
   const args = [
     `--user-data-dir=${profile}`,

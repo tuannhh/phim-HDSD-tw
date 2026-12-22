@@ -204,3 +204,18 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
 - `publishDrive` ghi Sheet sau khi đẩy; lỗi ghi `publish.json` `sheet: { ok: false, error }` và nhật ký, lần đẩy sau thử lại. Sheets API chưa bật → `friendly()` báo người quản lý bật "Google Sheets API".
 - Thiết lập › Kết nối › Google Drive: "TW của máy này" (`settings.tw`, form thêm phim tự điền), link mở Sheet và thư mục chung.
 - Giới hạn: tài khoản chung nên ai cũng sửa được Sheet; chỉ phát hiện qua lịch sử phiên bản của Sheet và cột Máy tính.
+
+## 15. Giọng AMIS OneAI AI Studio — `tools/tts/oneai.mjs` (nhánh Beta 22/12, ĐANG LÀM)
+
+- Trang: tạo voice `https://misajsc.amis.vn/oneai/ai-studio/text-to-speech`, tạo video `…/oneai/ai-studio/generate-video`. Ô nhập ≤ 30 000 ký tự, chi phí 0,1 credit / 500 ký tự, nút "Chuyển đổi"; thiết lập giọng Google có Tốc độ, Phong cách.
+- Danh sách giọng: `POST /oneai/g1/api/business/v1/text-to-speech/voice-list/all`, body `{}`, header `Content-Type: application/json`, `DeviceName: Web`, `x-culture: vi`, xác thực bằng cookie → `SystemVoices` (giọng OneAI/MISA, `TypeVoice` vd `misa_hn_female_chauanh`), `GoogleVoices` (Gemini TTS, có `Styles`), `CloneVoices` (giọng clone của tài khoản: `Name`, `Status`). `normalizeVoices` chỉ lấy tiếng Việt, gom 3 nhóm `oneai` / `google` / `clone`; bản nhớ `data/oneai/voices.json`.
+- Mọi lệnh gọi API chạy trong trang (`callInPage`, fetch cùng nguồn) — ứng dụng không đọc/lưu cookie.
+- Chrome hồ sơ RIÊNG cho OneAI `data/chrome-oneai` (`PHIM_ONEAI_PROFILE`), tách khỏi Chrome quay vì Chrome quay đăng nhập tài khoản demo của sản phẩm. `openPage` dùng `waitLogin` (chờ đăng nhập ≤ 15 phút rồi tự về trang tạo voice).
+- Phim: `voiceSource: 'oneai'` + `oneaiVoice { id, name, group, type }`. API: `POST /api/oneai/login` (mở cửa sổ), `GET /api/oneai/voices[?fresh=1]`.
+- CHƯA xong: `voiceFromOneai` còn báo "chưa dựng xong" — cần thử một lần "Chuyển đổi" (được người dùng cho phép) để biết API/tệp âm thanh trả về, rồi ghép + cắt câu bằng `autoSplit`/`voiceFromUpload`.
+
+### Giữ phiên đăng nhập (Chrome quay và Chrome OneAI)
+
+- Ứng dụng không tự đóng Chrome; hồ sơ nằm trên ổ đĩa nên cookie có hạn giữ qua lần mở sau.
+- `chrome.keepSession(profile)` (gọi trong `launch` khi Chrome của hồ sơ chưa chạy) bật `session.restore_on_startup = 1` ("Tiếp tục từ chỗ đã dừng") → cookie "phiên" của AMIS/OneAI cũng còn sau khi đóng Chrome hoặc tắt máy. Phụ: mở lại Chrome sẽ khôi phục các cửa sổ cũ.
+- Phiên vẫn hết khi phía AMIS/OneAI tự hết hạn (máy chủ quyết định) hoặc TW đăng xuất / đổi tài khoản demo trong Chrome quay.

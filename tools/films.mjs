@@ -98,7 +98,12 @@ function clean(input, partial = false, kind = DEFAULT_KIND) {
     if (!['nu', 'nam'].includes(o.voice) && !voices.all().some((v) => v.id === o.voice)) throw bad('Giọng đọc không có trong danh sách.');
   }
   // nguồn lời đọc: 'vieneu' (mặc định, máy đọc) hoặc 'upload' (cắt từ voice TW thu sẵn — steps/voice-upload.mjs)
-  if (has('voiceSource')) o.voiceSource = input.voiceSource === 'upload' ? 'upload' : 'vieneu';
+  // Beta 22/12: 'oneai' = giọng AMIS OneAI AI Studio (tools/tts/oneai.mjs); oneaiVoice = giọng TW chọn (OneAI / Google / clone)
+  if (has('voiceSource')) o.voiceSource = ['upload', 'oneai'].includes(input.voiceSource) ? input.voiceSource : 'vieneu';
+  if (input.oneaiVoice !== undefined) {
+    const v = input.oneaiVoice;
+    o.oneaiVoice = v && typeof v === 'object' && v.id ? { id: str(v.id, 80), name: str(v.name, 120), group: ['oneai', 'google', 'clone'].includes(v.group) ? v.group : 'oneai', type: v.type ? str(v.type, 120) : null } : null;
+  }
   if (input.options !== undefined || !partial) {
     const x = input.options ?? {};
     o.options = {

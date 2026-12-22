@@ -16,7 +16,7 @@ import MSpinner from '../components/mds/MSpinner.vue';
 import MTooltip from '../components/mds/MTooltip.vue';
 import { useFormValidation, rules } from '../components/mds/useFormValidation.js';
 import { useToast } from '../components/mds/toast.js';
-import { get, post, put, del, upload, fmtBytes } from '../lib/api.js';
+import { get, post, put, del, upload, fmtBytes, fmtDate } from '../lib/api.js';
 import { store, loadMeta } from '../lib/store.js';
 import { GENDER } from '../lib/labels.js';
 import SampleButton from '../components/SampleButton.vue';
@@ -42,7 +42,8 @@ const form = reactive({
   kind: 'hdsd', // loại phim: chọn khi tạo, không đổi sau đó (tools/kinds.mjs) — mỗi loại một nhánh pipeline
   featureNote: '', // phim tính năng mới: release note / mô tả tính năng cho AI viết lời
   tw: '', // Beta 22/12: TW thực hiện (bắt buộc) — thư mục Drive chung + dòng Sheet tổng hợp
-  voiceSource: 'vieneu', // Beta 22/12: 'vieneu' | 'upload' (voice thu sẵn, tải ngay trên form)
+  voiceSource: 'vieneu', // Beta 22/12: 'vieneu' | 'upload' (voice thu sẵn, tải ngay trên form) | 'oneai' (AMIS OneAI)
+  oneaiVoice: null, // { id, name, group: oneai|google|clone, type }
   aiNote: '', // Beta 22/12: yêu cầu/góp ý cho AI ngay từ lần dựng đầu (tools/feedback.mjs aiNotePrompt)
   sourceMode: 'file', appUrl: '', // Beta: 'auto' = AI quay màn hình phần mềm tại appUrl (tools/steps/quay.mjs)
   product: '', title: '', sourcePath: '', sourceFile: '', scriptPath: '', scriptFile: '', scriptSheet: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
@@ -125,7 +126,32 @@ const sampleId = computed(() => meta.value?.defaults?.[form.voice] ?? form.voice
 const voiceSources = [
   { value: 'vieneu', label: 'Máy đọc (VieNeu)' },
   { value: 'upload', label: 'Voice thu sẵn (tải file lên)' },
+  { value: 'oneai', label: 'Giọng AMIS OneAI (đăng nhập tài khoản MISA)' },
 ];
+// Beta 22/12 — giọng OneAI: 3 nhóm như trang OneAI (giọng OneAI / Google / giọng clone của tài khoản)
+const oneai = ref({ voices: [], groups: {}, at: null });
+const oneaiGroup = ref('oneai');
+const oneaiBusy = ref('');
+const oneaiTabs = computed(() => ['oneai', 'google', 'clone'].map((k) => ({ key: k, label: `${oneai.value.groups?.[k] ?? k} (${oneai.value.voices.filter((v) => v.group === k).length})` })));
+const oneaiOptions = computed(() => oneai.value.voices.filter((v) => v.group === oneaiGroup.value).map((v) => ({ value: v.id, label: v.desc ? `${v.name} — ${v.desc}` : v.name })));
+const oneaiPick = computed({
+  get: () => form.oneaiVoice?.id ?? null,
+  set: (id) => { const v = oneai.value.voices.find((x) => x.id === id); form.oneaiVoice = v ? { id: v.id, name: v.name, group: v.group, type: v.type } : null; },
+});
+async function loadOneai(fresh = false) {
+  if (fresh) oneaiBusy.value = 'list';
+  try {
+    oneai.value = await get(`/api/oneai/voices${fresh ? '?fresh=1' : ''}`);
+    if (form.oneaiVoice?.group) oneaiGroup.value = form.oneaiVoice.group;
+    if (fresh) toast.success(`Đã lấy ${oneai.value.voices.length} giọng từ OneAI.`);
+  } catch (e) { if (fresh) toast.error(e.hint ? `${e.message} ${e.hint}` : e.message); } finally { oneaiBusy.value = ''; }
+}
+async function openOneai() {
+  oneaiBusy.value = 'login';
+  try { await post('/api/oneai/login', {}); toast.success('Đã mở trang tạo voice OneAI trong cửa sổ Chrome OneAI. Đăng nhập tài khoản MISA ở cửa sổ đó, rồi bấm "Lấy danh sách giọng".'); }
+  catch (e) { toast.error(e.message); } finally { oneaiBusy.value = ''; }
+}
+watch(() => form.voiceSource, (s) => { if (s === 'oneai' && !oneai.value.at) loadOneai(); });
 const voiceErr = ref('');
 const voiceItems = computed(() => (pendingVoice.value ? [{ id: 'v', name: pendingVoice.value.name, size: pendingVoice.value.size, status: 'done' }]
   : detail.value?.voiceUpload ? [{ id: 'v0', name: detail.value.voiceUpload.name, size: detail.value.voiceUpload.size ?? 0, status: 'done' }] : []));
@@ -133,6 +159,7 @@ const voiceItems = computed(() => (pendingVoice.value ? [{ id: 'v', name: pendin
 const hasTwScript = () => !!(form.scriptText.trim() || form.scriptPath.trim() || form.scriptFile.trim() || pendingScripts.value.length || uploadedScripts.value.length || detail.value?.lines?.length);
 function voiceError() {
   voiceErr.value = '';
+  if (form.voiceSource === 'oneai') { if (!form.oneaiVoice) voiceErr.value = 'Chọn giọng OneAI (bấm "Lấy danh sách giọng" nếu danh sách trống).'; return !!voiceErr.value; }
   if (form.voiceSource !== 'upload') return false;
   if (!pendingVoice.value && !detail.value?.voiceUpload) voiceErr.value = 'Chọn file voice thu sẵn (mp3, wav, m4a…), hoặc chuyển về Máy đọc (VieNeu).';
   else if (!hasTwScript()) voiceErr.value = 'Voice thu sẵn cần kịch bản đúng như lời đã thu: dán kịch bản, tải file hoặc nhập đường dẫn ở mục Kịch bản.';
@@ -242,7 +269,7 @@ function fill(d) {
   Object.assign(form, {
     tw: f.tw ?? '', kind: f.kind ?? 'hdsd', featureNote: f.featureNote ?? '', aiNote: f.aiNote ?? '', sourceMode: f.sourceMode === 'auto' ? 'auto' : 'file', appUrl: f.appUrl ?? '',
     product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
-    scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu', voiceSource: f.voiceSource === 'upload' ? 'upload' : 'vieneu',
+    scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu', voiceSource: ['upload', 'oneai'].includes(f.voiceSource) ? f.voiceSource : 'vieneu', oneaiVoice: f.oneaiVoice ?? null,
     options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: maskOf(f) }, // phim cũ: loại che mới lấy theo lựa chọn cũ (tools/mask.mjs cleanMask)
     publish: { ...PUBLISH0, ...f.publish, thumbMode: d.thumbMode || 'intro', thumbAt: f.publish?.thumbAt || 3 },
   });
@@ -805,6 +832,28 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
             <MUpload :model-value="voiceItems" accept=".mp3,.wav,.m4a,.flac,.ogg,.aac" :multiple="false" :maxSizeMB="2048" label="Kéo thả file voice đã thu (mp3, wav, m4a…), đọc đủ cả kịch bản trong một file" @select-files="pickVoice" @oversized="(f) => tooBig(f, 2048)" @remove="pendingVoice = null" />
             <p v-if="voiceErr" class="text-[var(--mds-text-danger)]" role="alert">{{ voiceErr }}</p>
             <p class="field-hint">Ứng dụng chuẩn âm lượng rồi tự cắt file thành từng câu theo kịch bản (dựa vào chỗ nghỉ giữa các câu), nên cần kịch bản đúng như lời đã thu và nghỉ rõ giữa các câu. Dựng xong, nghe lại và chỉnh điểm cắt ở tab Kịch bản và giọng của phim.</p>
+          </div>
+          <div v-else-if="form.voiceSource === 'oneai'" class="flex flex-col gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <MButton variant="secondary" :loading="oneaiBusy === 'login'" @click="openOneai">
+                <template #icon><MIcon name="login" :size="16" /></template>
+                Mở OneAI để đăng nhập
+              </MButton>
+              <MButton variant="secondary" :loading="oneaiBusy === 'list'" :disabled="!!oneaiBusy" @click="loadOneai(true)">
+                <template #icon><MIcon name="refresh" :size="16" /></template>
+                Lấy danh sách giọng
+              </MButton>
+              <span v-if="oneai.at" class="text-[var(--mds-text-secondary)]">Cập nhật {{ fmtDate(oneai.at) }}</span>
+            </div>
+            <template v-if="oneai.voices.length">
+              <MTabs v-model="oneaiGroup" :tabs="oneaiTabs" variant="pill" />
+              <div class="w-[560px] max-w-full">
+                <MCombobox v-model="oneaiPick" :options="oneaiOptions" :placeholder="oneaiGroup === 'clone' ? 'Chọn giọng clone của tài khoản OneAI' : 'Chọn giọng đọc'" />
+              </div>
+            </template>
+            <p v-else-if="form.oneaiVoice" class="field-hint">Đang chọn: {{ form.oneaiVoice.name }}. Bấm "Lấy danh sách giọng" để đổi giọng khác.</p>
+            <p v-if="voiceErr" class="text-[var(--mds-text-danger)]" role="alert">{{ voiceErr }}</p>
+            <p class="field-hint">Ứng dụng mở trang tạo voice của OneAI ({{ oneai.url || 'misajsc.amis.vn/oneai/ai-studio/text-to-speech' }}) trong một cửa sổ Chrome riêng cho OneAI (tách khỏi Chrome quay dùng tài khoản demo, nên đổi tài khoản demo không mất phiên OneAI). Chưa đăng nhập thì ứng dụng chờ TW đăng nhập tài khoản MISA trong cửa sổ đó, xong tự về trang tạo voice. Đăng nhập một lần dùng cho các phim sau, kể cả khi đóng Chrome hay tắt máy, tới khi OneAI tự hết phiên. Lời đọc tính credit OneAI của tài khoản đăng nhập.</p>
           </div>
           <template v-else>
             <MRadioGroup v-model="voiceMode" :options="voiceModes" />
