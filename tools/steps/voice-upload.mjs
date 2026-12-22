@@ -229,7 +229,7 @@ export function remove(slug) { fs.rmSync(dirOf(slug), { recursive: true, force: 
 export async function voiceFromUpload(slug, { log = console.log } = {}) {
   const p = P(slug), f = files(slug);
   let s = readJSON(f.split, null);
-  if (!s || !exists(f.rec)) throw bad('Phim chọn "Voice thu sẵn" nhưng chưa tải file thu. Tải file ở tab Kịch bản và giọng, hoặc chuyển lại giọng VieNeu.');
+  if (!s || !exists(f.rec)) throw bad('Phim chọn "Voice thu sẵn" nhưng chưa tải file thu. Tải file ở mục Giọng đọc (Sửa thông tin phim) hoặc tab Kịch bản và giọng, hoặc chuyển lại giọng VieNeu.');
   const lines = speakable(slug);
   if (!lines.length) throw bad('Chưa có kịch bản.');
   if (lines.map((l) => l.id).join(',') !== s.cuts.map((c) => c.id).join(',')) {

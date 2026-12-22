@@ -66,3 +66,30 @@ test('một câu → không cần cắt', () => {
   const { pcm } = build([8]);
   assert.deepEqual(vu.chooseCuts(vu.findGaps(vu.frameDb(pcm)), [8]), []);
 });
+
+// Beta 22/12: TW tải voice ngay lúc tạo phim (chưa có kịch bản) → lưu file, chưa cắt; bước lời đọc tự cắt khi đã có kịch bản
+function wavBytes(pcm) {
+  const b = Buffer.alloc(44 + pcm.length * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + pcm.length * 2, 4); b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(R, 24); b.writeUInt32LE(R * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36); b.writeUInt32LE(pcm.length * 2, 40);
+  for (let i = 0; i < pcm.length; i++) b.writeInt16LE(pcm[i], 44 + i * 2);
+  return b;
+}
+test('tải voice trước khi có kịch bản: chỉ lưu file, dựng thì tự cắt theo kịch bản', async () => {
+  const films = await import('../tools/films.mjs');
+  const { P, writeJSON, readJSON } = await import('../tools/lib.mjs');
+  const f = films.create({ product: 'AMIS', title: 'Voice tải lúc tạo phim', voiceSource: 'upload' });
+  assert.equal(f.voiceSource, 'upload');
+  const { pcm } = build([10, 14, 8]);
+  const src = path.join(tmp, 'thu.wav');
+  fs.writeFileSync(src, wavBytes(pcm));
+  const r = await vu.ingestRecording(f.slug, src, { name: 'thu.wav' });
+  assert.equal(r.warning, undefined);
+  assert.equal(vu.info(f.slug).cuts.length, 0); // chưa có kịch bản → chưa cắt
+  writeJSON(P(f.slug).script, { lines: [{ id: 's1', text: 'Câu một có mười tiếng để thử cắt voice nhé.' }, { id: 's2', text: 'Câu hai dài hơn một chút, có cả dấu phẩy ở giữa câu.' }, { id: 's3', text: 'Câu ba kết thúc phim thử.' }] });
+  await vu.voiceFromUpload(f.slug, { log: () => {} });
+  const man = readJSON(path.join(P(f.slug).voice, 'manifest.json'));
+  assert.deepEqual(man.lines.map((x) => x.id), ['s1', 's2', 's3']);
+  assert.ok(man.lines.every((x) => x.duration > 1));
+});

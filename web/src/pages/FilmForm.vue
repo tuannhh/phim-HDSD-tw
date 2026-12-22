@@ -41,6 +41,7 @@ const PUBLISH0 = { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription:
 const form = reactive({
   kind: 'hdsd', // loại phim: chọn khi tạo, không đổi sau đó (tools/kinds.mjs) — mỗi loại một nhánh pipeline
   featureNote: '', // phim tính năng mới: release note / mô tả tính năng cho AI viết lời
+  voiceSource: 'vieneu', // Beta 22/12: 'vieneu' | 'upload' (voice thu sẵn, tải ngay trên form)
   aiNote: '', // Beta 22/12: yêu cầu/góp ý cho AI ngay từ lần dựng đầu (tools/feedback.mjs aiNotePrompt)
   sourceMode: 'file', appUrl: '', // Beta: 'auto' = AI quay màn hình phần mềm tại appUrl (tools/steps/quay.mjs)
   product: '', title: '', sourcePath: '', sourceFile: '', scriptPath: '', scriptFile: '', scriptSheet: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
@@ -118,6 +119,26 @@ const voiceModes = computed(() => [
 ]);
 const sampleId = computed(() => meta.value?.defaults?.[form.voice] ?? form.voice);
 
+// Beta 22/12 — nguồn lời đọc ngay trên form: VieNeu (máy đọc) hoặc voice TW thu sẵn (cắt theo câu kịch bản, steps/voice-upload.mjs)
+const voiceSources = [
+  { value: 'vieneu', label: 'Máy đọc (VieNeu)' },
+  { value: 'upload', label: 'Voice thu sẵn (tải file lên)' },
+];
+const voiceErr = ref('');
+const voiceItems = computed(() => (pendingVoice.value ? [{ id: 'v', name: pendingVoice.value.name, size: pendingVoice.value.size, status: 'done' }]
+  : detail.value?.voiceUpload ? [{ id: 'v0', name: detail.value.voiceUpload.name, size: detail.value.voiceUpload.size ?? 0, status: 'done' }] : []));
+/** voice thu sẵn cắt theo câu kịch bản → cần kịch bản TW (đúng lời đã thu) hoặc phim đã có kịch bản */
+const hasTwScript = () => !!(form.scriptText.trim() || form.scriptPath.trim() || form.scriptFile.trim() || pendingScripts.value.length || uploadedScripts.value.length || detail.value?.lines?.length);
+function voiceError() {
+  voiceErr.value = '';
+  if (form.voiceSource !== 'upload') return false;
+  if (!pendingVoice.value && !detail.value?.voiceUpload) voiceErr.value = 'Chọn file voice thu sẵn (mp3, wav, m4a…), hoặc chuyển về Máy đọc (VieNeu).';
+  else if (!hasTwScript()) voiceErr.value = 'Voice thu sẵn cần kịch bản đúng như lời đã thu: dán kịch bản, tải file hoặc nhập đường dẫn ở mục Kịch bản.';
+  return !!voiceErr.value;
+}
+watch(() => [form.voiceSource, pendingVoice.value], () => { if (voiceErr.value) voiceError(); });
+const pickVoice = (files) => { pendingVoice.value = files[0]; voiceErr.value = ''; };
+
 // nguồn quay: 3 cách như phần kịch bản; đường dẫn máy và link Drive cùng ghi vào form.sourcePath
 const sourceTab = ref('upload');
 const sourceTabs = computed(() => [{ key: 'upload', label: feature.value ? 'Tải video, ảnh lên' : 'Tải video lên' }, { key: 'path', label: 'Đường dẫn trên máy' }, { key: 'drive', label: 'Link Google Drive' }]);
@@ -144,6 +165,7 @@ const pendingScripts = ref([]); // File chờ tải lên (phim mới)
 const pendingSources = ref([]);
 const pendingLogo = ref(null);
 const pendingMusic = ref(null);
+const pendingVoice = ref(null); // Beta 22/12: file voice thu sẵn chọn trên form, gửi sau khi lưu (POST /voice-upload)
 const uploadingList = ref([]); // [{id, name, size, status, progress}]
 
 const uploads = computed(() => detail.value?.uploads ?? []);
@@ -218,7 +240,7 @@ function fill(d) {
   Object.assign(form, {
     kind: f.kind ?? 'hdsd', featureNote: f.featureNote ?? '', aiNote: f.aiNote ?? '', sourceMode: f.sourceMode === 'auto' ? 'auto' : 'file', appUrl: f.appUrl ?? '',
     product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
-    scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu',
+    scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu', voiceSource: f.voiceSource === 'upload' ? 'upload' : 'vieneu',
     options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: maskOf(f) }, // phim cũ: loại che mới lấy theo lựa chọn cũ (tools/mask.mjs cleanMask)
     publish: { ...PUBLISH0, ...f.publish, thumbMode: d.thumbMode || 'intro', thumbAt: f.publish?.thumbAt || 3 },
   });
@@ -306,18 +328,23 @@ async function sendFiles(slug) {
     ...pendingScripts.value.map((f) => ['script', f]),
     ...(pendingLogo.value ? [['logo', pendingLogo.value]] : []),
     ...(pendingMusic.value ? [['music', pendingMusic.value]] : []),
+    ...(pendingVoice.value && form.voiceSource === 'upload' ? [['voice', pendingVoice.value]] : []),
     ...(pendingThumb.value && form.publish.thumbMode === 'upload' ? [['thumb', pendingThumb.value]] : []),
   ];
   for (const [kind, f] of jobs) {
     const item = reactive({ id: `up:${kind}:${f.name}`, kind, name: f.name, size: f.size, status: 'uploading', progress: 0 });
     uploadingList.value.push(item);
     try {
-      const url = kind === 'thumb' ? `/api/films/${slug}/thumbnail?name=${encodeURIComponent(f.name)}` : `/api/films/${slug}/upload?kind=${kind}&name=${encodeURIComponent(f.name)}`;
-      detail.value = await upload(url, f, (p) => { item.progress = p; });
+      const url = kind === 'thumb' ? `/api/films/${slug}/thumbnail?name=${encodeURIComponent(f.name)}`
+        : kind === 'voice' ? `/api/films/${slug}/voice-upload?name=${encodeURIComponent(f.name)}`
+        : `/api/films/${slug}/upload?kind=${kind}&name=${encodeURIComponent(f.name)}`;
+      const r = await upload(url, f, (p) => { item.progress = p; });
+      if (r?.warning) toast.warning(r.warning);
+      detail.value = r;
       item.status = 'done';
     } catch (e) { item.status = 'error'; item.errorMessage = e.message; throw e; }
   }
-  pendingSources.value = []; pendingScripts.value = []; pendingLogo.value = null; pendingMusic.value = null; pendingThumb.value = null;
+  pendingSources.value = []; pendingScripts.value = []; pendingLogo.value = null; pendingMusic.value = null; pendingThumb.value = null; pendingVoice.value = null;
   uploadingList.value = [];
 }
 
@@ -328,6 +355,7 @@ async function save(next = 'detail') {
     if (errors.scriptPath || errors.scriptFile) scriptTab.value = 'path';
     return;
   }
+  if (voiceError()) { document.querySelector('[data-field="voiceSource"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
   // kịch bản AI viết từ trang help đã sửa trên form: lưu cùng lúc (bấm sinh lại thì AI ghi đè, không cần lưu)
   const saveDraft = next !== 'script' && helpDirty.value;
   if (saveDraft && !helpLines.value.length) {
@@ -473,7 +501,7 @@ watch(() => store.jobTick, () => { if (syncingLogos.value) { syncingLogos.value 
 const snap = () => JSON.stringify([payload(), resetLogo.value]);
 const baseline = ref(null); // ảnh chụp form lúc vừa mở/vừa lưu
 async function markClean() { await nextTick(); await nextTick(); baseline.value = snap(); }
-const pendingFiles = computed(() => pendingSources.value.length + pendingScripts.value.length + [pendingLogo.value, pendingMusic.value, pendingThumb.value].filter(Boolean).length);
+const pendingFiles = computed(() => pendingSources.value.length + pendingScripts.value.length + [pendingLogo.value, pendingMusic.value, pendingThumb.value, pendingVoice.value].filter(Boolean).length);
 const dirty = computed(() => baseline.value !== null && (snap() !== baseline.value || pendingFiles.value > 0 || helpDirty.value));
 const leaveTo = ref(null);
 let leaving = false; // đã lưu xong hoặc chọn Không lưu: cho đi
@@ -753,14 +781,25 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
               Clone giọng mới
             </MButton>
           </div>
-          <MRadioGroup v-model="voiceMode" :options="voiceModes" />
-          <div class="mt-3 flex items-start gap-2">
-            <div v-if="voiceMode === 'other'" class="w-[440px]">
-              <MCombobox v-model="voicePick" :options="voiceOptions" placeholder="Chọn giọng VieNeu hoặc giọng đã clone" />
-            </div>
-            <SampleButton :voice-id="sampleId" />
+          <div class="mb-4" data-field="voiceSource">
+            <label class="field-label">Lời đọc lấy từ</label>
+            <MRadioGroup v-model="form.voiceSource" :options="voiceSources" />
           </div>
-          <SampleHint :voice-id="sampleId" />
+          <div v-if="form.voiceSource === 'upload'" class="flex flex-col gap-2">
+            <MUpload :model-value="voiceItems" accept=".mp3,.wav,.m4a,.flac,.ogg,.aac" :multiple="false" :maxSizeMB="2048" label="Kéo thả file voice đã thu (mp3, wav, m4a…), đọc đủ cả kịch bản trong một file" @select-files="pickVoice" @oversized="(f) => tooBig(f, 2048)" @remove="pendingVoice = null" />
+            <p v-if="voiceErr" class="text-[var(--mds-text-danger)]" role="alert">{{ voiceErr }}</p>
+            <p class="field-hint">Ứng dụng chuẩn âm lượng rồi tự cắt file thành từng câu theo kịch bản (dựa vào chỗ nghỉ giữa các câu), nên cần kịch bản đúng như lời đã thu và nghỉ rõ giữa các câu. Dựng xong, nghe lại và chỉnh điểm cắt ở tab Kịch bản và giọng của phim.</p>
+          </div>
+          <template v-else>
+            <MRadioGroup v-model="voiceMode" :options="voiceModes" />
+            <div class="mt-3 flex items-start gap-2">
+              <div v-if="voiceMode === 'other'" class="w-[440px]">
+                <MCombobox v-model="voicePick" :options="voiceOptions" placeholder="Chọn giọng VieNeu hoặc giọng đã clone" />
+              </div>
+              <SampleButton :voice-id="sampleId" />
+            </div>
+            <SampleHint :voice-id="sampleId" />
+          </template>
           <p class="field-hint">Đọc tiếng Việt theo quy tắc của TW (anh/chị, tên tiếng Anh, viết tắt…). Từ hay đọc sai ghi ở trang <a href="#/tu-dien" class="text-[var(--mds-text-link-brand)] hover:underline">Từ điển</a> (dùng chung mọi phim); cách đọc riêng của phim sửa ở tab Kịch bản.</p>
         </section>
 
