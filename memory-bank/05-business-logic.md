@@ -212,7 +212,13 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
 - Mọi lệnh gọi API chạy trong trang (`callInPage`, fetch cùng nguồn) — ứng dụng không đọc/lưu cookie.
 - Chrome hồ sơ RIÊNG cho OneAI `data/chrome-oneai` (`PHIM_ONEAI_PROFILE`), tách khỏi Chrome quay vì Chrome quay đăng nhập tài khoản demo của sản phẩm. `openPage` dùng `waitLogin` (chờ đăng nhập ≤ 15 phút rồi tự về trang tạo voice).
 - Phim: `voiceSource: 'oneai'` + `oneaiVoice { id, name, group, type }`. API: `POST /api/oneai/login` (mở cửa sổ), `GET /api/oneai/voices[?fresh=1]`.
-- CHƯA xong: `voiceFromOneai` còn báo "chưa dựng xong" — cần thử một lần "Chuyển đổi" (được người dùng cho phép) để biết API/tệp âm thanh trả về, rồi ghép + cắt câu bằng `autoSplit`/`voiceFromUpload`.
+- Sinh lời đọc (`voiceFromOneai`, đã thử thật 22/12: giọng Google, 17 ký tự = 0,1 credit):
+  1. `POST /oneai/g1/api/business/v1/conversation` `{Title, FeatureType: 10}` → `Data` = mã hội thoại (hiện ở Lịch sử OneAI);
+  2. `POST /oneai/g1/api/chat/v1/text-to-speech/convert-single/<mã>` — body theo nhóm (`convertBody`): Google `{VoiceType: TypeVoice, VoiceSource:'google', SpeedLevel:2, StyleName:'Tự nhiên', UseStreaming:true}` → trả thẳng MP3; clone `{VoiceSource:'clone', CloneVoiceId, VoiceType: id}` → MP3 (stream); OneAI `{VoiceType: TypeVoice, VoiceSource:'system'}` → JSON (CHƯA thử thật). Lỗi hết credit: chữ `QuotaExceeded` trong thân trả về;
+  3. `GET …/business/v1/message/by-conversation/new/<mã>?maxMessages=3` → câu trả lời bot `MessageContent = "<id>.mp3"`;
+  4. `GET /oneai/g1/api/file/v1/files/audio/stream-v2/<id>.mp3?temp=false` → MP3 (đưa về Node bằng base64 qua CDP).
+- Kịch bản chia khối ≤ 4 000 ký tự, mỗi câu một dòng (xuống dòng = nghỉ 0,6 giây); nhiều khối thì ghép bằng ffmpeg (chèn 0,6 giây lặng), rồi `ingestRecording` + `voiceFromUpload` cắt theo câu như voice thu sẵn (`voice-upload/`, đánh dấu `oneai.json` = hash giọng + khối). Kịch bản và giọng không đổi → dùng lại, không tốn credit; sửa một câu → chuyển đổi lại cả kịch bản.
+- CHƯA thử thật: giọng OneAI (system), giọng clone, dựng trọn một phim với Chrome OneAI.
 
 ### Giữ phiên đăng nhập (Chrome quay và Chrome OneAI)
 

@@ -252,7 +252,7 @@ function resetVoice() {
   srcPick.value = d.value?.film?.voiceSource === 'upload' ? 'upload' : 'vieneu';
 }
 // chọn giọng VieNeu khác giọng đã lưu (hoặc chuyển từ voice thu sẵn về VieNeu) mà chưa bấm Lưu
-const voiceDirty = computed(() => !!film.value && srcPick.value === 'vieneu' && (voicePick.value !== (film.value.voice ?? 'nu') || film.value.voiceSource === 'upload'));
+const voiceDirty = computed(() => !!film.value && srcPick.value === 'vieneu' && (voicePick.value !== (film.value.voice ?? 'nu') || (film.value.voiceSource ?? 'vieneu') !== 'vieneu'));
 const savingVoice = ref(false);
 async function saveVoice(quiet = false) {
   savingVoice.value = true;
@@ -458,7 +458,7 @@ async function pushYoutube() {
                   <dt class="text-[var(--mds-text-secondary)]">Thời lượng</dt><dd>{{ fmtTime(st.duration) || '—' }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Dựng lúc</dt><dd>{{ fmtDate(st.renderedAt) || '—' }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Thời gian render</dt><dd>{{ st.renderSeconds ? `${Math.floor(st.renderSeconds / 60)} phút ${st.renderSeconds % 60} giây` : '—' }}</dd>
-                  <dt class="text-[var(--mds-text-secondary)]">Giọng đọc</dt><dd>{{ film.voiceSource === 'upload' ? `Voice thu sẵn${d.voiceUpload ? ` (${d.voiceUpload.name})` : ''}` : voiceLabel(film.voice) }}</dd>
+                  <dt class="text-[var(--mds-text-secondary)]">Giọng đọc</dt><dd>{{ film.voiceSource === 'upload' ? `Voice thu sẵn${d.voiceUpload ? ` (${d.voiceUpload.name})` : ''}` : film.voiceSource === 'oneai' ? `OneAI – ${film.oneaiVoice?.name ?? 'chưa chọn giọng'}` : voiceLabel(film.voice) }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Kích thước</dt><dd>{{ store.meta?.sizes?.[film.size] ?? film.size }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Nguồn</dt><dd v-if="film.sourceMode === 'auto'" class="break-all">AI quay tự động · {{ film.appUrl || 'chưa nhập link phần mềm' }}</dd><dd v-else class="break-all">{{ film.sourcePath || (d.uploads.length ? `${d.uploads.length} file tải lên` : '—') }}<template v-if="film.sourcePath"> · {{ film.sourceFile || 'tất cả video' }}</template></dd>
                   <template v-if="film.video?.parts"><dt class="text-[var(--mds-text-secondary)]">Video ghép</dt><dd class="break-all">{{ film.video.parts.map((x) => x.name).join(' → ') }}</dd></template>
@@ -525,6 +525,7 @@ async function pushYoutube() {
                 </div>
                 <SampleHint :voice-id="sampleId" />
                 <p v-if="film.voiceSource === 'upload'" class="mt-2 text-[var(--mds-text-secondary)]">Phim đang dùng voice thu sẵn. Chọn giọng VieNeu rồi bấm Lưu để chuyển lại; file thu vẫn được giữ.</p>
+                <p v-else-if="film.voiceSource === 'oneai'" class="mt-2 text-[var(--mds-text-secondary)]">Phim đang dùng giọng AMIS OneAI: {{ film.oneaiVoice?.name ?? 'chưa chọn giọng' }}. Đổi giọng OneAI ở Sửa thông tin phim › Giọng đọc. Sửa lời rồi dựng lại thì ứng dụng chuyển đổi lại cả kịch bản (tính credit OneAI); kịch bản không đổi thì dùng lại bản cũ. Chọn giọng VieNeu rồi bấm Lưu để chuyển về giọng máy.</p>
               </template>
               <VoiceUploadPanel v-else ref="uploadPanel" :slug="slug" :detail="d" :busy="busy" @update:detail="(x) => setDetail(x, { lines: linesDirty, pron: pronDirty })" @apply="savedUpload" />
             </section>

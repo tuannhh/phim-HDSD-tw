@@ -88,7 +88,116 @@ export async function openLogin() {
   return { opened: true, reused: !!r.reused, url: ONEAI_TTS_URL };
 }
 
-/** bước lời đọc bằng OneAI — chờ thử một lần chuyển đổi thật trên trang để biết cách trang trả file âm thanh */
-export async function voiceFromOneai() {
-  throw bad('Lời đọc bằng OneAI chưa dựng xong ở bản Beta này (đang chờ thử chuyển đổi trên trang OneAI). Tạm thời chọn Máy đọc (VieNeu) hoặc Voice thu sẵn.');
+// ───── sinh lời đọc (đã thử thật 22/12 với giọng Google "Cố vấn chuyên nghiệp 1", 17 ký tự = 0,1 credit):
+// 1) POST business/v1/conversation {Title, FeatureType: 10} → Data = mã hội thoại (mỗi lần chuyển đổi một hội thoại, hiện ở Lịch sử OneAI)
+// 2) POST chat/v1/text-to-speech/convert-single/<mã> — giọng Google/clone trả thẳng MP3 (stream), giọng OneAI trả JSON
+// 3) GET business/v1/message/by-conversation/new/<mã> → câu trả lời của bot: MessageContent = "<id>.mp3"
+// 4) GET file/v1/files/audio/stream-v2/<id>.mp3 → MP3 đầy đủ
+const PT = { '.': 0.6, ',': 0.25, ';': 0.25, n: 0.6 }; // khoảng nghỉ theo dấu câu, như mặc định của trang
+export const MAX_BLOCK = 4000; // mỗi lần chuyển đổi ≤ 4 000 ký tự (trang cho tới 30 000) — file trả về qua CDP nhỏ, lỗi giữa chừng mất ít
+
+/** chia các câu thành khối ≤ max ký tự, mỗi câu một dòng (xuống dòng = nghỉ 0,6 giây → dễ cắt theo câu) */
+export function blocks(lines, max = MAX_BLOCK) {
+  const out = [];
+  let cur = [];
+  let n = 0;
+  for (const l of lines) {
+    const t = String(l).replace(/\s+/g, ' ').trim();
+    if (!t) continue;
+    if (cur.length && n + t.length + 1 > max) { out.push(cur.join('\n')); cur = []; n = 0; }
+    cur.push(t); n += t.length + 1;
+  }
+  if (cur.length) out.push(cur.join('\n'));
+  return out;
+}
+
+/** nội dung gửi convert-single theo nhóm giọng (đúng như trang OneAI gửi) */
+export function convertBody(voice, text, title) {
+  const base = { Text: text, Speed: 1, Language: 'vi', PunctuationTiming: PT, AutoSetConversationTitle: false, ConversationTitle: title };
+  if (voice.group === 'google') return { ...base, VoiceType: voice.type, VoiceSource: 'google', SpeedLevel: 2, StyleName: 'Tự nhiên', UseStreaming: true };
+  if (voice.group === 'clone') return { ...base, VoiceType: voice.id, VoiceSource: 'clone', CloneVoiceId: voice.id };
+  return { ...base, VoiceType: voice.type, VoiceSource: 'system' };
+}
+
+const CONVERT = (body, title) => `(async () => {
+  const H = { 'Content-Type': 'application/json', DeviceName: 'Web', 'x-culture': 'vi' };
+  const api = (p, o = {}) => fetch('/oneai/g1/api' + p, { credentials: 'include', headers: H, ...o });
+  const c = await api('/business/v1/conversation', { method: 'POST', body: JSON.stringify({ Title: ${JSON.stringify(title)}, FeatureType: 10 }) });
+  if (c.status === 401 || c.status === 403) return { login: true };
+  const cid = (await c.json().catch(() => ({}))).Data;
+  if (!cid) return { err: 'Không tạo được phiên chuyển đổi (HTTP ' + c.status + ').' };
+  const r = await api('/chat/v1/text-to-speech/convert-single/' + cid, { method: 'POST', body: ${JSON.stringify(JSON.stringify(body))} });
+  const ct = r.headers.get('content-type') || '';
+  const raw = ct.includes('json') || !r.ok ? await r.text() : (await r.arrayBuffer(), '');
+  if (r.status === 401 || r.status === 403) return { login: true };
+  if (/QuotaExceeded/.test(raw)) return { quota: true };
+  if (!r.ok) return { err: 'OneAI trả lỗi ' + r.status + ': ' + raw.slice(0, 200) };
+  let file = null;
+  for (let i = 0; i < 90 && !file; i++) {
+    const m = await api('/business/v1/message/by-conversation/new/' + cid + '?maxMessages=3').then((x) => x.json()).catch(() => null);
+    for (const q of m?.Data?.Item2 ?? []) for (const a of q.AnswerMessages ?? []) if (/\\.(mp3|wav|m4a)$/i.test(a.MessageContent ?? '')) file = a.MessageContent;
+    if (!file) await new Promise((ok) => setTimeout(ok, 2000));
+  }
+  if (!file) return { err: 'OneAI chưa trả file âm thanh sau 3 phút.', cid };
+  const a = await fetch('/oneai/g1/api/file/v1/files/audio/stream-v2/' + file + '?temp=false', { credentials: 'include' });
+  if (!a.ok) return { err: 'Không tải được file âm thanh (HTTP ' + a.status + ').', cid };
+  const blob = await a.blob();
+  const b64 = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+  return { cid, file, b64 };
+})()`;
+
+/** bước lời đọc bằng OneAI: chuyển cả kịch bản (theo khối), ghép, rồi cắt theo câu như voice thu sẵn.
+ *  Kịch bản và giọng không đổi so với lần trước → dùng lại bản cũ, không tốn thêm credit. */
+export async function voiceFromOneai(slug, { log = console.log, signal } = {}) {
+  const { P, readJSON, writeJSON, exists, mustRun } = await import('../lib.mjs');
+  const { speakable } = await import('../steps/script.mjs');
+  const up = await import('../steps/voice-upload.mjs');
+  const crypto = await import('node:crypto');
+  const film = readJSON(P(slug).film);
+  const v = film.oneaiVoice;
+  if (!v?.id) throw bad('Phim chọn giọng OneAI nhưng chưa chọn giọng — vào Sửa thông tin phim › Giọng đọc, bấm "Lấy danh sách giọng" rồi chọn.');
+  if (v.group !== 'clone' && !v.type) throw bad('Giọng OneAI đã chọn thiếu mã giọng — bấm "Lấy danh sách giọng" rồi chọn lại.');
+  const lines = speakable(slug);
+  if (!lines.length) throw bad('Chưa có kịch bản.');
+  const parts = blocks(lines.map((l) => l.say));
+  const hash = crypto.createHash('sha1').update(JSON.stringify([v.id, v.group, parts])).digest('hex').slice(0, 16);
+  const d = up.dirOf(slug);
+  const mark = path.join(d, 'oneai.json');
+  const prev = readJSON(mark, null);
+  if (prev?.hash === hash && exists(path.join(d, 'rec.wav'))) {
+    log(`Lời đọc OneAI (giọng ${v.name}): kịch bản không đổi → dùng lại bản đã tạo.`);
+    return up.voiceFromUpload(slug, { log });
+  }
+  const chars = parts.reduce((n, t) => n + t.length, 0);
+  log(`Lời đọc OneAI: giọng ${v.name} (${GROUPS[v.group] ?? v.group}), ${lines.length} câu, ${chars} ký tự, ${parts.length} lần chuyển đổi — khoảng ${(Math.ceil(chars / 500) * 0.1).toFixed(1)} credit.`);
+  const { cdp } = await openPage({ log, signal });
+  const tmp = path.join(d, 'oneai-tmp');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(tmp, { recursive: true });
+  const files = [];
+  try {
+    for (const [i, text] of parts.entries()) {
+      if (signal?.aborted) throw Object.assign(new Error('Đã dừng'), { aborted: true });
+      const title = `TW Film Agent – ${film.title}`.slice(0, 120) + (parts.length > 1 ? ` (${i + 1}/${parts.length})` : '');
+      log(`  Chuyển đổi phần ${i + 1}/${parts.length} (${text.length} ký tự)…`);
+      const r = await evalIn(cdp, CONVERT(convertBody(v, text, title), title));
+      if (r?.login) throw bad('Phiên đăng nhập OneAI đã hết: đăng nhập lại trong cửa sổ Chrome OneAI rồi bấm Dựng lại.', { code: 'oneai-login' });
+      if (r?.quota) throw bad('Tài khoản OneAI đã hết credit chuyển văn bản thành giọng nói. Nạp thêm credit hoặc chọn giọng VieNeu / Voice thu sẵn.', { code: 'oneai-quota' });
+      if (!r?.b64) throw bad(`OneAI: ${r?.err ?? 'không nhận được file âm thanh'}${r?.cid ? ` (xem ở Lịch sử OneAI)` : ''}`);
+      const f = path.join(tmp, `${String(i + 1).padStart(2, '0')}${path.extname(r.file) || '.mp3'}`);
+      fs.writeFileSync(f, Buffer.from(r.b64, 'base64'));
+      files.push(f);
+    }
+  } finally { try { cdp.close(); } catch { /* đã đóng */ } }
+  let src = files[0];
+  if (files.length > 1) { // ghép các phần, chèn 0,6 giây lặng giữa hai phần (như xuống dòng)
+    src = path.join(tmp, 'all.wav');
+    const inputs = files.flatMap((f) => ['-i', f]);
+    const graph = files.map((_, i) => `[${i}:a]aresample=24000,aformat=channel_layouts=mono,apad=pad_dur=0.6[a${i}]`).join(';') + `;${files.map((_, i) => `[a${i}]`).join('')}concat=n=${files.length}:v=0:a=1[o]`;
+    await mustRun('ffmpeg', ['-v', 'error', '-y', ...inputs, '-filter_complex', graph, '-map', '[o]', '-c:a', 'pcm_s16le', src], { signal, onLine: log });
+  }
+  await up.ingestRecording(slug, src, { name: `OneAI – ${v.name}`, log, signal });
+  writeJSON(mark, { hash, voice: v, parts: parts.length, chars, at: new Date().toISOString() });
+  fs.rmSync(tmp, { recursive: true, force: true });
+  return up.voiceFromUpload(slug, { log });
 }

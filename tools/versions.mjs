@@ -56,6 +56,8 @@ export function signature(slug) {
   if (f.voiceSource === 'upload') {
     const u = voiceUpload.info(slug);
     voice = `upload:${h(u && { name: u.name, at: u.uploadedAt, cuts: u.cuts.map((c) => [c.id, c.start, c.end]) })}`;
+  } else if (f.voiceSource === 'oneai') {
+    voice = `oneai:${f.oneaiVoice?.id ?? ''}`;
   } else {
     try { voice = `vieneu:${voices.resolve(f.voice || 'nu')}`; } catch { voice = `vieneu:${f.voice || 'nu'}`; }
   }
@@ -111,7 +113,7 @@ function snapshot(slug, dir) {
     writeJSON(path.join(dir, 'voice', 'manifest.json'), man);
   }
   writeJSON(path.join(dir, 'form.json'), {
-    voice: f.voice, voiceSource: f.voiceSource, pronounce: f.pronounce ?? {}, options: f.options,
+    voice: f.voice, voiceSource: f.voiceSource, oneaiVoice: f.oneaiVoice ?? null, pronounce: f.pronounce ?? {}, options: f.options,
     source: sourceKey(f),
   });
 }
@@ -207,7 +209,7 @@ export function use(slug, id, log = () => {}) {
       // bỏ khoá "raw": file raw/ trên máy là của bản mới hơn, không được dùng lại cho lời của bản này
       writeJSON(path.join(p.voice, 'manifest.json'), { ...man, lines: man.lines.map(({ raw: _r, ...l }) => l) });
     }
-    writeJSON(p.film, { ...films.get(slug), voice: form.voice, voiceSource: form.voiceSource, pronounce: form.pronounce, options: form.options, updatedAt: new Date().toISOString() });
+    writeJSON(p.film, { ...films.get(slug), voice: form.voice, voiceSource: form.voiceSource, ...(form.oneaiVoice !== undefined ? { oneaiVoice: form.oneaiVoice } : {}), pronounce: form.pronounce, options: form.options, updatedAt: new Date().toISOString() });
     restored = true;
   }
   fs.mkdirSync(p.out, { recursive: true });

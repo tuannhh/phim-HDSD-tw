@@ -183,3 +183,15 @@ test('giọng OneAI: 3 nhóm (OneAI, Google, clone), chỉ lấy giọng tiếng
   assert.deepEqual(f.oneaiVoice, { id: 'c', name: 'Thùy', group: 'clone', type: null });
   assert.equal(films.create({ product: 'AMIS', title: 'Phim lạ', voiceSource: 'xyz' }).voiceSource, 'vieneu');
 });
+
+test('OneAI: chia khối ≤ giới hạn theo câu, nội dung gửi đúng theo nhóm giọng', async () => {
+  const oneai = await import('../tools/tts/oneai.mjs');
+  assert.deepEqual(oneai.blocks(['Câu một.', '  ', 'Câu   hai.', 'Câu ba dài hơn.'], 20), ['Câu một.\nCâu hai.', 'Câu ba dài hơn.']);
+  assert.equal(oneai.blocks(['a'.repeat(50)], 20).length, 1); // một câu dài hơn giới hạn vẫn gửi nguyên
+  const g = oneai.convertBody({ id: 'x', group: 'google', type: 'gemini-vi-vn-advisor-1' }, 'Xin chào.', 'T');
+  assert.deepEqual([g.VoiceSource, g.VoiceType, g.UseStreaming, g.SpeedLevel], ['google', 'gemini-vi-vn-advisor-1', true, 2]);
+  const c = oneai.convertBody({ id: 'c1', group: 'clone' }, 'a', 'T');
+  assert.deepEqual([c.VoiceSource, c.CloneVoiceId, c.VoiceType], ['clone', 'c1', 'c1']);
+  const s = oneai.convertBody({ id: 's', group: 'oneai', type: 'misa_hn_female_chauanh' }, 'a', 'T');
+  assert.deepEqual([s.VoiceSource, s.VoiceType, s.UseStreaming], ['system', 'misa_hn_female_chauanh', undefined]);
+});
