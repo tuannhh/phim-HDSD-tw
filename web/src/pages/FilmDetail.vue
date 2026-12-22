@@ -645,13 +645,18 @@ async function pushYoutube() {
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <h2 class="flex items-center gap-2 text-[16px] font-semibold"><MIcon name="brand-google-drive" :size="20" />Google Drive</h2>
-                  <p class="mt-1 text-[var(--mds-text-secondary)]">Đẩy file phim (và phụ đề nếu có) vào thư mục Phim HDSD TW / {{ film.product || 'Khác' }}. Đẩy lại sẽ thay file cũ, giữ nguyên link.</p>
+                  <p class="mt-1 text-[var(--mds-text-secondary)]">Dựng xong ứng dụng tự đẩy file phim (và phụ đề nếu có) lên Drive chung của TW, thư mục TW Film Agent / {{ film.tw || 'Chưa ghi TW' }} / {{ film.title }}, rồi ghi vào Sheet tổng hợp. Đẩy lại sẽ thay file cũ, giữ nguyên link.</p>
                   <p v-if="pub.drive" class="mt-2">
                     Đã đẩy {{ fmtDate(pub.drive.uploadedAt) }} ·
-                    <a :href="pub.drive.link" target="_blank" rel="noopener" class="text-[var(--mds-brand-600)] hover:underline">Mở trên Drive</a>
+                    <a :href="pub.drive.link || pub.drive.mp4?.link" target="_blank" rel="noopener" class="text-[var(--mds-brand-600)] hover:underline">Mở trên Drive</a>
                     <MTag v-if="pub.drive.stale" size="sm" color="warning" class="ml-2">Phim đã dựng lại, chưa đẩy bản mới</MTag>
                   </p>
-                  <p v-if="!conn.drive" class="mt-2 text-[var(--mds-warning)]">Chưa kết nối Google Drive (Thiết lập › Google Drive).</p>
+                  <p v-if="pub.sheet?.ok" class="mt-1">
+                    Sheet tổng hợp: {{ pub.sheet.times > 1 ? `đã cập nhật (lần đăng thứ ${pub.sheet.times})` : 'đã ghi' }} ·
+                    <a :href="pub.sheet.link" target="_blank" rel="noopener" class="text-[var(--mds-brand-600)] hover:underline">Mở Sheet</a>
+                  </p>
+                  <p v-else-if="pub.sheet" class="mt-1 text-[var(--mds-warning)]">Chưa ghi được Sheet tổng hợp: {{ pub.sheet.error }} Bấm "Đẩy lại" để thử lại.</p>
+                  <p v-if="!conn.drive" class="mt-2 text-[var(--mds-danger)]">Chưa kết nối Google Drive chung của TW (Thiết lập › Kết nối): chưa dựng và chưa đẩy được phim.</p>
                 </div>
                 <MButton variant="primary" :disabled="!st.hasVideo || !conn.drive || busy" :loading="running === 'drive'" @click="run('drive')">
                   <template #icon><MIcon name="cloud-upload" :size="16" /></template>

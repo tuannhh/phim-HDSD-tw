@@ -73,6 +73,8 @@ export function saveSettings(patch) {
       preset: ['fast', 'balanced', 'quality'].includes(r.preset) ? r.preset : 'balanced',
     };
   }
+  // Beta 22/12: "TW của máy này" — form thêm phim tự điền sẵn ô TW thực hiện
+  if (patch.tw !== undefined) next.tw = String(patch.tw ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (patch.parallel !== undefined) next.parallel = [1, 2, 3].includes(+patch.parallel) ? +patch.parallel : 'auto';
   writeConf('settings.json', next);
   return settings();

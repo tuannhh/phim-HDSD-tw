@@ -22,6 +22,8 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const SCOPE_READ = 'https://www.googleapis.com/auth/drive.readonly';
 const FOLDER = 'application/vnd.google-apps.folder';
 export const ROOT_FOLDER = 'Phim HDSD TW';
+// Beta 22/12: cả đội TW dùng chung MỘT tài khoản Google → thư mục chung "TW Film Agent/<Tên TW>/<Tên phim>" + Sheet tổng hợp
+export const TEAM_ROOT = 'TW Film Agent';
 const CHUNK = 8 * 1024 * 1024; // bội số của 256 KiB theo yêu cầu của resumable upload
 
 export class DriveError extends Error {}
@@ -55,7 +57,7 @@ export const googleClient = () => load().client ?? builtinClient();
 
 export const status = () => {
   const c = load();
-  return { configured: !!googleClient()?.id, builtin: !c.client?.id && !!builtinClient(), connected: !!c.token?.refresh_token, canRead: !!c.token?.refresh_token && (c.token.scope ?? '').split(' ').includes(SCOPE_READ), account: c.account ?? null, root: ROOT_FOLDER };
+  return { configured: !!googleClient()?.id, builtin: !c.client?.id && !!builtinClient(), connected: !!c.token?.refresh_token, canRead: !!c.token?.refresh_token && (c.token.scope ?? '').split(' ').includes(SCOPE_READ), account: c.account ?? null, root: TEAM_ROOT };
 };
 
 // Nhận client id/secret: dán nguyên file JSON tải từ Google Cloud, hoặc nhập 2 ô.
@@ -142,7 +144,7 @@ async function accessToken() {
   }
 }
 
-async function api(method, p, { query, json, base = URLS.api, headers = {}, body, signal, raw } = {}) {
+export async function api(method, p, { query, json, base = URLS.api, headers = {}, body, signal, raw } = {}) {
   const url = `${base}${p}${query ? `?${new URLSearchParams(query)}` : ''}`;
   const r = await fetch(url, { method, signal, headers: { authorization: `Bearer ${await accessToken()}`, ...(json ? { 'content-type': 'application/json; charset=UTF-8' } : {}), ...headers }, body: json ? JSON.stringify(json) : body });
   if (raw) return r;
@@ -153,12 +155,21 @@ async function api(method, p, { query, json, base = URLS.api, headers = {}, body
 
 // ───────── thư mục + tải file
 const q = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-async function ensureFolder(name, parent) {
-  const found = await api('GET', '/drive/v3/files', { query: { q: `mimeType='${FOLDER}' and name='${q(name)}' and '${q(parent)}' in parents and trashed=false`, fields: 'files(id,name)', pageSize: '1', spaces: 'drive' } });
-  if (found.files?.length) return found.files[0].id;
-  return (await api('POST', '/drive/v3/files', { query: { fields: 'id' }, json: { name, mimeType: FOLDER, parents: [parent] } })).id;
+/** file/thư mục tên `name` trong `parent`, tạo sớm nhất (hai máy cùng tạo một lúc → mọi máy cùng dùng cái cũ nhất) */
+export async function findOldest(name, parent, mime = FOLDER) {
+  const found = await api('GET', '/drive/v3/files', { query: { q: `mimeType='${mime}' and name='${q(name)}' and '${q(parent)}' in parents and trashed=false`, fields: 'files(id,name,createdTime)', orderBy: 'createdTime', pageSize: '10', spaces: 'drive' } });
+  return found.files?.[0]?.id ?? null;
 }
-const alive = async (id) => { try { const f = await api('GET', `/drive/v3/files/${id}`, { query: { fields: 'id,trashed' } }); return !f.trashed; } catch (e) { if (e.status === 404) return false; throw e; } };
+/** tìm hoặc tạo; vừa tạo mà máy khác đã tạo trước (cùng tài khoản chung) → bỏ cái mình vừa tạo (còn trống), dùng cái cũ nhất */
+export async function ensureFolder(name, parent, { mime = FOLDER, create } = {}) {
+  const have = await findOldest(name, parent, mime);
+  if (have) return have;
+  const id = create ? await create() : (await api('POST', '/drive/v3/files', { query: { fields: 'id' }, json: { name, mimeType: mime, parents: [parent] } })).id;
+  const oldest = await findOldest(name, parent, mime);
+  if (oldest && oldest !== id) { await api('PATCH', `/drive/v3/files/${id}`, { json: { trashed: true } }).catch(() => {}); return oldest; }
+  return id;
+}
+export const alive = async (id) => { try { const f = await api('GET', `/drive/v3/files/${id}`, { query: { fields: 'id,trashed' } }); return !f.trashed; } catch (e) { if (e.status === 404) return false; throw e; } };
 
 // Thư mục "Phim HDSD TW/<tên sản phẩm>"; nhớ id theo tài khoản ở <dữ liệu>/drive-folders.json
 export async function productFolder(name) {
@@ -174,6 +185,22 @@ export async function productFolder(name) {
   fs.writeFileSync(f, JSON.stringify(m, null, 1));
   return m[key];
 }
+
+/** thư mục theo đường dẫn (vd. ["TW Film Agent", "Nguyễn A", "Phim X"]) bắt đầu từ My Drive; nhớ id theo tài khoản */
+export async function folderPath(names) {
+  const f = path.join(dataDir(), 'drive-folders.json');
+  let m = {};
+  try { m = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
+  const key = `${status().account}|/${names.join('/')}`;
+  if (m[key] && (await alive(m[key]))) return m[key];
+  let parent = 'root';
+  for (const n of names) parent = await ensureFolder(n, parent);
+  m[key] = parent;
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify(m, null, 1));
+  return parent;
+}
+export const folderLink = (id) => `https://drive.google.com/drive/folders/${id}`;
 
 // Resumable upload (theo khúc 8 MiB, báo tiến độ). Có fileId → ghi đè nội dung file cũ (giữ nguyên link chia sẻ).
 export async function uploadFile(local, { name, parent, fileId, mime = 'application/octet-stream', onProgress, signal }) {
@@ -208,21 +235,25 @@ export async function uploadFile(local, { name, parent, fileId, mime = 'applicat
   } finally { fs.closeSync(fd); }
 }
 
-const safe = (s) => String(s).replace(/[\\/:*?"<>|\n\r]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+export const safe = (s) => String(s).replace(/[\\/:*?"<>|\n\r]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 
-/** Đẩy MP4 (+ SRT) của một phim lên Drive. prev = bản ghi lần trước (ghi đè đúng file cũ, giữ nguyên link chia sẻ). */
-export async function uploadFilm({ mp4, srt, product, name, prev = {}, log = () => {}, signal }) {
+/** thư mục của một phim trong Drive chung: TW Film Agent/<TW>/<Tên phim> */
+export const filmFolderNames = ({ tw, title }) => [TEAM_ROOT, safe(tw) || 'Chưa ghi TW', safe(title) || 'Phim'];
+
+/** Đẩy MP4 (+ SRT) của một phim lên Drive. prev = bản ghi lần trước (ghi đè đúng file cũ, giữ nguyên link chia sẻ).
+ *  folder: tên các cấp thư mục (filmFolderNames); không có thì theo cách cũ "Phim HDSD TW/<sản phẩm>" */
+export async function uploadFilm({ mp4, srt, product, name, folder: names, prev = {}, log = () => {}, signal }) {
   if (!fs.existsSync(mp4)) throw new DriveError('Phim chưa có bản MP4 — dựng phim trước.');
   const st = status();
-  const same = prev.account === st.account; // đổi tài khoản → tạo file mới ở Drive mới
-  const folder = safe(product || 'Khác');
-  log(`Google Drive: ${st.account ?? 'đã kết nối'} → ${ROOT_FOLDER}/${folder}`);
-  const parent = await productFolder(folder);
+  const folder = names ? names.join('/') : `${ROOT_FOLDER}/${safe(product || 'Khác')}`;
+  log(`Google Drive: ${st.account ?? 'đã kết nối'} → ${folder}`);
+  const parent = names ? await folderPath(names) : await productFolder(safe(product || 'Khác'));
+  const same = prev.account === st.account && (!prev.folderId || prev.folderId === parent); // đổi tài khoản/thư mục → tạo file mới
   let last = -1;
   const m = fs.statSync(mp4);
   const fm = await uploadFile(mp4, { name: `${safe(name)}.mp4`, parent, fileId: same ? prev.mp4?.id : null, mime: 'video/mp4', signal,
     onProgress: (a, b) => { const p = Math.floor((100 * a) / Math.max(1, b)); if (p >= last + 10 || p === 100) { last = p; log(`  tải lên ${p}% (${(a / 1e6).toFixed(1)}/${(b / 1e6).toFixed(1)} MB)`); } } });
-  const record = { account: st.account, folderId: parent, uploadedAt: new Date().toISOString(), mp4: { id: fm.id, link: fm.webViewLink, mtime: m.mtimeMs, size: m.size } };
+  const record = { account: st.account, folderId: parent, folder, folderLink: folderLink(parent), uploadedAt: new Date().toISOString(), mp4: { id: fm.id, link: fm.webViewLink, mtime: m.mtimeMs, size: m.size } };
   if (srt && fs.existsSync(srt)) {
     const r = await uploadFile(srt, { name: `${safe(name)}.srt`, parent, fileId: same ? prev.srt?.id : null, mime: 'application/x-subrip', signal });
     record.srt = { id: r.id, link: r.webViewLink };

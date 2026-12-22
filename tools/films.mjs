@@ -1,5 +1,6 @@
 // Phim = một thư mục <dữ liệu>/projects/<mã>/ ; film.json là thông tin TW nhập trên form.
 // Mọi chỗ ghi film.json đi qua đây để kiểm tra dữ liệu một lần (form web, Telegram, CLI).
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { P, readJSON, writeJSON, slugify, exists, SLUG_RE } from './lib.mjs';
@@ -46,6 +47,18 @@ function checkDriveLink(v, what) {
   throw bad(`Link Google Drive ${what} chưa đúng dạng: dán link thư mục (…/drive/folders/…) hoặc link file (…/file/d/…) lấy từ nút "Chia sẻ" › "Sao chép đường liên kết".`);
 }
 
+/** tên TW: gọn khoảng trắng, bỏ ký tự không dùng được làm tên thư mục Drive (/ \ : * ? " < > |) */
+export const twName = (v) => String(v ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+
+/** mã phim cho Sheet tổng hợp: phim tạo trước Beta 22/12 chưa có → tạo một lần, ghi vào film.json */
+export function ensureUid(slug) {
+  const f = get(slug);
+  if (f.uid) return f.uid;
+  const uid = crypto.randomUUID();
+  writeJSON(P(slug).film, { ...f, uid });
+  return uid;
+}
+
 /** chuẩn hoá các trường form; partial=true khi sửa một phần. kind: loại phim (chọn lúc tạo, không đổi khi sửa) */
 function clean(input, partial = false, kind = DEFAULT_KIND) {
   const o = {};
@@ -53,6 +66,8 @@ function clean(input, partial = false, kind = DEFAULT_KIND) {
   const K = KINDS[kind] ?? KINDS[DEFAULT_KIND];
   if (has('product')) o.product = str(input.product, 80); // không bắt buộc: trống thì intro chỉ hiện tên phim, phim xuất vào thư mục "Khac"
   if (has('title')) { o.title = str(input.title, 150); if (!o.title) throw bad('Nhập tên phim.'); }
+  // Beta 22/12: TW thực hiện phim — thư mục Drive chung "TW Film Agent/<TW>/<phim>" + dòng trong Sheet tổng hợp (tools/web/sheets.mjs)
+  if (has('tw')) o.tw = twName(input.tw);
   if (has('sourcePath')) {
     o.sourcePath = str(input.sourcePath, 1000).replace(/^"(.*)"$/, '$1');
     if (o.sourcePath && !/^https?:\/\//i.test(o.sourcePath) && !path.isAbsolute(o.sourcePath)) throw bad('Nguồn phim: nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive.');
@@ -156,7 +171,7 @@ export function create(input) {
   let slug = slugify(o.title).slice(0, 50);
   for (let i = 2; exists(path.join(projectsDir(), slug)); i++) slug = `${slugify(o.title).slice(0, 46)}-${i}`;
   const now = new Date().toISOString();
-  const film = { slug, ...o, createdAt: now, updatedAt: now };
+  const film = { slug, uid: crypto.randomUUID(), ...o, createdAt: now, updatedAt: now }; // uid: mã phim trong Sheet tổng hợp (slug hai máy có thể trùng)
   const lg = logoFor(o.product);
   if (lg && !o.logoUrl) { film.logoPath = lg; film.logoAuto = true; }
   writeJSON(P(slug).film, film);

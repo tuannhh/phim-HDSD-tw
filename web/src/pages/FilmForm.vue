@@ -41,6 +41,7 @@ const PUBLISH0 = { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription:
 const form = reactive({
   kind: 'hdsd', // loại phim: chọn khi tạo, không đổi sau đó (tools/kinds.mjs) — mỗi loại một nhánh pipeline
   featureNote: '', // phim tính năng mới: release note / mô tả tính năng cho AI viết lời
+  tw: '', // Beta 22/12: TW thực hiện (bắt buộc) — thư mục Drive chung + dòng Sheet tổng hợp
   voiceSource: 'vieneu', // Beta 22/12: 'vieneu' | 'upload' (voice thu sẵn, tải ngay trên form)
   aiNote: '', // Beta 22/12: yêu cầu/góp ý cho AI ngay từ lần dựng đầu (tools/feedback.mjs aiNotePrompt)
   sourceMode: 'file', appUrl: '', // Beta: 'auto' = AI quay màn hình phần mềm tại appUrl (tools/steps/quay.mjs)
@@ -73,6 +74,7 @@ const pathRule = (v) => {
 const namesRule = (v) => (String(v ?? '').split(/[;\n]+/).some((n) => /^[a-zA-Z]:|^[\\/]|(^|[\\/])\.\.([\\/]|$)/.test(n.trim())) ? 'Chỉ ghi tên file (ví dụ buoc1.mp4); đường dẫn thư mục nhập ở ô bên cạnh' : '');
 const { errors, validate, validateField } = useFormValidation({
   title: [rules.required('Nhập tên phim'), rules.maxLength(150)],
+  tw: [rules.required('Chọn hoặc gõ tên TW thực hiện phim'), rules.maxLength(80)],
   sourcePath: [pathRule],
   sourceFile: [namesRule],
   scriptPath: [pathRule],
@@ -238,7 +240,7 @@ const fromDrive = computed(() => /^https?:/i.test(form.scriptPath.trim() || form
 function fill(d) {
   const f = d.film;
   Object.assign(form, {
-    kind: f.kind ?? 'hdsd', featureNote: f.featureNote ?? '', aiNote: f.aiNote ?? '', sourceMode: f.sourceMode === 'auto' ? 'auto' : 'file', appUrl: f.appUrl ?? '',
+    tw: f.tw ?? '', kind: f.kind ?? 'hdsd', featureNote: f.featureNote ?? '', aiNote: f.aiNote ?? '', sourceMode: f.sourceMode === 'auto' ? 'auto' : 'file', appUrl: f.appUrl ?? '',
     product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
     scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu', voiceSource: f.voiceSource === 'upload' ? 'upload' : 'vieneu',
     options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: maskOf(f) }, // phim cũ: loại che mới lấy theo lựa chọn cũ (tools/mask.mjs cleanMask)
@@ -253,8 +255,17 @@ function fill(d) {
   else if (!form.scriptText && d.scriptSource === 'help') scriptTab.value = 'help';
 }
 
+// Beta 22/12 — danh sách TW lấy từ tab "Danh sách TW" của Sheet tổng hợp (bản nhớ trên máy trước, rồi hỏi lại Sheet)
+const team = ref({ names: [], me: '' });
+const twOptions = computed(() => [...new Set([...(team.value.names ?? []), ...(form.tw ? [form.tw] : [])])].map((n) => ({ value: n, label: n })));
+async function loadTeam() {
+  try { team.value = await get('/api/team?cache=1'); } catch { /* chưa có danh sách: vẫn gõ tên được */ }
+  if (isNew.value && !form.tw && team.value.me) form.tw = team.value.me; // "TW của máy này" (Thiết lập)
+  get('/api/team').then((t) => { team.value = t; }).catch(() => {});
+}
 onMounted(async () => {
   if (!meta.value) await loadMeta();
+  await loadTeam();
   if (!isNew.value) {
     try { detail.value = await get(`/api/films/${slugNow.value}`); fill(detail.value); loadHelpDraft(detail.value); }
     catch (e) { toast.error(e.message); }
@@ -542,6 +553,11 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
               <div data-field="product">
                 <label class="field-label">Sản phẩm</label>
                 <MCombobox v-model="form.product" :options="productOptions" allow-create create-on-blur placeholder="Chọn sản phẩm có sẵn logo, hoặc gõ tên sản phẩm mới" @create="(v) => (form.product = v)" />
+              </div>
+              <div data-field="tw">
+                <label class="field-label">TW thực hiện <span class="req">*</span></label>
+                <MCombobox v-model="form.tw" :options="twOptions" allow-create create-on-blur :error="errors.tw" placeholder="Chọn tên TW trong danh sách, hoặc gõ tên mới" @create="(v) => { form.tw = v; validateField('tw', v); }" @update:model-value="(v) => validateField('tw', v)" />
+                <p class="field-hint">Phim dựng xong được đẩy lên Drive chung vào thư mục "TW Film Agent / {{ form.tw || 'tên TW' }} / {{ form.title || 'tên phim' }}" và ghi vào Sheet tổng hợp. Đặt sẵn tên cho máy này ở Thiết lập › Kết nối.</p>
               </div>
               <div data-field="title">
                 <label class="field-label">Tên phim <span class="req">*</span></label>
@@ -844,8 +860,10 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
           <h2 class="mb-4 text-[16px] font-semibold leading-[22px]">Tự động đẩy lên sau khi dựng xong</h2>
           <div class="flex flex-col gap-4">
             <div class="flex items-center gap-3">
-              <MSwitch v-model="form.publish.drive" label="Google Drive (thư mục Phim HDSD TW / tên sản phẩm)" />
-              <MTag v-if="!connections.drive" size="sm" color="warning">Chưa kết nối</MTag>
+              <MIcon name="brand-google-drive" :size="20" class="text-[var(--mds-icon-neutral)]" />
+              <span>Google Drive chung của TW (luôn đẩy, ghi kèm Sheet tổng hợp)</span>
+              <MTag v-if="!connections.drive" size="sm" color="danger">Chưa kết nối</MTag>
+              <MTag v-else size="sm" color="success">Đã kết nối</MTag>
             </div>
             <div class="flex items-center gap-3">
               <MSwitch v-model="form.publish.vimeo" label="Vimeo" />
@@ -905,7 +923,7 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
               </div>
               <MSwitch v-model="form.publish.autoDescribe" label="Ô mô tả để trống thì AI viết mô tả từ lời thoại khi đẩy lên (lưu lại để sửa ở tab Xuất bản)" />
             </div>
-            <p v-if="(form.publish.drive && !connections.drive) || (form.publish.vimeo && !connections.vimeo) || (form.publish.youtube && !connections.youtube)" class="field-hint">Kết nối tài khoản ở Thiết lập trước khi dựng, nếu không phim chỉ lưu trên máy.</p>
+            <p v-if="(form.publish.vimeo && !connections.vimeo) || (form.publish.youtube && !connections.youtube)" class="field-hint">Kết nối tài khoản ở Thiết lập trước khi dựng, nếu không phim chỉ lưu trên máy.</p>
           </div>
         </section>
       </div>
@@ -914,6 +932,9 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
     <!-- Lưu/Hủy ghim cuối form; Primary ngoài cùng bên phải -->
     <div v-if="!loading" class="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--mds-border-light)] bg-[var(--mds-bg)] px-4 py-3">
       <span class="text-[var(--mds-text-secondary)]">
+        <span v-if="!connections.drive && !uploadingList.length" class="inline-flex items-center gap-1 text-[var(--mds-text-danger)]" role="alert">
+          <MIcon name="alert-circle" :size="16" />Chưa kết nối Drive chung của TW nên chưa dựng được phim. <a href="#/settings?tab=connect" class="whitespace-nowrap underline">Kết nối</a>
+        </span>
         <template v-if="uploadingList.length">Đang tải file lên… {{ uploadingList.filter((x) => x.status === 'done').length }}/{{ uploadingList.length }}</template>
       </span>
       <div class="flex items-center gap-2">
@@ -921,7 +942,7 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
         <MTooltip content="Lưu" shortcut="Ctrl+S">
           <MButton variant="secondary" :loading="saving === 'detail'" :disabled="!!saving && saving !== 'detail'" @click="save('detail')">Lưu</MButton>
         </MTooltip>
-        <MButton variant="primary" :loading="saving === 'make'" :disabled="!!saving && saving !== 'make'" @click="save('make')">
+        <MButton variant="primary" :loading="saving === 'make'" :disabled="(!!saving && saving !== 'make') || !connections.drive" @click="save('make')">
           <template #icon><MIcon name="player-play" :size="16" /></template>
           Lưu và dựng phim
         </MButton>

@@ -8,6 +8,7 @@ import MTextarea from '../components/mds/MTextarea.vue';
 import MSelect from '../components/mds/MSelect.vue';
 import MSwitch from '../components/mds/MSwitch.vue';
 import MTabs from '../components/mds/MTabs.vue';
+import MCombobox from '../components/mds/MCombobox.vue';
 import MTag from '../components/mds/MTag.vue';
 import MSpinner from '../components/mds/MSpinner.vue';
 import MDialog from '../components/mds/MDialog.vue';
@@ -116,6 +117,16 @@ const parallelOptions = computed(() => [
 ]);
 const saveParallel = () => act('parallel', () => put('/api/settings', { parallel: parallel.value }), 'Đã lưu số phim dựng cùng lúc.');
 const saveFolders = () => act('folders', () => put('/api/settings', { ...folders }), 'Đã lưu thư mục. Khởi động lại ứng dụng để áp dụng thư mục dữ liệu mới.');
+// Beta 22/12 — Drive chung của đội TW: TW của máy này (form tự điền), danh sách TW + link Sheet tổng hợp, thư mục chung
+const team = ref({ names: [], me: '' });
+const myTw = ref('');
+const twOptions = computed(() => [...new Set([...(team.value.names ?? []), ...(myTw.value ? [myTw.value] : [])])].map((n) => ({ value: n, label: n })));
+async function loadTeam() {
+  try { team.value = await get('/api/team?cache=1'); myTw.value = team.value.me ?? ''; } catch { /* bỏ qua */ }
+  try { const t = await get('/api/team'); team.value = t; } catch { /* bỏ qua */ }
+}
+onMounted(loadTeam);
+const saveMyTw = () => act('tw', () => put('/api/settings', { tw: myTw.value ?? '' }), myTw.value ? `Máy này: form thêm phim tự điền TW "${myTw.value}".` : 'Đã bỏ TW của máy này.');
 const syncAssets = () => act('assets', () => post('/api/assets/sync'), 'Đang cập nhật kho logo/intro/outro (xem dải dưới cùng).');
 
 function fillForms() {
@@ -228,7 +239,20 @@ const recommend = computed(() => {
               <h2 class="text-[16px] font-semibold">Google Drive</h2>
               <MTag v-if="dv.connected" size="sm" color="success">Đã kết nối</MTag>
             </div>
-            <p class="mb-4 text-[var(--mds-text-secondary)]">Đồng bộ phim thành phẩm lên thư mục "{{ dv.root }}" (mỗi sản phẩm một thư mục con) và tải nguồn quay từ link Drive.</p>
+            <p class="mb-4 text-[var(--mds-text-secondary)]">Cả đội TW kết nối CHUNG một tài khoản Google. Phim dựng xong được đẩy lên thư mục "{{ dv.root }} / tên TW / tên phim" và ghi vào Sheet tổng hợp; chưa kết nối thì chưa dựng được phim. Ứng dụng cũng tải nguồn quay từ link Drive.</p>
+            <div class="mb-4 grid grid-cols-[1fr_auto] items-end gap-3">
+              <div>
+                <label class="field-label">TW của máy này</label>
+                <MCombobox v-model="myTw" :options="twOptions" allow-create create-on-blur placeholder="Chọn tên của bạn trong danh sách TW, hoặc gõ tên" @create="(v) => (myTw = v)" />
+              </div>
+              <MButton variant="secondary" :loading="busy === 'tw'" @click="saveMyTw">Lưu</MButton>
+            </div>
+            <div v-if="dv.connected" class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <a v-if="team.sheetLink" :href="team.sheetLink" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[var(--mds-text-link-brand)] hover:underline"><MIcon name="table" :size="16" />Mở Sheet tổng hợp phim</a>
+              <a v-if="team.folderLink" :href="team.folderLink" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[var(--mds-text-link-brand)] hover:underline"><MIcon name="folder" :size="16" />Mở thư mục Drive chung</a>
+              <span v-if="team.error" class="text-[var(--mds-text-warning)]">Chưa mở được Sheet tổng hợp: {{ team.error }}</span>
+              <span v-else-if="!team.sheetLink" class="text-[var(--mds-text-secondary)]">Đang tìm Sheet tổng hợp…</span>
+            </div>
             <div v-if="!dv.configured || ownClient" class="flex flex-col gap-3">
               <p class="text-[var(--mds-text-secondary)]">Cần một OAuth client (loại Desktop app) trên Google Cloud Console, bật Google Drive API. Dán nguyên nội dung file JSON tải về, hoặc nhập Client ID và Client secret.</p>
               <MTextarea v-model="driveJson" :rows="3" placeholder='{"installed":{"client_id":"…","client_secret":"…"}}' />

@@ -16,6 +16,8 @@ import { build } from './steps/timeline.mjs';
 import { swapRecordings } from './steps/swap.mjs';
 import * as render from './steps/render.mjs';
 import * as drive from './web/drive.mjs';
+import * as sheets from './web/sheets.mjs';
+import { VERSION } from './channel.mjs';
 import * as vimeo from './web/vimeo.mjs';
 import * as youtube from './web/youtube.mjs';
 import * as thumb from './thumb.mjs';
@@ -63,7 +65,9 @@ async function finish(slug, { log, signal, step, audioOnly = false, why = { acti
   const t = await thumb.auto(slug, films.get(slug), final);
   if (t) log(`  ${t}`);
   let f = films.get(slug);
-  if (f.publish?.drive && drive.status().connected) await publishDrive(slug, { log, signal, step }).catch((e) => log(`  ! Drive: ${e.message}`));
+  // Beta 22/12: Drive chung của đội TW là bắt buộc — dựng xong luôn đẩy lên + ghi Sheet tổng hợp (không còn công tắc trên form)
+  if (drive.status().connected) await publishDrive(slug, { log, signal, step }).catch((e) => log(`  ! Drive: ${e.message}`));
+  else log('  ! Chưa kết nối Google Drive chung của TW: phim chưa được đẩy lên và chưa ghi vào Sheet tổng hợp. Vào Thiết lập › Kết nối, kết nối rồi bấm "Đẩy lên Drive" ở tab Xuất bản.');
   const vm = f.publish?.vimeo && vimeo.status().connected, yt = f.publish?.youtube && youtube.status().connected;
   if ((vm || yt) && f.publish?.autoDescribe !== false && !f.publish?.vimeoDescription?.trim() && !f.publish?.youtubeDescription?.trim()) {
     step('AI viết mô tả video');
@@ -219,7 +223,19 @@ export async function publishDrive(slug, { log, signal, step = noop }) {
   const { mp4, srt } = outFiles(slug);
   const f = films.get(slug);
   const rec = readJSON(pubFile(slug), {});
-  rec.drive = await drive.uploadFilm({ mp4, srt, product: f.product, name: render.outName(f), prev: rec.drive ?? {}, log, signal });
+  rec.drive = await drive.uploadFilm({ mp4, srt, product: f.product, name: render.outName(f), folder: drive.filmFolderNames({ tw: f.tw, title: f.title }), prev: rec.drive ?? {}, log, signal });
+  writeJSON(pubFile(slug), rec);
+  // ghi dòng phim vào Sheet tổng hợp; lỗi thì ghi lại để lần đẩy sau thử lại, không làm hỏng việc đẩy phim
+  step('Ghi Sheet tổng hợp phim');
+  try {
+    const r = await sheets.upsertFilm({ uid: films.ensureUid(slug), title: f.title, kind: kindOf(f).label, product: f.product, tw: f.tw, duration: films.getStatus(slug).duration, link: rec.drive.mp4?.link, host: sheets.host(), version: VERSION });
+    rec.sheet = { ok: true, row: r.row, times: r.times, link: r.link, at: new Date().toISOString() };
+    log(`Sheet tổng hợp: ${r.times > 1 ? `cập nhật dòng ${r.row ?? ''} (lần đăng thứ ${r.times})` : `thêm dòng ${r.row ?? ''}`}.`);
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    rec.sheet = { ok: false, error: e.message, at: new Date().toISOString() };
+    log(`  ! Chưa ghi được Sheet tổng hợp: ${e.message} Lần đẩy sau ứng dụng sẽ ghi lại.`);
+  }
   writeJSON(pubFile(slug), rec);
   return rec.drive;
 }

@@ -27,6 +27,7 @@ import * as planStep from '../steps/plan.mjs';
 import * as voiceUpload from '../steps/voice-upload.mjs';
 import { perf, outName } from '../steps/render.mjs';
 import * as drive from './drive.mjs';
+import * as sheets from './sheets.mjs';
 import * as vimeo from './vimeo.mjs';
 import * as youtube from './youtube.mjs';
 import * as thumb from '../thumb.mjs';
@@ -190,6 +191,9 @@ export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web', at
   if (['make', 'script', 'fix', 'replan', 'remask'].includes(action)) needClaude();
   if (action === 'remask' && !exists(P(slug).storyboard)) throw new HttpError(409, 'Phim chưa có kế hoạch hình — bấm "Dựng phim" trước.');
   if (action === 'drive' && !drive.status().connected) throw new HttpError(409, 'Chưa kết nối Google Drive (Thiết lập › Google Drive).');
+  // Beta 22/12: phim dựng ra phải lên Drive chung + Sheet tổng hợp của đội TW → chưa kết nối thì không cho dựng
+  // (PHIM_DRIVE_OPTIONAL=1 chỉ dùng khi kiểm thử trên máy phát triển)
+  if (action === 'make' && !drive.status().connected && process.env.PHIM_DRIVE_OPTIONAL !== '1') throw new HttpError(409, 'Chưa kết nối Google Drive chung của TW: phim dựng xong phải được đẩy lên Drive và ghi vào Sheet tổng hợp. Vào Thiết lập › Kết nối để kết nối, rồi dựng lại.');
   if (action === 'vimeo' && !vimeo.status().connected) throw new HttpError(409, 'Chưa kết nối Vimeo (Thiết lập › Vimeo).');
   if (action === 'youtube' && !youtube.status().connected) throw new HttpError(409, 'Chưa kết nối YouTube (Thiết lập › YouTube).');
   if (action === 'thumb' && !thumb.has(slug)) throw new HttpError(400, 'Phim chưa có ảnh thumbnail — chọn ảnh trước.');
@@ -256,7 +260,18 @@ on('GET', '/api/dictionary/from-films', () => {
 on('POST', '/api/dictionary/preview', async (req) => { const b = await body(req, 4 << 20); const r = dictionary.preview(b.text, b.entries); return { say: r.say, warnings: r.warnings }; });
 
 on('GET', '/api/films', () => films.list());
-on('POST', '/api/films', async (req) => films.create(await body(req)));
+on('POST', '/api/films', async (req) => { const f = films.create(await body(req)); noteMember(f.tw); return f; });
+/** TW gõ tên mới trên form → thêm vào tab "Danh sách TW" của Sheet (chạy nền, lỗi chỉ ghi nhật ký) */
+function noteMember(name) {
+  if (!name || !drive.status().connected || sheets.cachedTeam().names?.some((n) => n.toLowerCase() === name.toLowerCase())) return;
+  sheets.addMember(name).catch((e) => console.warn(`Danh sách TW: chưa thêm được "${name}" — ${e.message}`));
+}
+// Beta 22/12 — danh sách TW (tab "Danh sách TW" của Sheet tổng hợp), TW của máy này, link Sheet + thư mục Drive chung
+on('GET', '/api/team', async (req, q) => {
+  const base = { connected: drive.status().connected, me: settings().tw ?? '', ...sheets.cachedTeam() };
+  if (!base.connected || q.get('cache') === '1') return base;
+  try { return { ...base, ...(await sheets.team()), error: null }; } catch (e) { return { ...base, error: e.message }; }
+});
 // tên sheet trong file Excel kịch bản (form chưa lưu cũng dùng được). Chỉ đọc mục lục file, không gọi AI.
 on('POST', '/api/script-sheets', async (req) => {
   const b = await body(req);
@@ -264,7 +279,7 @@ on('POST', '/api/script-sheets', async (req) => {
   return { files: await ingest.listSheets(b, { signal: AbortSignal.timeout(120000) }) };
 });
 on('GET', '/api/films/:slug', (req, q, m) => filmDetail(m.slug));
-on('PUT', '/api/films/:slug', async (req, q, m) => { films.update(m.slug, await body(req, 4 << 20)); return filmDetail(m.slug); });
+on('PUT', '/api/films/:slug', async (req, q, m) => { const f = films.update(m.slug, await body(req, 4 << 20)); noteMember(f?.tw); return filmDetail(m.slug); });
 on('DELETE', '/api/films/:slug', (req, q, m) => {
   if (jobs.isRunning(m.slug)) throw new HttpError(409, 'Phim đang chạy việc — bấm Dừng trước.');
   return films.remove(m.slug);
