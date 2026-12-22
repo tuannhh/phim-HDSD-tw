@@ -12,7 +12,7 @@ import * as assets from '../assets.mjs';
 import { build, validate } from './timeline.mjs';
 import { estimate } from './voice.mjs';
 import { speakable } from './script.mjs';
-import { maskOf, maskKey, maskRules } from '../mask.mjs';
+import { maskOf, maskKey, maskRules, legacyKey } from '../mask.mjs';
 import { resolveRel } from '../attachments.mjs';
 import { kindOf, brandFor } from '../kinds.mjs';
 import * as adRules from '../ad-rules.mjs';
@@ -109,13 +109,15 @@ Xong thì trả lời ngắn: tổng thời lượng phim + những điểm TW c
 
 // vùng che trong storyboard được AI đặt theo lựa chọn che nào (TW đổi lựa chọn sau đó → nhắc cho AI che lại)
 const maskFile = (slug) => path.join(P(slug).dir, 'mask.json');
-function markMask(slug) { writeJSON(maskFile(slug), { key: maskKey(maskOf(readJSON(P(slug).film))), at: new Date().toISOString() }); }
+function markMask(slug) { writeJSON(maskFile(slug), { key: maskKey(maskOf(readJSON(P(slug).film))), v: 2, at: new Date().toISOString() }); }
 /** true khi lựa chọn che trên form khác lựa chọn lúc AI đặt vùng che (phim cũ chưa ghi = lập theo mặc định "che mọi loại") */
 export function maskStale(slug) {
   const p = P(slug);
   if (!exists(p.storyboard)) return false;
   const film = readJSON(p.film);
-  const used = readJSON(maskFile(slug), null)?.key ?? maskKey(maskOf({ kind: film?.kind })); // mặc định theo loại phim
+  const mk = readJSON(maskFile(slug), null);
+  // mask.json ghi trước khi có loại che org/dataName/address (không có v: 2) → đổi dấu cũ sang cách hiểu mới; chưa ghi = mặc định lúc đó
+  const used = mk?.v >= 2 ? mk.key : legacyKey(mk?.key ?? maskKey(maskOf({ kind: film?.kind })));
   return used !== maskKey(maskOf(film));
 }
 /** góp ý tự sinh khi TW đổi lựa chọn che */

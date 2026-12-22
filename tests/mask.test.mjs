@@ -72,3 +72,48 @@ test('sản phẩm không bắt buộc; logo kèm repo dùng được khi chưa 
   assert.equal(assets.logoPath('CRM.png'), assets.logoFor('MISA AMIS CRM'));
   assert.equal(assets.logoPath('../film.json'), null);
 });
+
+test('loại che mới (Beta 22/12): tên đơn vị, tên dữ liệu, địa chỉ — mặc định theo loại phim', () => {
+  for (const k of ['org', 'dataName', 'address']) {
+    assert.ok(m.MASKS.some((x) => x.key === k), k);
+    assert.equal(m.maskDefault('hdsd')[k], false, `HDSD tắt ${k}`);
+    assert.equal(m.maskDefault('tinh-nang')[k], true, `phim tính năng bật ${k}`);
+  }
+  const r = m.maskRules(m.cleanMask({ org: true, dataName: true, address: true }));
+  assert.match(r, /số nhà, ngõ\/ngách\/hẻm và tên đường/);
+  assert.match(r, /GIỮ phường\/xã, quận\/huyện, tỉnh\/thành/);
+  assert.match(r, /KHÔNG che tên menu, nút, tab, tiêu đề cột/);
+  assert.match(r, /tên công ty, tổ chức/);
+  assert.match(r, /che cả dữ liệu giả lập/);
+});
+
+test('phim cũ (lưu trước khi có loại mới): "identity" cũ = tên + đơn vị + địa chỉ, tên dữ liệu tắt, không bị nhắc che lại', () => {
+  const old = { face: true, email: true, phone: true, password: true, account: true, identity: true };
+  const x = m.cleanMask(old, 'tinh-nang');
+  assert.equal(x.org, true);
+  assert.equal(x.address, true);
+  assert.equal(x.dataName, false);
+  const y = m.cleanMask({ ...old, identity: false }, 'hdsd');
+  assert.equal(y.org, false);
+  assert.equal(y.address, false);
+  // phim rất cũ chưa có options.mask: theo mặc định lúc đó
+  assert.equal(m.maskOf({ kind: 'tinh-nang' }).dataName, false);
+  assert.equal(m.maskOf({ kind: 'tinh-nang' }).org, true);
+  // phim mới: lưu đủ khoá theo lựa chọn
+  assert.equal(m.cleanMask({ ...old, org: false, dataName: true, address: false }, 'tinh-nang').dataName, true);
+  assert.equal(m.legacyKey('face,email,identity'), 'face,email,identity,org,address');
+  assert.equal(m.legacyKey('none'), 'none');
+});
+
+test('nhắc che lại: mask.json cũ (chưa có v: 2) của phim tính năng không bị coi là đổi lựa chọn', () => {
+  const f = films.create({ kind: 'tinh-nang', product: 'AMIS', title: 'Phim tính năng cũ' });
+  const p = P(f.slug);
+  const old = { face: true, email: true, phone: true, password: true, account: true, identity: true };
+  const film = films.get(f.slug);
+  writeJSON(p.film, { ...film, options: { ...film.options, mask: old } }); // film.json lưu từ bản trước
+  writeJSON(p.storyboard, { lines: [] });
+  writeJSON(path.join(p.dir, 'mask.json'), { key: 'face,email,phone,password,account,identity' });
+  assert.equal(plan.maskStale(f.slug), false);
+  films.update(f.slug, { options: { ...films.get(f.slug).options, mask: { ...m.maskOf(films.get(f.slug)), dataName: true } } });
+  assert.equal(plan.maskStale(f.slug), true); // TW bật thêm "Tên dữ liệu" → nhắc AI che lại
+});

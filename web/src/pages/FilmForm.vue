@@ -22,7 +22,7 @@ import { GENDER } from '../lib/labels.js';
 import SampleButton from '../components/SampleButton.vue';
 import SampleHint from '../components/SampleHint.vue';
 import { sheetNames, sheetKey, splitSheets } from '../../../tools/xlsx.mjs';
-import { MASKS, maskDefault } from '../../../tools/mask.mjs';
+import { MASKS, maskDefault, maskOf } from '../../../tools/mask.mjs';
 import { KINDS, kindOf, publishTitles } from '../../../tools/kinds.mjs';
 import { scan as adScan, TYPE_LABEL as AD_LABEL } from '../../../tools/ad-rules.mjs';
 import MCheckbox from '../components/mds/MCheckbox.vue';
@@ -214,7 +214,7 @@ function fill(d) {
     kind: f.kind ?? 'hdsd', featureNote: f.featureNote ?? '', sourceMode: f.sourceMode === 'auto' ? 'auto' : 'file', appUrl: f.appUrl ?? '',
     product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
     scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu',
-    options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: { ...maskDefault(f.kind ?? 'hdsd'), ...f.options?.mask } },
+    options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: maskOf(f) }, // phim cũ: loại che mới lấy theo lựa chọn cũ (tools/mask.mjs cleanMask)
     publish: { ...PUBLISH0, ...f.publish, thumbMode: d.thumbMode || 'intro', thumbAt: f.publish?.thumbAt || 3 },
   });
   wantOwnLogo.value = false; resetLogo.value = false;
