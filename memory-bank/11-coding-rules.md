@@ -57,10 +57,11 @@ Hai dòng phát triển, mỗi dòng có phiên Claude riêng (mục sidebar "TW
 | Chính thức (ổn định) | `main` | repo chính `D:\MISA-project\phim-HDSD-tw` | 4 phiên loại phim: HDSD, Giới thiệu tính năng mới, PR, Sự kiện | release thường `vX.Y.Z` (Latest), app "TW Film Agent", cổng 4720 |
 
 1. **Mọi thứ mới hoặc đang thử** (tính năng mới, thay đổi lớn, loại phim mới, ý tưởng TW đề xuất) làm trên `beta` trong phiên Nhánh Beta, kể cả khi nó thuộc một loại phim cụ thể. Phiên loại phim nhận yêu cầu kiểu này thì chuyển sang phiên Nhánh Beta, không làm tại chỗ.
-2. **Phiên loại phim chỉ làm cho bản chính thức**: sửa lỗi TW gặp trên bản đang dùng, chỉnh nhỏ an toàn, trên `main` (hoặc nhánh ngắn tách từ `main`), phát hành bản vá `1.2.x`.
+2. **Phiên loại phim chỉ làm cho bản chính thức**: sửa lỗi TW gặp trên bản đang dùng, chỉnh nhỏ an toàn, trên `main` (hoặc nhánh ngắn tách từ `main`), phát hành bản vá `2.0.x`.
 3. Sau mỗi bản chính thức, phiên Nhánh Beta gộp `main` vào `beta` để bản Beta có luôn các bản sửa lỗi.
 4. **Lên chính thức**: TW dùng bản RC thấy ổn và người dùng đồng ý → phiên Nhánh Beta gộp `beta` vào `main`, bỏ hậu tố (`1.3.0-rc.N` → `1.3.0`), phát hành release thường. Từ đó các phiên loại phim làm tiếp trên bản mới.
-5. Bản chính thức đánh số vá `1.2.x` trong lúc Beta là `1.3.0-rc.N`; không đưa tính năng đang thử vào số bản chính thức.
+5. Từ 23/12/2026 bản chính thức là **2.0.0** (gộp toàn bộ Beta 1.3.0-rc.6): bản vá của 4 phiên loại phim đánh số `2.0.x`, Beta đợt sau là `2.1.0-rc.N`; không đưa tính năng đang thử vào số bản chính thức.
+   - Phiên loại phim bắt đầu việc mới từ `main` mới nhất (`git pull` rồi tách nhánh từ `main`). Các nhánh cũ `hdsd/1.2.x` và `tinh-nang/gioi-thieu` chỉ để tra cứu, không làm tiếp trên đó (thiếu toàn bộ code 2.0.0).
 6. Ghi chú phát hành theo nhóm `### Tính năng mới` / `### Cải tiến` / `### Sửa lỗi` (thêm `### Lưu ý` khi cần) — ứng dụng hiện nguyên văn cho người dùng.
 7. Repo chính là bản chạy thật của máy (cổng 4720, tác vụ "Phim HDSD TW" khi bật máy): đổi nhánh ở đó là đổi app đang chạy — sau khi đổi phải `npm run build:web` và khởi động lại máy chủ. Thử nghiệm làm ở worktree, không đổi nhánh repo chính.
 8. Không phát hành gì khi người dùng chưa đồng ý.

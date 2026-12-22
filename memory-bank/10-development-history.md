@@ -243,3 +243,8 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
   - Thêm theo người dùng: danh sách TW lấy từ Sheet của quản lý (20 tên, đọc qua link công khai; mục 14 của 05).
   Test 181/181, typecheck, build web.
 - **Đã phát hành Beta v1.3.0-rc.6** (22/12, người dùng: "sửa xong tâm đắc hết thì mới phát hành rc6"; GitHub **Pre-release**, tag trỏ 60ebe2d, bộ cài `TWFilmAgent-Beta-Setup-1.3.0-rc.6.exe` 770 MB, gói app 8,4 MB, gói modules dùng lại `3ac4813e182a`; Latest vẫn v1.2.14). Gồm 5 cải tiến 22/12 (yêu cầu AI khi tạo phim, voice thu sẵn lúc tạo phim, giọng AMIS OneAI 3 nhóm giọng, che thêm 3 loại, Drive chung + Sheet tổng hợp + ô TW), giữ phiên đăng nhập cả ngày, danh sách TW từ Sheet của quản lý, và các lỗi rà trước phát hành. Trước khi ra: người dùng kết nối tài khoản Google của mình trên máy chủ thử, ứng dụng đẩy 2 phim thử lên Drive + ghi Sheet thật đều đúng (mục 14 của 05). Bộ cài và gói app kèm `config/team-sheet.json` (link Sheet danh sách TW) — nằm trong file phát hành công khai, không nằm trong repo. Thử cập nhật rc.5 → rc.6: `canApply` true, `needInstaller` false, `needModules` false. Đã xoá release rc.5 (giữ tag ad770de) và bộ cài, gói app rc.5. Ghi chú có mục "Đã có từ 1.3.0-rc.5". Lưu ý: `gh release create --target` cần mã commit ĐẦY ĐỦ (mã rút gọn báo "target_commitish is invalid").
+
+## 23/12/2026 — Bản chính thức 2.0.0 (beta lên main)
+
+- Người dùng chốt phát hành bản Beta (1.3.0-rc.6) thành bản chính thức 2.0.0, bàn giao code sang nhánh chính thức để các phiên loại phim làm tiếp trên code mới.
+- `main` fast-forward theo `beta`; 4 phiên loại phim làm tiếp từ `main`, bản vá `2.0.x`; Beta đợt sau `2.1.0-rc.N` (mục "Nhánh, kênh Beta và bản chính thức" của 11).
