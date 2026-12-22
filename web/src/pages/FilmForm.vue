@@ -41,12 +41,16 @@ const PUBLISH0 = { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription:
 const form = reactive({
   kind: 'hdsd', // loại phim: chọn khi tạo, không đổi sau đó (tools/kinds.mjs) — mỗi loại một nhánh pipeline
   featureNote: '', // phim tính năng mới: release note / mô tả tính năng cho AI viết lời
+  aiNote: '', // Beta 22/12: yêu cầu/góp ý cho AI ngay từ lần dựng đầu (tools/feedback.mjs aiNotePrompt)
   sourceMode: 'file', appUrl: '', // Beta: 'auto' = AI quay màn hình phần mềm tại appUrl (tools/steps/quay.mjs)
   product: '', title: '', sourcePath: '', sourceFile: '', scriptPath: '', scriptFile: '', scriptSheet: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
   options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', mask: { ...maskDefault('hdsd') } },
   publish: { ...PUBLISH0 },
 });
 const K = computed(() => kindOf(form));
+const aiNoteHint = computed(() => (feature.value
+  ? 'Ví dụ:\n- Nhấn mạnh lợi ích tiết kiệm thời gian cho kế toán\n- Giọng gần gũi, câu ngắn; cả phim khoảng 2 phút\n- Thẻ tiêu đề dùng đúng tên tính năng trong release note'
+  : 'Ví dụ:\n- Câu ngắn, thân thiện; cả phim khoảng 2 phút\n- Bước chọn kỳ báo cáo cần phóng to và tô sáng rõ\n- Không nhắc tới menu Thiết lập')); // gợi ý theo loại phim
 const feature = computed(() => K.value.id === 'tinh-nang');
 const kindOptions = Object.values(KINDS).map((k) => ({ value: k.id, label: `${k.label} — ${k.desc}` }));
 // phim mới đổi loại: lấy mặc định của loại đó (che thông tin, nhạc nền); tab kịch bản "help" đổi tên theo loại
@@ -75,6 +79,7 @@ const { errors, validate, validateField } = useFormValidation({
   helpUrl: [(v) => (!v || /^https?:\/\/\S+$/i.test(v) ? '' : 'Link trang help phải bắt đầu bằng http:// hoặc https://')],
   appUrl: [(v) => (form.sourceMode !== 'auto' ? '' : !v ? 'Nhập link phần mềm để AI mở và quay' : /^https?:\/\/\S+$/i.test(v) ? '' : 'Link phần mềm phải bắt đầu bằng http:// hoặc https://')],
   featureNote: [rules.maxLength(20000)],
+  aiNote: [rules.maxLength(20000)],
 });
 
 const meta = computed(() => store.meta);
@@ -211,7 +216,7 @@ const fromDrive = computed(() => /^https?:/i.test(form.scriptPath.trim() || form
 function fill(d) {
   const f = d.film;
   Object.assign(form, {
-    kind: f.kind ?? 'hdsd', featureNote: f.featureNote ?? '', sourceMode: f.sourceMode === 'auto' ? 'auto' : 'file', appUrl: f.appUrl ?? '',
+    kind: f.kind ?? 'hdsd', featureNote: f.featureNote ?? '', aiNote: f.aiNote ?? '', sourceMode: f.sourceMode === 'auto' ? 'auto' : 'file', appUrl: f.appUrl ?? '',
     product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
     scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu',
     options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: maskOf(f) }, // phim cũ: loại che mới lấy theo lựa chọn cũ (tools/mask.mjs cleanMask)
@@ -731,6 +736,12 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
             </div>
           </div>
           <p v-if="scriptTab !== 'help' && form.helpUrl" class="field-hint">Có link help: AI dùng thêm để gọi đúng tên chức năng.</p>
+          <!-- Beta 22/12: góp ý cho AI ngay từ lần dựng đầu (trước đây phải dựng xong mới góp ý được) -->
+          <div class="mt-5 border-t border-[var(--mds-border-light)] pt-4" data-field="aiNote">
+            <label class="field-label">Yêu cầu, góp ý cho AI <span class="font-normal text-[var(--mds-text-secondary)]">(tuỳ chọn)</span></label>
+            <MTextarea v-model="form.aiNote" :rows="4" :maxlength="20000" :error="errors.aiNote" :placeholder="aiNoteHint" />
+            <p class="field-hint">AI làm theo ngay từ lần dựng đầu (viết kịch bản, lập kế hoạch hình{{ auto ? ', quay màn hình' : '' }}) và cả các lần sửa sau. Phim dựng xong vẫn góp ý thêm được ở tab "Góp ý cho AI".</p>
+          </div>
         </section>
 
         <!-- 4. Giọng đọc -->

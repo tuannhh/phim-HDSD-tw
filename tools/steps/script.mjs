@@ -15,6 +15,7 @@ import { dataDir } from '../config.mjs';
 import * as dictionary from '../dictionary.mjs';
 import { kindOf } from '../kinds.mjs';
 import * as adRules from '../ad-rules.mjs';
+import { aiNotePrompt } from '../feedback.mjs';
 
 export const LINE_ID = /^[a-z0-9_-]{1,24}$/i;
 const TW_LEXICON = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/tts/lexicon-tw.json'), 'utf8'));
@@ -132,6 +133,7 @@ function featurePrompt({ film, mode, mats, help, note, hasVideo, frames, tmp, re
   return [
     `Bạn là biên tập viên phim GIỚI THIỆU TÍNH NĂNG MỚI phần mềm MISA của đội Technical Writer. Đọc skill/TINH-NANG.md (mục "Lời thoại" và "Quy định truyền thông") trước.`,
     `Phim: "${film.title}"${film.product ? ` — sản phẩm ${film.product}` : ''}.`,
+    aiNotePrompt(film),
     mode === 'tw'
       ? `Kịch bản do TW viết (đọc hết): ${mats.map(rel).join(', ')}.
 Nhiệm vụ: chuyển kịch bản này thành các câu lời đọc. GIỮ NGUYÊN ý và câu chữ của TW; chỉ được sửa lỗi chính tả rõ ràng, bỏ phần ghi chú không phải lời đọc (cột "hình ảnh", "ghi chú", số thứ tự), tách câu quá dài. Câu nào vi phạm quy định truyền thông (từ tuyệt đối, số liệu chưa có nguồn, kêu gọi mua hàng) thì GIỮ NGUYÊN nhưng ghi vào "notes" đề xuất câu thay thế.`
@@ -175,6 +177,7 @@ export async function write(slug, { mode = 'auto', log = console.log, signal } =
   const prompt = feature ? featurePrompt({ film, mode, mats, help, note: note ? noteFile : null, hasVideo, frames: p.frames, tmp, rel }) : [
     `Bạn là biên tập viên phim hướng dẫn sử dụng (HDSD) phần mềm MISA của đội Technical Writer. Đọc ${rel(skillPath())} (mục "Lời thoại") trước.`,
     `Phim: "${film.title}"${film.product ? ` — sản phẩm ${film.product}` : ''}.`,
+    aiNotePrompt(film),
     mode === 'tw'
       ? `Kịch bản do TW viết (đọc hết): ${mats.map(rel).join(', ')}.
 Nhiệm vụ: chuyển kịch bản này thành các câu lời đọc. GIỮ NGUYÊN ý và câu chữ của TW; chỉ được sửa lỗi chính tả rõ ràng, bỏ phần ghi chú không phải lời đọc (cột "hình ảnh", "ghi chú", số thứ tự), tách câu quá dài thành câu ngắn hơn.`

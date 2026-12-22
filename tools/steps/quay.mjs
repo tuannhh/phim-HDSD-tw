@@ -20,6 +20,7 @@ import { skillsFor } from './plan.mjs';
 import { launch } from '../quay/chrome.mjs';
 import { record } from '../quay/quay.mjs';
 import { lane } from '../jobs.mjs';
+import { aiNotePrompt } from '../feedback.mjs';
 import { cli as doDuong, closeExplore, validateActions, waitLogin } from '../quay/do-duong.mjs';
 
 export const isAuto = (film) => film?.sourceMode === 'auto';
@@ -101,6 +102,7 @@ function explorePrompt(slug, film, q) {
   return [
     `Bạn là người quay màn hình cho ${k.role} phần mềm MISA (đội Technical Writer). ${skillsFor(film)} Chỉ cần mục lời thoại và hình để hiểu phim cần minh hoạ gì.`,
     `Phim: "${film.title}"${film.product ? ` — sản phẩm ${film.product}` : ''}. Lời đọc đã chốt: ${rel(P(slug).script)} (mỗi câu có id s1, s2…). Kịch bản gốc của TW (nếu có): thư mục ${rel(path.join(P(slug).source, 'kich-ban'))}.`,
+    aiNotePrompt(film),
     `Phần mềm đang mở sẵn trong một cửa sổ Chrome đã đăng nhập (trang bắt đầu: ${film.appUrl}). Nhiệm vụ: THAO TÁC THỬ trên phần mềm đúng những gì lời đọc mô tả, rồi ghi KỊCH BẢN THAO TÁC để máy quay lại sạch sẽ.`,
     `## Công cụ (chỉ dùng các lệnh này; mỗi lệnh in kết quả + trang/ô đang nhận phím sau thao tác)
 - \`${cmd} xem [lọc]\` — danh sách nút/ô đang hiện (chữ, placeholder, nhãn, testid, toạ độ). Luôn "xem" trước khi bấm.
@@ -131,7 +133,7 @@ function explorePrompt(slug, film, q) {
 Kịch bản thao tác lần trước: ${rel(q.oldActions)} (tham khảo: giữ phần đúng, sửa phần sai — vẫn phải chạy thử lại từng bước).
 ${redoNote ? `TW góp ý:\n${redoNote}` : 'TW không ghi góp ý cụ thể: xem lại từng bước so với lời đọc (đúng ô, đúng chỗ gõ, đúng thứ tự, đủ thao tác).'}`] : []),
     `Trả lời cuối: một đoạn ngắn — số bước, câu nào không minh hoạ được và vì sao.`,
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
 }
 
 /** AI dò đường + ghi kịch bản thao tác (nếu chưa có), rồi quay. Video đã quay đúng kịch bản hiện tại thì dùng lại. */

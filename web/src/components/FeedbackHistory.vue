@@ -29,6 +29,8 @@ const STATE = {
   done: { label: 'Đã sửa', color: 'success' },
   partial: { label: 'Sửa một phần', color: 'warning' },
   running: { label: 'Đang sửa', color: 'info' },
+  // Beta 22/12: yêu cầu TW ghi ngay khi tạo phim (film.aiNote) — lần cũ nhất trong danh sách
+  initial: { label: 'Yêu cầu khi tạo phim', color: 'info', tip: 'TW ghi ở form phim. AI áp dụng mỗi lần viết kịch bản, lập kế hoạch hình, quay và sửa phim.' },
   failed: { label: 'Chưa xong', color: 'neutral', tip: 'Lần này bị lỗi hoặc đã dừng giữa chừng: phim không đổi. Bấm "Gửi lại" để thử lại.' },
 };
 const ITEM = {
@@ -50,7 +52,8 @@ function points(note) {
 const preview = (e) => points(e.note);
 /** câu trả lời cũ (trước 1.2.7) có markdown: bỏ dấu ** và `` cho dễ đọc */
 const plain = (s) => String(s ?? '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1');
-const nth = (i) => total.value - i; // lần thứ mấy (cũ nhất = 1)
+const hasInitial = computed(() => props.items.some((e) => e.state === 'initial'));
+const nth = (i) => total.value - i - (hasInitial.value ? 1 : 0); // lần góp ý thứ mấy (cũ nhất = 1; không tính yêu cầu khi tạo phim)
 </script>
 
 <template>
@@ -68,7 +71,7 @@ const nth = (i) => total.value - i; // lần thứ mấy (cũ nhất = 1)
           <MIcon name="chevron-right" :size="16" class="mt-[3px] shrink-0 text-[var(--mds-text-muted)] transition-transform" :class="isOpen(e) ? 'rotate-90' : ''" />
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="font-semibold">Lần {{ nth(i) }}</span>
+              <span class="font-semibold">{{ e.state === 'initial' ? 'Khi tạo phim' : `Lần ${nth(i)}` }}</span>
               <MTooltip v-if="STATE[e.state].tip" :content="STATE[e.state].tip"><MTag size="sm" :color="STATE[e.state].color">{{ STATE[e.state].label }}</MTag></MTooltip>
               <MTag v-else size="sm" :color="STATE[e.state].color">{{ STATE[e.state].label }}</MTag>
               <span class="text-[var(--mds-text-secondary)]">{{ e.at ? fmtDate(e.at) : e.stamp }}</span>
@@ -115,6 +118,7 @@ const nth = (i) => total.value - i; // lần thứ mấy (cũ nhất = 1)
               <div class="mt-3 text-[12px] font-semibold uppercase text-[var(--mds-text-muted)]">AI đã sửa</div>
               <div class="mt-1 max-h-[320px] overflow-y-auto whitespace-pre-wrap rounded-lg bg-[var(--mds-bg-disabled)] px-3 py-2 text-[var(--mds-text-secondary)]">{{ plain(e.ai) }}</div>
             </template>
+            <p v-else-if="e.state === 'initial'" class="mt-3 text-[var(--mds-text-secondary)]">AI áp dụng yêu cầu này cho mọi lần làm phim. Sửa yêu cầu ở "Sửa thông tin phim".</p>
             <p v-else-if="e.state === 'running'" class="mt-3 text-[var(--mds-text-secondary)]">AI đang sửa, xong sẽ hiện kết quả ở đây.</p>
             <p v-else class="mt-3 text-[var(--mds-text-secondary)]">Lần này chưa xong (lỗi hoặc đã dừng), phim không đổi.</p>
           </template>
@@ -123,7 +127,7 @@ const nth = (i) => total.value - i; // lần thứ mấy (cũ nhất = 1)
               <template #icon><MIcon name="player-play" :size="16" /></template>
               Xem bản {{ e.version.n }}
             </MButton>
-            <MTooltip content="Chép góp ý này lên ô nhập để sửa rồi gửi lại">
+            <MTooltip v-if="e.state !== 'initial'" content="Chép góp ý này lên ô nhập để sửa rồi gửi lại">
               <MButton variant="secondary" @click="emit('reuse', e.note)">
                 <template #icon><MIcon name="refresh" :size="16" /></template>
                 Gửi lại

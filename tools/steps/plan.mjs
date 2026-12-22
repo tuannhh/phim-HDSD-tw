@@ -77,12 +77,13 @@ function context(slug) {
     `Kịch bản: ${rel(p.script)} (lines[].id/text — KHÔNG đổi id).`,
     `Storyboard cần ghi: ${rel(p.storyboard)}.`,
     maskRules(maskOf(film)),
+    feedback.aiNotePrompt(film),
     `Chỉ dùng dữ liệu của phim này (thư mục ${rel(p.dir)}). Thư mục của phim khác bị chặn: không tìm, không chép storyboard/toạ độ/vùng che từ phim khác — mọi toạ độ phải đọc từ chính video này bằng lệnh frame.`,
     `Công cụ (chạy bằng Bash, trong thư mục gốc ứng dụng):
 - node tools/phim.mjs ${slug} frame <giây> [x,y,w,h]  → ảnh khung nguồn đúng độ phân giải (lưới 100px) để đọc toạ độ chính xác
 - node tools/phim.mjs ${slug} check                   → kiểm tra storyboard + dựng thử timeline (độ dài lời đọc có thể là ước lượng)
 - node tools/phim.mjs ${slug} stills s3 s7 [giây…]    → ảnh khung hình THẬT của phim ở giữa câu s3, s7 (hoặc giây phim) để tự soát`,
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 export async function plan(slug, { log = console.log, signal } = {}) {

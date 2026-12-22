@@ -74,6 +74,8 @@ function clean(input, partial = false, kind = DEFAULT_KIND) {
   if (has('size')) o.size = input.size === 'source' ? 'source' : 'fhd';
   if (has('scriptText')) o.scriptText = String(input.scriptText ?? '').slice(0, 100000);
   // phim tính năng mới: release note / mô tả tính năng TW dán vào để AI viết lời (steps/script.mjs)
+  // Beta 22/12: yêu cầu/góp ý cho AI ngay khi tạo phim — AI áp dụng mỗi lần viết kịch bản, lập kế hoạch hình, quay, sửa phim
+  if (has('aiNote')) o.aiNote = String(input.aiNote ?? '').replace(/\r\n/g, '\n').trim().slice(0, 20000);
   if (has('featureNote')) o.featureNote = K.id === 'tinh-nang' ? String(input.featureNote ?? '').slice(0, 20000) : '';
   if (has('logoUrl')) { o.logoUrl = str(input.logoUrl, 1000); if (o.logoUrl && !/^https?:\/\//i.test(o.logoUrl) && !path.isAbsolute(o.logoUrl)) throw bad('Logo: nhập link ảnh (https://…) hoặc đường dẫn file trên máy.'); }
   if (has('voice')) {

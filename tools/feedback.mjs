@@ -8,6 +8,13 @@ import path from 'node:path';
 import { P, readJSON, writeJSON, exists } from './lib.mjs';
 
 export const RESULT_FILE = 'gop-y-ket-qua.json';
+
+/** Beta 22/12: yêu cầu TW ghi khi tạo phim (film.aiNote) → đoạn lời dặn chung cho mọi lần AI làm phim này */
+export function aiNotePrompt(film) {
+  const note = String(film?.aiNote ?? '').trim();
+  if (!note) return '';
+  return `Yêu cầu riêng của TW cho phim này (TW ghi khi tạo phim — ƯU TIÊN làm theo, trừ chỗ trái quy chuẩn bắt buộc của đội TW hoặc quy định truyền thông; chỗ nào không làm được thì nói rõ trong câu trả lời/"notes"):\n"""\n${note}\n"""`;
+}
 const STORE = 'gop-y.json';
 const STATUS = new Set(['done', 'partial', 'not']);
 const MAX_ITEMS = 20;
@@ -110,5 +117,8 @@ export function history(slug, { versions = [], running = false } = {}) {
     return { id: e.stamp, stamp: e.stamp, at: e.at, note: e.note, attachments: e.attachments, ai: e.ai, items: r?.items?.map(({ paths: _p, ...it }) => it) ?? null, confirm: r?.confirm ?? '', kept: r?.kept ?? 0,
       version: v ? { id: v.id, n: v.n, current: !!v.current } : null, state };
   });
+  const film = readJSON(p.film, {});
+  // yêu cầu ghi khi tạo phim: lần "0" của lịch sử góp ý (cũ nhất)
+  if (String(film.aiNote ?? '').trim()) list.unshift({ id: 'tao-phim', stamp: 'Khi tạo phim', at: film.createdAt ?? null, note: film.aiNote, attachments: [], ai: '', items: null, confirm: '', kept: 0, version: null, state: 'initial' });
   return list.reverse();
 }
