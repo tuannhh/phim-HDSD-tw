@@ -165,6 +165,9 @@ async function analyze(slug) {
 }
 
 /** cắt tự động theo kịch bản hiện tại (ghi đè điểm cắt đã chỉnh tay) */
+// lời đọc OneAI (tools/tts/oneai.mjs) đi chung đường cắt câu này: nhật ký ghi đúng nguồn
+const tag = (name) => (/^OneAI/.test(name ?? '') ? 'Lời đọc OneAI' : 'Voice thu sẵn');
+
 export async function autoSplit(slug, { log = () => {} } = {}) {
   const f = files(slug);
   const s = readJSON(f.split, null);
@@ -175,7 +178,7 @@ export async function autoSplit(slug, { log = () => {} } = {}) {
   const picks = chooseCuts(an, lines.map((l) => weightOf(l.say)));
   const cuts = cutsFrom(an, picks, lines.map((l) => l.id), duration);
   writeJSON(f.split, { ...s, duration: r3(duration), gaps: an.gaps, cuts, manual: false, splitAt: new Date().toISOString() });
-  log(`Voice thu sẵn: ${an.gaps.length} chỗ nghỉ, đã cắt thành ${cuts.length} câu.`);
+  log(`${tag(s.name)}: ${an.gaps.length} chỗ nghỉ, đã cắt thành ${cuts.length} câu.`);
   return cuts;
 }
 
@@ -197,7 +200,7 @@ export async function ingestRecording(slug, src, { name, log = () => {}, signal 
   const id = crypto.createHash('sha1').update(fs.readFileSync(f.rec)).digest('hex').slice(0, 12);
   const { an, duration } = await analyze(slug);
   writeJSON(f.split, { name, size: st.size, uploadedAt: new Date().toISOString(), id, duration: r3(duration), gaps: an.gaps, cuts: [], manual: false });
-  log(`Voice thu sẵn: ${duration.toFixed(1)} giây, chỉnh âm lượng ${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB.`);
+  log(`${tag(name)}: ${duration.toFixed(1)} giây, chỉnh âm lượng ${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB.`);
   if (safeIds(slug).length) {
     try { await autoSplit(slug, { log }); } catch (e) { if (e.status !== 400) throw e; log(`  ! ${e.message}`); return { warning: e.message }; }
   }
@@ -260,6 +263,6 @@ export async function voiceFromUpload(slug, { log = console.log } = {}) {
   const keep = new Set(items.map((x) => `${x.id}.wav`));
   for (const x of fs.readdirSync(fin)) if (x.endsWith('.wav') && !keep.has(x)) fs.rmSync(path.join(fin, x), { force: true });
   writeJSON(mf, { voice: 'upload', lines: items });
-  log(`Lời đọc từ voice thu sẵn "${s.name}": ${items.length} câu, tổng ${items.reduce((t, x) => t + x.duration, 0).toFixed(1)} giây.`);
+  log(`${tag(s.name) === 'Voice thu sẵn' ? `Lời đọc từ voice thu sẵn "${s.name}"` : `Lời đọc ${s.name}`}: ${items.length} câu, tổng ${items.reduce((t, x) => t + x.duration, 0).toFixed(1)} giây.`);
   return readJSON(mf);
 }

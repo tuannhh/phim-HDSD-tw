@@ -218,7 +218,10 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
   3. `GET …/business/v1/message/by-conversation/new/<mã>?maxMessages=3` → câu trả lời bot `MessageContent = "<id>.mp3"`;
   4. `GET /oneai/g1/api/file/v1/files/audio/stream-v2/<id>.mp3?temp=false` → MP3 (đưa về Node bằng base64 qua CDP).
 - Kịch bản chia khối ≤ 4 000 ký tự, mỗi câu một dòng (xuống dòng = nghỉ 0,6 giây); nhiều khối thì ghép bằng ffmpeg (chèn 0,6 giây lặng), rồi `ingestRecording` + `voiceFromUpload` cắt theo câu như voice thu sẵn (`voice-upload/`, đánh dấu `oneai.json` = hash giọng + khối). Kịch bản và giọng không đổi → dùng lại, không tốn credit; sửa một câu → chuyển đổi lại cả kịch bản.
-- CHƯA thử thật: giọng OneAI (system), giọng clone, dựng trọn một phim với Chrome OneAI.
+- Đã thử thật 22/12 cả 3 nhóm: OneAI (Châu Anh, `system` trả JSON `{"success":true}` rồi lấy file qua message), clone (Chủ tịch, `Status` 1 = sẵn sàng; khác 1 thì form khoá giọng đó), Google (Cố vấn chuyên nghiệp 2). Bước lời đọc trên phim thử `thu-giong-oneai` (9 câu, 520 ký tự): 1 khối và 3 khối (`PHIM_ONEAI_BLOCK=250` để thử ghép) đều cắt đúng 9 câu, tốc độ đều 5–7 giây/100 ký tự; chạy lại khi không đổi thì dùng lại bản cũ.
+- Thử trên máy dev: `PHIM_ONEAI_PROFILE=D:\phim-hdsd-build\chrome-oneai` (đã đăng nhập, nằm ngoài repo; preview `beta-wt` đặt sẵn biến này).
+- Form: tab như bảng "Chọn giọng đọc" của OneAI (Tất cả · Giọng của tôi · Giọng Google · Giọng OneAI) + nút "Tạo giọng cá nhân trên OneAI". Chưa có nghe thử giọng trên form.
+- CHƯA thử: dựng trọn một phim từ đầu tới cuối bằng giọng OneAI (bước lời đọc đã chạy; các bước khác không đổi).
 
 ### Giữ phiên đăng nhập (Chrome quay và Chrome OneAI)
 

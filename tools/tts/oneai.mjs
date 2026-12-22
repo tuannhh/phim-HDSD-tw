@@ -15,7 +15,7 @@ import { dataDir } from '../config.mjs';
 export const ONEAI_TTS_URL = 'https://misajsc.amis.vn/oneai/ai-studio/text-to-speech';
 export const ONEAI_VIDEO_URL = 'https://misajsc.amis.vn/oneai/ai-studio/generate-video';
 const API = '/oneai/g1/api/business/v1';
-export const GROUPS = { oneai: 'Giọng OneAI', google: 'Giọng Google', clone: 'Giọng của tôi (clone trên OneAI)' };
+export const GROUPS = { oneai: 'Giọng OneAI', google: 'Giọng Google', clone: 'Giọng của tôi' }; // như các tab của trang OneAI
 
 const dir = () => path.join(dataDir(), 'oneai');
 /** hồ sơ Chrome RIÊNG cho OneAI (khác Chrome quay): TW đăng nhập OneAI bằng tài khoản nhân viên MISA, còn Chrome quay
@@ -30,8 +30,10 @@ export function normalizeVoices(j) {
   const G = ['nữ', 'nam'];
   const one = (v, group) => {
     const name = String(v.NameVoice ?? v.Name ?? '').trim();
-    const bits = [G[v.Gender] ? `Giọng ${G[v.Gender]}` : '', v.Region ?? '', group === 'clone' ? '' : v.Domain ?? '', v.ShortDescription ?? ''].filter(Boolean);
-    return { id: String(v.Id), type: v.TypeVoice ?? null, name, group, gender: v.Gender === 1 ? 'nam' : v.Gender === 0 ? 'nu' : '', region: v.Region ?? '', lang: v.Language ?? '', model: v.ModelCode ?? null, desc: bits.join(' · '), styles: Array.isArray(v.Styles) ? v.Styles.slice(0, 20) : undefined };
+    // giọng clone Status = 1 là đã xử lý xong (thử thật 22/12: cả 9 giọng clone đều 1)
+    const pending = group === 'clone' && v.Status !== undefined && v.Status !== 1;
+    const bits = [G[v.Gender] ? `Giọng ${G[v.Gender]}` : '', v.Region ?? '', group === 'clone' ? '' : v.Domain ?? '', v.ShortDescription ?? '', pending ? 'OneAI đang xử lý giọng này' : ''].filter(Boolean);
+    return { id: String(v.Id), type: v.TypeVoice ?? null, name, group, gender: v.Gender === 1 ? 'nam' : v.Gender === 0 ? 'nu' : '', region: v.Region ?? '', lang: v.Language ?? '', model: v.ModelCode ?? null, desc: bits.join(' · '), ...(pending ? { pending: true } : {}), styles: Array.isArray(v.Styles) ? v.Styles.slice(0, 20) : undefined };
   };
   const vi = (v) => !v.Language || /^vi$|Việt/i.test(v.Language);
   return [
@@ -94,7 +96,7 @@ export async function openLogin() {
 // 3) GET business/v1/message/by-conversation/new/<mã> → câu trả lời của bot: MessageContent = "<id>.mp3"
 // 4) GET file/v1/files/audio/stream-v2/<id>.mp3 → MP3 đầy đủ
 const PT = { '.': 0.6, ',': 0.25, ';': 0.25, n: 0.6 }; // khoảng nghỉ theo dấu câu, như mặc định của trang
-export const MAX_BLOCK = 4000; // mỗi lần chuyển đổi ≤ 4 000 ký tự (trang cho tới 30 000) — file trả về qua CDP nhỏ, lỗi giữa chừng mất ít
+export const MAX_BLOCK = +process.env.PHIM_ONEAI_BLOCK || 4000; // mỗi lần chuyển đổi ≤ 4 000 ký tự (trang cho tới 30 000) — file trả về qua CDP nhỏ, lỗi giữa chừng mất ít
 
 /** chia các câu thành khối ≤ max ký tự, mỗi câu một dòng (xuống dòng = nghỉ 0,6 giây → dễ cắt theo câu) */
 export function blocks(lines, max = MAX_BLOCK) {
@@ -119,7 +121,7 @@ export function convertBody(voice, text, title) {
   return { ...base, VoiceType: voice.type, VoiceSource: 'system' };
 }
 
-const CONVERT = (body, title) => `(async () => {
+export const convertScript = (body, title) => `(async () => {
   const H = { 'Content-Type': 'application/json', DeviceName: 'Web', 'x-culture': 'vi' };
   const api = (p, o = {}) => fetch('/oneai/g1/api' + p, { credentials: 'include', headers: H, ...o });
   const c = await api('/business/v1/conversation', { method: 'POST', body: JSON.stringify({ Title: ${JSON.stringify(title)}, FeatureType: 10 }) });
@@ -180,7 +182,7 @@ export async function voiceFromOneai(slug, { log = console.log, signal } = {}) {
       if (signal?.aborted) throw Object.assign(new Error('Đã dừng'), { aborted: true });
       const title = `TW Film Agent – ${film.title}`.slice(0, 120) + (parts.length > 1 ? ` (${i + 1}/${parts.length})` : '');
       log(`  Chuyển đổi phần ${i + 1}/${parts.length} (${text.length} ký tự)…`);
-      const r = await evalIn(cdp, CONVERT(convertBody(v, text, title), title));
+      const r = await evalIn(cdp, convertScript(convertBody(v, text, title), title));
       if (r?.login) throw bad('Phiên đăng nhập OneAI đã hết: đăng nhập lại trong cửa sổ Chrome OneAI rồi bấm Dựng lại.', { code: 'oneai-login' });
       if (r?.quota) throw bad('Tài khoản OneAI đã hết credit chuyển văn bản thành giọng nói. Nạp thêm credit hoặc chọn giọng VieNeu / Voice thu sẵn.', { code: 'oneai-quota' });
       if (!r?.b64) throw bad(`OneAI: ${r?.err ?? 'không nhận được file âm thanh'}${r?.cid ? ` (xem ở Lịch sử OneAI)` : ''}`);

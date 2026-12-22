@@ -130,10 +130,12 @@ const voiceSources = [
 ];
 // Beta 22/12 — giọng OneAI: 3 nhóm như trang OneAI (giọng OneAI / Google / giọng clone của tài khoản)
 const oneai = ref({ voices: [], groups: {}, at: null });
-const oneaiGroup = ref('oneai');
+const oneaiGroup = ref('all');
 const oneaiBusy = ref('');
-const oneaiTabs = computed(() => ['oneai', 'google', 'clone'].map((k) => ({ key: k, label: `${oneai.value.groups?.[k] ?? k} (${oneai.value.voices.filter((v) => v.group === k).length})` })));
-const oneaiOptions = computed(() => oneai.value.voices.filter((v) => v.group === oneaiGroup.value).map((v) => ({ value: v.id, label: v.desc ? `${v.name} — ${v.desc}` : v.name })));
+// cùng thứ tự tab như bảng "Chọn giọng đọc" của OneAI: Tất cả · Giọng của tôi (clone) · Giọng Google · Giọng OneAI
+const ONEAI_TABS = { all: 'Tất cả', clone: 'Giọng của tôi', google: 'Giọng Google', oneai: 'Giọng OneAI' };
+const oneaiTabs = computed(() => Object.entries(ONEAI_TABS).map(([k, label]) => ({ key: k, label: `${label} (${k === 'all' ? oneai.value.voices.length : oneai.value.voices.filter((v) => v.group === k).length})` })));
+const oneaiOptions = computed(() => oneai.value.voices.filter((v) => oneaiGroup.value === 'all' || v.group === oneaiGroup.value).map((v) => ({ value: v.id, disabled: !!v.pending, label: [oneaiGroup.value === 'all' ? `[${ONEAI_TABS[v.group]}]` : '', v.name, v.desc ? `— ${v.desc}` : ''].filter(Boolean).join(' ') })));
 const oneaiPick = computed({
   get: () => form.oneaiVoice?.id ?? null,
   set: (id) => { const v = oneai.value.voices.find((x) => x.id === id); form.oneaiVoice = v ? { id: v.id, name: v.name, group: v.group, type: v.type } : null; },
@@ -142,7 +144,6 @@ async function loadOneai(fresh = false) {
   if (fresh) oneaiBusy.value = 'list';
   try {
     oneai.value = await get(`/api/oneai/voices${fresh ? '?fresh=1' : ''}`);
-    if (form.oneaiVoice?.group) oneaiGroup.value = form.oneaiVoice.group;
     if (fresh) toast.success(`Đã lấy ${oneai.value.voices.length} giọng từ OneAI.`);
   } catch (e) { if (fresh) toast.error(e.hint ? `${e.message} ${e.hint}` : e.message); } finally { oneaiBusy.value = ''; }
 }
@@ -842,6 +843,10 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
               <MButton variant="secondary" :loading="oneaiBusy === 'list'" :disabled="!!oneaiBusy" @click="loadOneai(true)">
                 <template #icon><MIcon name="refresh" :size="16" /></template>
                 Lấy danh sách giọng
+              </MButton>
+              <MButton variant="ghost" :disabled="!!oneaiBusy" @click="openOneai" title="Mở trang tạo voice OneAI: bấm Chọn giọng › Tạo giọng cá nhân để clone giọng của bạn, xong bấm Lấy danh sách giọng">
+                <template #icon><MIcon name="microphone" :size="16" /></template>
+                Tạo giọng cá nhân trên OneAI
               </MButton>
               <span v-if="oneai.at" class="text-[var(--mds-text-secondary)]">Cập nhật {{ fmtDate(oneai.at) }}</span>
             </div>
