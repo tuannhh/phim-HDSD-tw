@@ -248,3 +248,4 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 
 - Người dùng chốt phát hành bản Beta (1.3.0-rc.6) thành bản chính thức 2.0.0, bàn giao code sang nhánh chính thức để các phiên loại phim làm tiếp trên code mới.
 - `main` fast-forward theo `beta`; 4 phiên loại phim làm tiếp từ `main`, bản vá `2.0.x`; Beta đợt sau `2.1.0-rc.N` (mục "Nhánh, kênh Beta và bản chính thức" của 11).
+- **Đã phát hành v2.0.0** (23/12/2026, release thường, Latest, tag trỏ 4c38fac; bộ cài `TWFilmAgent-Setup-2.0.0.exe` 817 MB, gói app 8,4 MB, gói modules dùng lại). Đã thử tự cập nhật 1.2.14 → 2.0.0 trên bản cài tạm, cả qua thư mục thử lẫn thẳng từ GitHub: chỉ tải gói app, phim cũ còn nguyên. Chưa chạy thử bộ cài .exe 2.0.0 trên máy. Lần đóng gói đầu bộ cài phình 1 GB vì model VieNeu có bản mới (đúng bẫy ở 07 bước 5): chuyển snapshot mới sang `model-moi-chua-dung`, trỏ `refs/main` về bản cũ, đóng lại với `HF_HUB_OFFLINE=1`.
