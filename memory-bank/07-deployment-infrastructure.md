@@ -62,6 +62,7 @@
 - Phát hành Beta: `npm run build:installer` (kênh tự theo số bản), rồi `gh release create v<bản>-rc.N --prerelease --target <mã commit đầy đủ>`. Lên chính thức: gộp `beta` vào `main`, bỏ hậu tố (`1.3.0`), phát hành release thường (Latest). Ai làm gì: `11-coding-rules.md` mục "Nhánh, kênh Beta và bản chính thức".
 
 - **Lên 2.0.0** (23/12/2026, người dùng: "phát hành bản beta thành bản chính thức r2.0.0, đảm bảo những người đang dùng bản r.1x update lên được"): `beta` gộp vào `main`, `package.json` 2.0.0 (`package-lock.json` giữ nguyên số bản như mọi lần để `lockHash` không đổi, máy 1.2.x chỉ tải gói app vài MB). `minFrom` vẫn 1.2.0: máy 1.2.x bấm Cập nhật; máy 1.0.x/1.1.x chưa có tự cập nhật nên chạy bộ cài. Bản 2.0.0 phải là **Latest** (bản ≤ 1.2.4 đọc `releases/latest`).
+- **2.1.0** (23/12/2026, người dùng: "cập nhật tất cả vào bản phát hành chính thức"): lên thẳng từ `beta`, không qua RC; tag `v2.1.0` trỏ b431838; `lockHash` không đổi nên máy 2.0.x chỉ tải gói app ~8 MB. Đã thử tự cập nhật 2.0.1 → 2.1.0 trên bản cài tạm (cổng 4791). Đóng gói từ worktree cần `PHIM_DATA_DIR` (bẫy #76). `main` trên GitHub đã tiến tới bản này; repo chính trên máy gốc kéo về sau (mục 11 quy tắc 7).
 
 ## Tự cập nhật (`tools/updater.mjs`, `tools/apply-update.mjs`)
 

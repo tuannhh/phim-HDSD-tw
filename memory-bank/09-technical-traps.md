@@ -593,3 +593,10 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 - Hiện tượng 2: bấm "Mở Chrome quay để đăng nhập" không thấy gì. `launch()` thấy Chrome hồ sơ đó đang chạy thì trả về ngay, không mở hay đưa cửa sổ lên (giọng OneAI đã xử lý riêng từ 22/12, Chrome quay thì chưa).
 - Sửa (2.0.1): `checkReady` (`tools/quay/quay.mjs`) tính cả `placeholder`/`data-placeholder`; vẫn không thấy mà phần tử của bước đầu tiên đã có (và không có ô mật khẩu) thì quay tiếp, ghi cảnh báo. `showWindow` (`tools/quay/chrome.mjs`): dùng tab cùng máy chủ hoặc mở cửa sổ mới, thu nhỏ rồi mở lại (Windows không cho tiến trình nền giành tiêu điểm).
 - Bài học: điều kiện do AI tự viết mà máy chưa thử thì phải có đường lui; `launch()` dùng lại Chrome đang chạy nên nút nào "mở cửa sổ cho người dùng" phải tự đưa cửa sổ lên. Số bẫy: main tiếp từ #76; beta đã dùng tới #74.
+
+## 76. Đóng bộ cài từ worktree: thiếu kho logo, hoặc gói thừa một bản model giọng đọc (đóng gói 2.1.0, 23/12)
+
+- Hiện tượng: bộ cài lệch dung lượng so bản trước (954 MB rồi 770 MB, đúng ra ~817 MB). Lệnh đóng gói vẫn thoát 0.
+- Gốc 1 (to ra): `<PHIM_BUILD_DIR>/cache/hf` có 2 snapshot VieNeu v3 Turbo (bản mới tải về giữa hai lần đóng), bộ cài gói cả hai. Chuyển snapshot mới ra `model-moi-chua-dung/`, ghi `refs/main` về bản đang dùng.
+- Gốc 2 (nhỏ đi): worktree không có `data/assets` nên chỉ in "Máy này chưa tải kho logo/intro/outro: bộ cài sẽ tải khi cài". Đặt `PHIM_DATA_DIR` trỏ `data` của repo chính khi đóng gói.
+- Cách tránh: sau khi đóng, so dung lượng với bản trước và tìm dòng "Kho logo/intro/outro:" trong nhật ký trước khi phát hành.
