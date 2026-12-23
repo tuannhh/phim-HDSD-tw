@@ -256,7 +256,7 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
 
 - Yêu cầu: tài khoản của TW quản lý nhiều kênh, mỗi kênh nhiều playlist; form chọn kênh và playlist. Người dùng chốt dùng **API chính thức** (không điều khiển YouTube Studio).
 - Mỗi lần kết nối Google cho đúng MỘT kênh (chọn trên màn hình Google) → "Thêm kênh" nhiều lần. Quyền thêm `…/auth/youtube` (playlistItems.insert); kênh kết nối từ 2.0.x thiếu quyền → kết nối lại.
-- **Giới hạn:** API không thấy kênh mà tài khoản chỉ được mời làm Editor (channel permissions) — https://support.google.com/youtube/answer/9481328. Chỉ kênh tài khoản sở hữu/quản lý kiểu Brand Account. Video từ dự án Google Cloud chưa audit có thể bị khoá Riêng tư.
+- **Giới hạn:** API không thấy kênh mà tài khoản chỉ được mời (Manager hay Editor qua channel permissions) — https://support.google.com/youtube/answer/9481328. Chỉ kênh tài khoản sở hữu/quản lý kiểu Brand Account. Video từ dự án Google Cloud chưa audit có thể bị khoá Riêng tư.
 - Kênh chọn cho phim mà máy chưa kết nối → báo lỗi, không đăng sang kênh khác. Đổi kênh trên form thì bỏ playlist đã chọn. Lỗi thêm playlist chỉ cảnh báo (video đã lên).
 - Đã thử 23/12: đọc thật 55 playlist của kênh đã kết nối; đăng + thêm playlist chỉ thử trên máy chủ giả (`tests/youtube.test.mjs`), CHƯA đăng video thật.
 

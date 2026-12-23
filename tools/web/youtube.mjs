@@ -3,7 +3,7 @@
 //   thuộc tài khoản Google khác tài khoản Drive. Token lưu NGOÀI repo: <thư mục cấu hình>/youtube.json (quyền 600).
 // - Quyền xin: youtube.upload (tải video + đặt thumbnail), youtube.readonly (đọc tên kênh, playlist), youtube (thêm video vào playlist).
 // - 2.1.0 nhiều kênh: mỗi lần kết nối Google cho MỘT kênh (kênh/tài khoản thương hiệu chọn trên màn hình Google); lưu danh sách
-//   kênh, mỗi kênh một token. Người chỉ được mời làm Editor (channel permissions) thì API không thấy kênh đó.
+//   kênh, mỗi kênh một token. Người chỉ được mời (Manager hay Editor qua channel permissions) thì API không thấy kênh đó.
 // - Dự án Google Cloud phải BẬT "YouTube Data API v3". Dự án chưa qua kiểm duyệt (audit) của YouTube: video tải lên bằng API
 //   có thể bị khoá ở chế độ Riêng tư — báo rõ trên trang Thiết lập.
 // - YouTube không cho thay file của video đã đăng → đẩy lại = tạo video mới (link mới); video cũ giữ nguyên trên kênh.

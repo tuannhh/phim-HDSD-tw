@@ -335,7 +335,7 @@ const recommend = computed(() => {
                 <MButton v-if="yt.connected" variant="link" @click="ytGuide = !ytGuide">{{ ytGuide ? 'Ẩn hướng dẫn' : 'Xem hướng dẫn' }}</MButton>
               </div>
               <ol v-if="!yt.connected || ytGuide" class="mt-2 list-decimal pl-5 text-[var(--mds-text-secondary)]">
-                <li>Chuẩn bị tài khoản Google đang <b>quản lý kênh</b> (chủ kênh, hoặc người quản lý tài khoản thương hiệu của kênh). Tài khoản chỉ được mời làm <b>Editor</b> trong YouTube Studio thì không kết nối được kênh đó.</li>
+                <li>Chuẩn bị tài khoản Google đang <b>quản lý kênh</b> (chủ kênh, hoặc người quản lý tài khoản thương hiệu của kênh). Tài khoản chỉ được mời vào kênh trong YouTube Studio (<b>Người quản lý</b> hoặc <b>Người chỉnh sửa</b>) thì không kết nối được kênh đó, vì Google không cho ứng dụng dùng quyền được mời.</li>
                 <li>Bấm <b>{{ yt.connected ? 'Thêm kênh' : 'Kết nối YouTube' }}</b>. Trình duyệt chuyển sang trang của Google: chọn tài khoản, rồi chọn đúng <b>kênh</b> trong danh sách.</li>
                 <li>Nếu Google báo ứng dụng chưa được xác minh: bấm <b>Nâng cao</b> (Advanced) rồi <b>Đi tới ứng dụng</b>. Nếu Google báo không có quyền truy cập (access_denied): nhờ người quản lý ứng dụng thêm email đó vào "Test users".</li>
                 <li><b>Tích đủ các ô quyền</b> rồi bấm Tiếp tục. Trang tự quay về đây, kênh hiện trong danh sách.</li>
@@ -366,7 +366,7 @@ const recommend = computed(() => {
                 </div>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-3">
-                <p class="field-hint">Mỗi lần "Thêm kênh" chọn một kênh trên màn hình Google. Chọn lại kênh đã có thì cấp lại quyền cho kênh đó. Kênh mà tài khoản chỉ được mời làm Editor không hiện ở đây.</p>
+                <p class="field-hint">Mỗi lần "Thêm kênh" chọn một kênh trên màn hình Google. Chọn lại kênh đã có thì cấp lại quyền cho kênh đó. Khi chuyển tài khoản trên YouTube, kênh ghi "Bạn là người quản lý" hoặc "Bạn là người chỉnh sửa" không kết nối được: tải phim xuống rồi đăng trong YouTube Studio.</p>
                 <MButton variant="secondary" :loading="busy === 'yconn'" @click="connectYoutube"><template #icon><MIcon name="plus" :size="16" /></template>Thêm kênh</MButton>
               </div>
               <div class="grid grid-cols-2 gap-x-6 gap-y-4">

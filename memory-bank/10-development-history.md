@@ -270,3 +270,8 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - Hai máy TW trên 2.0.1: dựng phim từ `.webm` rộng 1861 bị ffmpeg từ chối (bẫy #77); AI quay báo không có mục trong danh sách sổ xuống (bẫy #78).
 - Người dùng duyệt làm bản vá 2.1.1. Test 192/192, typecheck, build web; thử Chrome thật hồ sơ tạm (trang quá 220 nút, mục không có con trỏ tay). Chưa chạy AI dò đường thật trên AMIS.
 - **Đã phát hành v2.1.1** (23/12/2026, release thường, Latest, tag trỏ b53c242; bộ cài `TWFilmAgent-Setup-2.1.1.exe` 817 MB, gói app 8,4 MB, gói modules dùng lại). Đã thử tự cập nhật 2.1.0 → 2.1.1 trên bản cài tạm (cổng 4724); chưa chạy thử bộ cài .exe.
+
+## 23/12/2026 — Bản vá 2.1.2: báo rõ lỗi mạng, sửa hướng dẫn kênh YouTube (phiên Hỗ trợ kỹ thuật)
+
+- TW thấy "fetch failed" không biết vì sao (bẫy #79); TW hỏi vì sao app không hiện đủ kênh YouTube đang quản lý — kênh được mời (Manager/Editor) thì API không dùng được, mà hướng dẫn chỉ nhắc Editor.
+- Người dùng duyệt làm 2.1.2. Test 195/195, typecheck, build web; xem trên máy chủ thử chặn DNS GitHub/Google (cổng 4724).

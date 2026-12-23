@@ -619,3 +619,4 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 - Hiện tượng: Thiết lập báo "fetch failed" (kiểm bản mới) và "Google Drive: fetch failed", tab Kết nối quay mãi. Máy vừa tự cập nhật 2.0.0 → 2.1.0. Một máy TW khác sau khi lên 2.0.0 không tải được Sheet danh sách TW, node chạy từ PowerShell vẫn vào được Google.
 - Cách chữa đã dùng được (ở máy lên 2.0.0): tắt tiến trình nghe cổng 4720 rồi chạy lại `start.cmd`. Máy lên 2.1.0 chưa có kết quả.
 - Việc nên làm: ghi `error.cause.code` vào thông báo và nhật ký (hiện chỉ có "fetch failed" nên không chẩn đoán được). Số bẫy main tiếp từ #80.
+- Từ 2.1.2: `tools/net.mjs` bọc `fetch` trong `main()` của máy chủ → thông báo và nhật ký có máy chủ đích + mã lỗi (`ENOTFOUND`, `ETIMEDOUT`, `SELF_SIGNED_CERT_IN_CHAIN`…). Khi TW gửi ảnh lỗi mạng, đọc mã này trước. Timeout của `AbortSignal` và lỗi đứt giữa chừng khi tải không đi qua lớp này.

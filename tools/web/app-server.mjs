@@ -10,6 +10,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { explainFetchErrors } from '../net.mjs';
 import { pipeline as pipe } from 'node:stream/promises';
 import { ROOT, IS_WIN, isMain, which } from '../platform.mjs';
 import { PORT, LEGACY_PORTS, settings, saveSettings, VIENEU_PY, voicesDir, dataDir, hfHome } from '../config.mjs';
@@ -681,6 +682,7 @@ async function handle(req, res) {
 }
 
 export function main() {
+  explainFetchErrors(); // "fetch failed" → kèm máy chủ đích và mã lỗi (bẫy #79)
   const server = http.createServer((req, res) => { handle(req, res); });
   server.requestTimeout = 0; // tải video nguồn lớn
   server.on('error', (e) => {
