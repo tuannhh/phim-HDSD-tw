@@ -255,3 +255,4 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - TW quay phim OneAI trên 2.0.0 bị báo chưa đăng nhập dù đã đăng nhập, và nút mở Chrome quay không hiện cửa sổ (bẫy #75).
 - Người dùng duyệt làm bản vá 2.0.1. Sửa `ready` (chữ mờ + đường lui theo bước đầu), đưa cửa sổ Chrome quay lên, dặn AI không lấy lời chào/tên người làm `ready`.
 - Test 182/182; thử Chrome thật hồ sơ tạm (chữ mờ, chữ đánh dấu sai, trang đăng nhập, cửa sổ thu nhỏ); bấm nút trên máy chủ thử.
+- **Đã phát hành v2.0.1** (23/12/2026, release thường, Latest, tag trỏ 4d291e5; bộ cài `TWFilmAgent-Setup-2.0.1.exe` 817 MB, gói app 8,4 MB, gói modules dùng lại). Đóng gói từ worktree sạch (phải `npm ci` trong worktree trước, không thì bước đọc thử báo thiếu `fflate`), `HF_HUB_OFFLINE=1` giữ model cũ. Đã thử tự cập nhật 2.0.0 → 2.0.1 trên bản cài tạm; chưa chạy thử bộ cài .exe.
