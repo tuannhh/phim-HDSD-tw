@@ -31,6 +31,16 @@ before(async () => {
 });
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
+// Máy TW 23/12: video .webm (quay cửa sổ trình duyệt) rộng 1861 → "[libx264] width not divisible by 2"
+test('một video có chiều lẻ (webm) vẫn chuyển được, cắt bớt 1 điểm ảnh cho chẵn', async () => {
+  const dir = path.join(tmp, 'le');
+  fs.mkdirSync(dir, { recursive: true });
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=324x204:rate=30:duration=1', '-vf', 'format=rgb24,crop=321:201:0:0,format=yuv420p', '-c:v', 'libvpx', path.join(dir, 'le.webm')], { windowsHide: true });
+  const f = films.create({ product: 'AMIS Lịch', title: 'Chieu le', sourcePath: dir });
+  const v = await ingest.ingest(f.slug, { log: () => {} });
+  assert.deepEqual([v.width, v.height], [320, 200]);
+});
+
 test('tách tên file bằng dấu ; hoặc xuống dòng, giữ dấu phẩy trong tên', () => {
   assert.deepEqual(ingest.splitNames(' a.mp4 ; "b, c.mp4"\nd.mp4;; '), ['a.mp4', 'b, c.mp4', 'd.mp4']);
 });

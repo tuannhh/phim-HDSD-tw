@@ -28,22 +28,34 @@ export const STEP_TYPES = ['click', 'hover', 'expect', 'type', 'key', 'wait', 'g
 
 // liệt kê phần tử bấm/gõ được đang hiện: thẻ, chữ, placeholder, nhãn, data-testid, lớp icon. Phần tử chỉ "bấm được" do
 // kế thừa cursor:pointer từ cha thì bỏ (tránh lặp). Thêm: ô đang nhận phím, thông báo (toast/alert), hộp thoại đang mở.
+// Danh sách sổ xuống hay không có role/con trỏ tay, lại gắn ở cuối trang (máy TW 23/12: AI báo "không có mục Xe ô tô"
+// trong khi danh sách có): nhớ những gì đang hiện TRƯỚC mỗi thao tác (MOC) → XEM liệt kê riêng chữ "mới hiện ra".
+const MOC = `(() => {
+  window.__quayTruoc = new WeakSet([...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); if (!r.width || !r.height) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && +s.opacity > 0; }));
+})()`;
 const XEM = `((filter) => {
   const norm = (s) => String(s ?? '').normalize('NFC').replace(/\\s+/g, ' ').trim();
   const low = (s) => norm(s).toLowerCase();
   const W = innerWidth, H = innerHeight;
   const vis = (e) => { const r = e.getBoundingClientRect(); if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.right < 0 || r.top > H || r.left > W) return null; const s = getComputedStyle(e); if (s.visibility === 'hidden' || +s.opacity === 0 || s.display === 'none') return null; return r; };
   const ptr = (e) => e && e.nodeType === 1 && getComputedStyle(e).cursor === 'pointer';
-  const out = [];
+  const out = [], moi = [];
+  const before = window.__quayTruoc;
+  // chữ của riêng phần tử (không gồm chữ của phần tử con là khối khác)
+  const own = (e) => norm(e.children.length ? [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ') : e.innerText);
   for (const e of document.querySelectorAll('body *')) {
-    if (e.id === '__quay_cursor' || e.closest('#__quay_cursor')) continue;
+    if (e.id === '__quay_cursor' || e.closest('#__quay_cursor') || /^(script|style|noscript)$/i.test(e.tagName)) continue;
+    const mine = own(e);
+    const fresh = !!before && !before.has(e) && !!mine && (!filter || low(mine).includes(low(filter)));
+    if (fresh && moi.length < 60) { const r = vis(e); if (r) moi.push('"' + mine.slice(0, 70) + '" @' + Math.round(r.left + r.width / 2) + ',' + Math.round(r.top + r.height / 2)); }
     const tag = e.tagName.toLowerCase();
     const ph = e.getAttribute('placeholder') || e.getAttribute('data-placeholder') || '';
     const tid = e.getAttribute('data-testid') || '';
     const role = e.getAttribute('role') || '';
     const edit = e.getAttribute('contenteditable') === 'true' || e.getAttribute('contenteditable') === '';
     const strong = /^(a|button|input|textarea|select)$/.test(tag) || edit || /^(button|link|tab|menuitem|option|checkbox|radio|switch|combobox|textbox)$/.test(role) || tid || ph;
-    if (!strong && !(ptr(e) && !ptr(e.parentElement))) continue;
+    // lọc theo chữ thì tìm cả chữ thường (mục danh sách không phải nút)
+    if (!strong && !(ptr(e) && !ptr(e.parentElement)) && !(filter && low(mine).includes(low(filter)))) continue;
     const r = vis(e); if (!r) continue;
     const text = norm(e.innerText || e.value || '').slice(0, 70);
     const lab = e.getAttribute('aria-label') || e.getAttribute('title') || e.getAttribute('data-tooltip') || '';
@@ -51,14 +63,13 @@ const XEM = `((filter) => {
       || ((e.querySelector && e.querySelector('[class*="icon-"]')) ? (String(e.querySelector('[class*="icon-"]').className).match(/\\bicon-[\\w-]+/) || [''])[0] : '');
     const line = [tag + (role ? '[' + role + ']' : '') + (edit ? '[soạn thảo]' : ''), text ? '"' + text + '"' : '', ph ? 'placeholder="' + norm(ph) + '"' : '', lab ? 'nhãn="' + norm(lab) + '"' : '', tid ? 'testid=' + tid : '', !text && icon ? 'icon=' + icon : '', '@' + Math.round(r.left + r.width / 2) + ',' + Math.round(r.top + r.height / 2)].filter(Boolean).join(' ');
     if (filter && !low(line).includes(low(filter))) continue;
-    out.push(line);
-    if (out.length >= 220) break;
+    if (out.length < 220) out.push(line); // không dừng sớm: danh sách sổ xuống thường nằm cuối trang
   }
   const a = document.activeElement;
   const focus = a && a !== document.body ? (a.tagName.toLowerCase() + ' ' + norm(a.getAttribute('placeholder') || a.getAttribute('data-placeholder') || a.getAttribute('aria-label') || a.getAttribute('data-testid') || a.className || '').slice(0, 80)) : '(không)';
   const toast = [...document.querySelectorAll('[role=alert],[role=status],[class*=toast],[class*=notify],[class*=message]')].map((e) => vis(e) && norm(e.innerText)).filter((t) => t && t.length < 200);
   const dialog = [...document.querySelectorAll('[role=dialog],[class*=modal],[class*=popup],[class*=dialog]')].map((e) => vis(e) && norm(e.innerText).slice(0, 120)).filter(Boolean);
-  return { url: location.href, title: document.title, focus, toast: [...new Set(toast)].slice(0, 5), dialog: [...new Set(dialog)].slice(0, 3), items: out };
+  return { url: location.href, title: document.title, focus, toast: [...new Set(toast)].slice(0, 5), dialog: [...new Set(dialog)].slice(0, 3), moi, items: out };
 })`;
 
 /** "text=Soạn thư" "nth=1" → { text: 'Soạn thư', nth: 1 } (giá trị có thể bọc ngoặc kép) */
@@ -196,11 +207,13 @@ export async function waitLogin({ profile, stateFile, url, log = () => {}, onWai
   } finally { try { cdp?.close(); } catch { /* đã đóng */ } }
 }
 
+const fmtMoi = (r) => (r.moi.length ? [`Mới hiện ra sau thao tác gần nhất (danh sách sổ xuống, hộp mới mở…) — bấm bằng text="…":`, ...r.moi.map((l) => `  ${l}`)] : []);
 const fmtXem = (r) => [
   `Trang: ${r.url}  (${r.title})`,
   `Ô đang nhận phím: ${r.focus}`,
   ...(r.dialog.length ? [`Hộp thoại đang mở: ${r.dialog.join(' | ')}`] : []),
   ...(r.toast.length ? [`Thông báo: ${r.toast.join(' | ')}`] : []),
+  ...fmtMoi(r),
   `Phần tử (${r.items.length}${r.items.length >= 220 ? '+, dùng "xem <lọc>" để lọc' : ''}) — toạ độ @x,y trên khung ${SIZE.join('×')}:`,
   ...r.items.map((l) => `  ${l}`),
 ].join('\n');
@@ -223,9 +236,10 @@ export async function cli(sub, args, ctx) {
     const after = async (msg) => {
       await sleep(900);
       const r = await evalIn(cdp, `${XEM}('')`);
-      return [msg, `Trang: ${r.url}`, `Ô đang nhận phím: ${r.focus}`, ...(r.dialog.length ? [`Hộp thoại: ${r.dialog.join(' | ')}`] : []), ...(r.toast.length ? [`Thông báo: ${r.toast.join(' | ')}`] : [])].join('\n');
+      return [msg, `Trang: ${r.url}`, `Ô đang nhận phím: ${r.focus}`, ...(r.dialog.length ? [`Hộp thoại: ${r.dialog.join(' | ')}`] : []), ...(r.toast.length ? [`Thông báo: ${r.toast.join(' | ')}`] : []), ...fmtMoi(r)].join('\n');
     };
     const step = async (st) => {
+      await evalIn(cdp, MOC);
       const rec = await runStep(cdp, st, 0, { allowSend: false, typeDelay: 15 });
       return rec.target ? `OK: ${st.do} "${rec.target.label}"${rec.warn ? ` (${rec.warn})` : ''}${rec.caret ? ` — ô soạn thảo: con trỏ gõ đặt ở ${rec.caret === 'end' ? 'CUỐI' : 'ĐẦU'} ô` : ''}` : `OK: ${st.do}`;
     };

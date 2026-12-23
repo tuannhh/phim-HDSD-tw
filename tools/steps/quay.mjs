@@ -126,6 +126,7 @@ Chỉ ghi bước và "line" cho các câu thuộc phần này. Phần mềm ở
 - TUYỆT ĐỐI không bấm nút gửi/xác nhận cuối cùng (Gửi, Xác nhận, Đồng ý, Submit…), không xoá dữ liệu có sẵn, không đổi thiết lập tài khoản. Phim cần minh hoạ bước gửi thì dừng TRƯỚC nút đó và "hover" để chỉ vào nút.
 - Không nhập mật khẩu. Gặp trang đăng nhập/hết phiên → dừng ngay, trả lời "CHƯA ĐĂNG NHẬP".
 - Tìm nút bằng chữ hiển thị. Không thấy thì "xem"/"chup" lại; vẫn không có thì KHÔNG đoán — ghi lý do vào "notes" và bỏ thao tác đó.
+- Bấm mở ô chọn/danh sách: các mục vừa sổ ra nằm ở phần "Mới hiện ra". Trước khi kết luận phần mềm KHÔNG có nút hay mục nào, phải "chup" rồi Read ảnh để nhìn tận mắt.
 - Dữ liệu nhập thử (tên, email, nội dung) lấy theo kịch bản TW; kịch bản không ghi thì dùng dữ liệu mẫu rõ là thử ("Khách hàng mẫu", email kiểu test@…). Phim không được lưu dữ liệu thật của khách hàng.
 - Dò xong thì đưa phần mềm về trạng thái ban đầu nếu làm được mà không cần xoá (vd. đóng hộp thoại, bỏ nháp chưa lưu).`,
     `## Kịch bản thao tác — ghi vào ${rel(q.actions)} (JSON):

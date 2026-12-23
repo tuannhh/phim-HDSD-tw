@@ -264,3 +264,8 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - YouTube: Data API không dùng được cho người được mời quản lý kênh, nên người dùng chọn cho ứng dụng điều khiển YouTube Studio trong Chrome riêng (hồ sơ `D:\phim-hdsd-build\chrome-youtube`, ngoài repo). Chưa làm: chờ người dùng đăng nhập tài khoản chung của TW.
 - 23/12 chiều: người dùng đổi YouTube sang API chính thức (tài khoản MISA của họ thấy nhiều kênh trên màn hình Google); thêm yêu cầu cột thời gian làm trên Sheet. Đã xong cả hai trên `beta` (05 mục 17, 18). Còn lại trước khi ra rc.1: kết nối lại kênh để có quyền playlist, đăng thử 1 video thật (cần người dùng xác nhận), TW kiểm tra tài khoản của họ có hiện đủ kênh.
 - 23/12 tối: người dùng cho đưa tất cả lên bản chính thức **2.1.0** (không qua RC), thêm hướng dẫn kết nối kênh YouTube trong Thiết lập, đổi số liệu Sheet còn "thời gian làm phim" + "render" (05 mục 18). Chưa đăng video thật lên YouTube trước khi phát hành.
+
+## 23/12/2026 — Bản vá 2.1.1: video chiều lẻ, AI quay sót mục danh sách (phiên Hỗ trợ kỹ thuật)
+
+- Hai máy TW trên 2.0.1: dựng phim từ `.webm` rộng 1861 bị ffmpeg từ chối (bẫy #77); AI quay báo không có mục trong danh sách sổ xuống (bẫy #78).
+- Người dùng duyệt làm bản vá 2.1.1. Test 192/192, typecheck, build web; thử Chrome thật hồ sơ tạm (trang quá 220 nút, mục không có con trỏ tay). Chưa chạy AI dò đường thật trên AMIS.

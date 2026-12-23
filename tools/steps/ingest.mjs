@@ -101,7 +101,8 @@ async function single(main, p, { log, signal }) {
   const stamp = stampOf([main]);
   if (readJSON(path.join(p.source, 'convert.json'), {}).stamp !== stamp || !exists(out)) {
     log(`Chuyển video về H.264 30 fps (${info.codec_name}, ${info.pix_fmt}, ${rate(info.avg_frame_rate).toFixed(1)} fps)…`);
-    await mustRun('ffmpeg', ['-v', 'error', '-stats', '-y', '-i', main, '-vf', 'fps=30', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '60', '-pix_fmt', 'yuv420p', '-an', out], { onLine: ffLog(log), signal });
+    // H.264 yuv420p chỉ nhận chiều chẵn: video quay cửa sổ trình duyệt hay lẻ (máy TW 23/12: 1861×930) → cắt 1 điểm ảnh
+    await mustRun('ffmpeg', ['-v', 'error', '-stats', '-y', '-i', main, '-vf', 'fps=30,crop=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '60', '-pix_fmt', 'yuv420p', '-an', out], { onLine: ffLog(log), signal });
     writeJSON(path.join(p.source, 'convert.json'), { stamp });
   }
   return out;

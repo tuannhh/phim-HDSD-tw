@@ -600,3 +600,16 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 - Gốc 1 (to ra): `<PHIM_BUILD_DIR>/cache/hf` có 2 snapshot VieNeu v3 Turbo (bản mới tải về giữa hai lần đóng), bộ cài gói cả hai. Chuyển snapshot mới ra `model-moi-chua-dung/`, ghi `refs/main` về bản đang dùng.
 - Gốc 2 (nhỏ đi): worktree không có `data/assets` nên chỉ in "Máy này chưa tải kho logo/intro/outro: bộ cài sẽ tải khi cài". Đặt `PHIM_DATA_DIR` trỏ `data` của repo chính khi đóng gói.
 - Cách tránh: sau khi đóng, so dung lượng với bản trước và tìm dòng "Kho logo/intro/outro:" trong nhật ký trước khi phát hành.
+
+## 77. Video quay có chiều lẻ → "[libx264] width not divisible by 2", mã -542398533 (máy TW 23/12, bản 2.0.1 và 2.1.0)
+
+- Hiện tượng: dựng phim dừng ở "Chuyển video về H.264 30 fps". Nguồn là `.webm` (vp8) quay cửa sổ trình duyệt, 1861×930.
+- Gốc: H.264 yuv420p chỉ nhận chiều chẵn. Đường ghép nhiều video (`join`) đã làm tròn chẵn, đường một video (`single`) thì chưa.
+- Sửa (2.1.1): thêm `crop=trunc(iw/2)*2:trunc(ih/2)*2` sau `fps=30`. Test `tests/ingest.test.mjs`.
+
+## 78. AI quay báo phần mềm "không có mục đó" trong khi danh sách sổ xuống có (máy TW 23/12, bản 2.0.1)
+
+- Hiện tượng: ghi chú quay "danh sách không có mục Xe ô tô, xe mô tô", video quay lại cho thấy mục đó hiện ngay dưới ô.
+- Gốc (tái hiện trên trang mẫu, chưa xem được DOM của AMIS): `quay xem` chỉ liệt kê nút/ô (thẻ, role, placeholder, con trỏ tay) và dừng ở 220 phần tử. Mục sổ xuống không có role/con trỏ tay, lại gắn cuối trang → AI không thấy, `xem <lọc>` cũng không ra.
+- Sửa (2.1.1, `tools/quay/do-duong.mjs`): trước mỗi thao tác nhớ những gì đang hiện (`MOC`); `xem` và kết quả mỗi thao tác có phần "Mới hiện ra"; lọc theo chữ tìm cả chữ thường; không dừng quét ở 220. Lời dặn AI: phải `chup` rồi nhìn trước khi kết luận không có.
+- Lưu ý khi hỗ trợ: AI quay dùng Chrome riêng, đăng nhập riêng → có thể đang mở **công ty/dữ liệu khác** với lúc TW tự quay (máy Hoa mở dữ liệu toàn thuốc khi làm phim bán xe). Số bẫy main tiếp từ #79.
