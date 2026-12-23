@@ -365,7 +365,7 @@ async function openRecorder() {
   openingChrome.value = true;
   try {
     const r = await post('/api/quay/login', { url: form.appUrl });
-    toast.success(r.reused ? 'Chrome quay đang mở sẵn trên máy chạy ứng dụng. Đăng nhập phần mềm trong cửa sổ đó.' : 'Đã mở Chrome quay trên máy chạy ứng dụng. Đăng nhập phần mềm trong cửa sổ đó (chỉ cần làm một lần).');
+    toast.success(r.reused ? 'Đã đưa cửa sổ Chrome quay lên. Chưa thấy thì bấm biểu tượng Chrome trên thanh tác vụ, rồi đăng nhập phần mềm trong cửa sổ đó.' : 'Đã mở Chrome quay trên máy chạy ứng dụng. Đăng nhập phần mềm trong cửa sổ đó (chỉ cần làm một lần).');
   } catch (e) { toast.error(e.hint ? `${e.message} ${e.hint}` : e.message); } finally { openingChrome.value = false; }
 }
 const resettingQuay = ref(false);

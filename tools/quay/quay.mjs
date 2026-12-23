@@ -27,7 +27,7 @@ export const isSendLabel = (label) => SEND_RE.test(norm(label));
 // chạy trong trang: tìm phần tử theo chữ hiển thị / placeholder / nhãn (aria-label, title, tooltip) / css,
 // lớp phủ con trỏ và vòng bấm. Cài lại sau mỗi lần trang tải (addScriptToEvaluateOnNewDocument).
 export const HELPER = `(() => {
-  if (window.__quay && window.__quay.v === 5) return; // trang đang mở có bản cũ thì cài đè
+  if (window.__quay && window.__quay.v === 6) return; // trang đang mở có bản cũ thì cài đè
   const norm = (s) => String(s ?? '').normalize('NFC').replace(/\\s+/g, ' ').trim().toLowerCase();
   const attrs = (e) => ['aria-label', 'title', 'data-tooltip', 'tooltip', 'placeholder', 'data-placeholder'].map((a) => e.getAttribute && e.getAttribute(a)).filter(Boolean);
   const shown = (e) => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0; };
@@ -50,8 +50,11 @@ export const HELPER = `(() => {
       const all = [...document.querySelectorAll('body *')].filter((e) => e.id !== '__quay_cursor');
       if (spec.placeholder) { const w = norm(spec.placeholder); c = all.filter((e) => norm(e.getAttribute('placeholder')) === w || norm(e.getAttribute('data-placeholder')) === w); }
       else if (spec.label) { const w = norm(spec.label); c = deepest(all.filter((e) => attrs(e).some((a) => norm(a) === w))); }
-      else if (spec.text) { const w = norm(spec.text); c = deepest(all.filter((e) => norm(e.innerText) === w)); }
-      else if (spec.contains) { const w = norm(spec.contains); c = deepest(all.filter((e) => norm(e.innerText).includes(w))); }
+      // spec.hint (chỉ khi kiểm "ready"): tính cả chữ mờ gợi ý trong ô nhập — người nhìn thấy như chữ thường nhưng không nằm trong innerText
+      else if (spec.text || spec.contains) {
+        const w = norm(spec.text || spec.contains), hit = (s) => (spec.text ? norm(s) === w : norm(s).includes(w));
+        c = deepest(all.filter((e) => hit(e.innerText) || (spec.hint && (hit(e.getAttribute('placeholder')) || hit(e.getAttribute('data-placeholder'))))));
+      }
       else c = [];
     }
     c = c.filter(shown);
@@ -98,7 +101,7 @@ export const HELPER = `(() => {
     sel.removeAllRanges(); sel.addRange(r);
     return where === 'end' ? 'end' : 'start';
   }
-  window.__quay = { v: 5, caret, _found: () => found, find, move, ripple, focusOk, focusName, mark: () => { clicked = found; }, hide: () => { if (cur) cur.style.display = 'none'; } };
+  window.__quay = { v: 6, caret, _found: () => found, find, move, ripple, focusOk, focusName, mark: () => { clicked = found; }, hide: () => { if (cur) cur.style.display = 'none'; } };
 })()`;
 
 const KEYS = { Enter: [13, '\r'], Tab: [9], Escape: [27], Backspace: [8], Delete: [46], Home: [36], End: [35], ArrowUp: [38], ArrowDown: [40], ArrowLeft: [37], ArrowRight: [39], PageUp: [33], PageDown: [34] };
@@ -186,6 +189,25 @@ export async function waitTarget(cdp, target, ms = 10000) {
     if (Date.now() - t0 > ms) return null;
     await sleep(250);
   }
+}
+
+/** phần tử của bước đầu tiên cần tìm trên trang bắt đầu (null nếu kịch bản chuyển trang trước đó) */
+export function firstTarget(sc) {
+  for (const st of sc.steps ?? []) {
+    if (st.do === 'goto') return null;
+    if (['click', 'hover', 'expect'].includes(st.do)) return st.target ?? null;
+  }
+  return null;
+}
+
+/** trang đã sẵn sàng (đã đăng nhập) chưa. "ready" là chữ AI tự chọn và chưa từng được thử trên trang: không thấy nó mà
+ *  phần tử của bước đầu tiên đã có (trang không còn ô mật khẩu) thì vẫn quay. Trả { ok, warn } */
+export async function checkReady(cdp, sc, ms = 15000) {
+  if (await waitTarget(cdp, { ...sc.ready, hint: true }, ms)) return { ok: true };
+  const first = firstTarget(sc);
+  const password = await evalIn(cdp, `[...document.querySelectorAll('input[type=password]')].some((e) => e.getBoundingClientRect().width > 0)`).catch(() => true);
+  if (first && !password && await waitTarget(cdp, first, 3000)) return { ok: true, warn: `Không thấy ${describe(sc.ready)} nhưng nút của bước đầu tiên đã có trên trang — quay tiếp.` };
+  return { ok: false };
 }
 
 export const describe = (t) => (t ? Object.entries(t).map(([k, v]) => `${k}="${v}"`).join(' ') : '');
@@ -285,12 +307,13 @@ export async function record(script, { profile, out, allowSend = false, showCurs
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
     await sleep(1500);
     if (sc.ready) { // trang đã sẵn sàng (đã đăng nhập) chưa — kiểm TRƯỚC khi quay
-      const ok = await waitTarget(cdp, sc.ready, 15000);
-      if (!ok) {
+      const ready = await checkReady(cdp, sc);
+      if (!ready.ok) {
         const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(path.join(out, 'chua-san-sang.png'), Buffer.from(shot.data, 'base64'));
         throw new Error(`Trang chưa sẵn sàng (chưa đăng nhập?): không thấy ${describe(sc.ready)}. Ảnh: chua-san-sang.png`);
       }
+      if (ready.warn) log(`  ! ${ready.warn}`);
     }
     if (!showCursor) await evalIn(cdp, 'window.__quay.hide()');
     cdp.on('Page.screencastFrame', ({ data, sessionId }) => {

@@ -53,3 +53,12 @@ test('validateActions: chặn nút gửi/xoá, confirm, line không có thật',
   for (const k of ['"url"', 'gửi/xác nhận', 'xoá/đăng xuất', 's9', 'confirm', '"do"']) assert.ok(e.includes(k), k);
   assert.ok(isDanger('Xóa vĩnh viễn') && isDanger(' Đăng  xuất ') && !isDanger('Xoá mẫu thư đã chọn'));
 });
+
+// ───── "ready" sai vẫn quay được nếu nút bước đầu đã có (2.0.1)
+import { firstTarget } from '../tools/quay/quay.mjs';
+
+test('firstTarget: nút đầu tiên trên trang bắt đầu; chuyển trang trước đó thì không lấy', () => {
+  assert.deepEqual(firstTarget({ steps: [{ do: 'wait' }, { do: 'click', target: { text: 'Tạo video' } }] }), { text: 'Tạo video' });
+  assert.equal(firstTarget({ steps: [{ do: 'goto', url: 'https://a.misa.vn' }, { do: 'click', target: { text: 'A' } }] }), null);
+  assert.equal(firstTarget({ steps: [{ do: 'key', key: 'Enter' }] }), null);
+});

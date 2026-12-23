@@ -17,7 +17,7 @@ import { dataDir } from '../config.mjs';
 import { runClaude, skillPath } from '../ai.mjs';
 import { kindOf } from '../kinds.mjs';
 import { skillsFor } from './plan.mjs';
-import { launch } from '../quay/chrome.mjs';
+import { launch, showWindow } from '../quay/chrome.mjs';
 import { record } from '../quay/quay.mjs';
 import { lane } from '../jobs.mjs';
 import { aiNotePrompt } from '../feedback.mjs';
@@ -83,7 +83,9 @@ const hash = (f) => crypto.createHash('sha1').update(fs.readFileSync(f)).digest(
 
 /** mở Chrome quay tại trang phần mềm để TW đăng nhập (cửa sổ thật trên máy chạy ứng dụng) */
 export async function openLogin(url) {
-  const r = await launch({ profile: profileDir(), url: /^https?:\/\//i.test(url ?? '') ? url : 'about:blank' });
+  const at = /^https?:\/\//i.test(url ?? '') ? url : 'about:blank';
+  const r = await launch({ profile: profileDir(), url: at });
+  if (r.reused) await showWindow(r.port, at); // Chrome quay đang chạy sẵn (cửa sổ bị che, thu nhỏ hoặc đã đóng)
   return { opened: true, reused: !!r.reused };
 }
 
@@ -118,7 +120,7 @@ function explorePrompt(slug, film, q) {
 - Dữ liệu nhập thử (tên, email, nội dung) lấy theo kịch bản TW; kịch bản không ghi thì dùng dữ liệu mẫu rõ là thử ("Khách hàng mẫu", email kiểu test@…). Phim không được lưu dữ liệu thật của khách hàng.
 - Dò xong thì đưa phần mềm về trạng thái ban đầu nếu làm được mà không cần xoá (vd. đóng hộp thoại, bỏ nháp chưa lưu).`,
     `## Kịch bản thao tác — ghi vào ${rel(q.actions)} (JSON):
-{"name":"${film.title}","url":"<trang bắt đầu>","ready":{"contains":"<chữ chỉ có khi đã đăng nhập>"},"pause":1.6,"steps":[
+{"name":"${film.title}","url":"<trang bắt đầu>","ready":{"contains":"<chữ cố định chỉ có khi đã đăng nhập, vd. tên mục trên thanh bên — không dùng lời chào, tên người, số liệu>"},"pause":1.6,"steps":[
  {"do":"click","target":{"text":"Soạn thư"},"line":"s2","note":"mở màn hình soạn thư"},
  {"do":"click","target":{"placeholder":"Nhập tiêu đề"},"line":"s3"},
  {"do":"type","text":"Thông báo lịch nghỉ","line":"s3"},

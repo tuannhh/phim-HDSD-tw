@@ -585,3 +585,11 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 - Hiện tượng 1: trang phim còn chỗ viết kiểu hai giá trị (`=== 'upload' ? 'upload' : 'vieneu'`) → phim OneAI luôn bị coi là "Giọng đọc chưa lưu", bấm "Lưu tất cả rồi dựng" là bị đổi về VieNeu.
 - Hiện tượng 2: lời đọc OneAI dùng chung thư mục `voice-upload/` với voice TW tải lên → ghi đè file thu + điểm cắt chỉnh tay, và dùng nhầm bản của nhau khi đổi qua lại.
 - Cách tránh: khi thêm giá trị mới cho `voiceSource` (hay lựa chọn tương tự), grep mọi chỗ so sánh giá trị cũ ở CẢ web và tools; mỗi nguồn một thư mục dữ liệu riêng. Số bẫy: beta dùng #70–#74; main tiếp từ #75.
+
+## 75. AI quay: đã đăng nhập vẫn báo "Trang chưa sẵn sàng (chưa đăng nhập?)"; nút mở Chrome quay không hiện cửa sổ (máy TW, 23/12, bản 2.0.0)
+
+- Hiện tượng 1: phim "Hướng dẫn tạo video trên OneAI" dừng trước khi quay: `không thấy contains="Hỏi tôi bất cứ điều gì"`, trong khi ảnh `chua-san-sang.png` là trang chat đã đăng nhập.
+- Gốc: chữ đó là **placeholder** của ô chat, `contains`/`text` chỉ đọc `innerText`. `ready` do AI viết và không được thử lần nào (`quay kiem` chỉ kiểm dạng JSON).
+- Hiện tượng 2: bấm "Mở Chrome quay để đăng nhập" không thấy gì. `launch()` thấy Chrome hồ sơ đó đang chạy thì trả về ngay, không mở hay đưa cửa sổ lên (giọng OneAI đã xử lý riêng từ 22/12, Chrome quay thì chưa).
+- Sửa (2.0.1): `checkReady` (`tools/quay/quay.mjs`) tính cả `placeholder`/`data-placeholder`; vẫn không thấy mà phần tử của bước đầu tiên đã có (và không có ô mật khẩu) thì quay tiếp, ghi cảnh báo. `showWindow` (`tools/quay/chrome.mjs`): dùng tab cùng máy chủ hoặc mở cửa sổ mới, thu nhỏ rồi mở lại (Windows không cho tiến trình nền giành tiêu điểm).
+- Bài học: điều kiện do AI tự viết mà máy chưa thử thì phải có đường lui; `launch()` dùng lại Chrome đang chạy nên nút nào "mở cửa sổ cho người dùng" phải tự đưa cửa sổ lên. Số bẫy: main tiếp từ #76; beta đã dùng tới #74.

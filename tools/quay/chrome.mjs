@@ -95,6 +95,21 @@ export async function openWindow(port, url = 'about:blank') {
   } finally { b.close(); }
 }
 
+/** đưa cửa sổ tại trang url lên trước cho TW thấy (Chrome đang chạy thì launch không mở gì thêm): dùng tab cùng máy chủ,
+ *  không còn thì mở cửa sổ mới. Windows không cho tiến trình nền giành tiêu điểm nên thu nhỏ rồi mở lại cửa sổ. */
+export async function showWindow(port, url = 'about:blank') {
+  const host = (u) => { try { return new URL(u).host; } catch { return ''; } };
+  const tab = (host(url) && (await pages(port)).find((p) => host(p.url) === host(url))) || await openWindow(port, url);
+  const b = await connect((await version(port)).webSocketDebuggerUrl);
+  try {
+    const { windowId } = await b.send('Browser.getWindowForTarget', { targetId: tab.id });
+    await b.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } });
+    await b.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
+    await b.send('Target.activateTarget', { targetId: tab.id });
+  } finally { b.close(); }
+  return tab;
+}
+
 /** các tab đang mở */
 export async function pages(port) {
   const r = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(3000) });
