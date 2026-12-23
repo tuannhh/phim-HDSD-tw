@@ -260,8 +260,8 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
 - Kênh chọn cho phim mà máy chưa kết nối → báo lỗi, không đăng sang kênh khác. Đổi kênh trên form thì bỏ playlist đã chọn. Lỗi thêm playlist chỉ cảnh báo (video đã lên).
 - Đã thử 23/12: đọc thật 55 playlist của kênh đã kết nối; đăng + thêm playlist chỉ thử trên máy chủ giả (`tests/youtube.test.mjs`), CHƯA đăng video thật.
 
-## 18. Số liệu thời gian làm trên Sheet tổng hợp (nhánh Beta 2.1.0, 23/12)
+## 18. Thời gian làm phim trên Sheet tổng hợp (2.1.0, 23/12)
 
-- Người dùng cần căn cứ cải tiến / nâng cấp máy → tab "Phim" thêm 3 cột: "Thời gian làm (phút)" (cộng mọi lần dựng/sửa của phim, không tính xếp hàng và chờ TW duyệt), "Chi tiết thời gian" (số lần chạy · AI · giọng đọc · quay · render · chờ lượt), "Cấu hình máy" (CPU · luồng · RAM · GPU nếu có nvidia-smi).
+- Người dùng chốt: chỉ cần biết 1 TW làm 1 phim hết bao lâu — tính **từ lúc đủ dữ liệu và bấm yêu cầu dựng** tới khi render xong, **không tính lúc TW duyệt**; kèm thời gian render. Tab "Phim" thêm cột "Thời gian làm phim (phút)", "Trong đó render (phút)", "Cấu hình máy" (CPU · luồng · RAM · GPU).
+- Đo ở `jobs.mjs`: mỗi việc dựng/sửa (`make, replan, voice, fix, render, remask`) tính từ `createdAt` (gồm chờ hàng đợi) tới `markRendered()` (lỗi giữa chừng thì tới lúc việc kết thúc); cộng mọi lần dựng/sửa của phim (`times.json`). Đẩy lên Drive/YouTube, "Sinh kịch bản", khoảng chờ giữa hai việc (TW duyệt bản quay, góp ý) không tính.
 - Cột tìm theo TÊN tiêu đề, chưa có thì thêm vào ô tiêu đề trống đầu tiên từ cột M — không đè cột quản lý tự thêm; bản 2.0.x chỉ ghi A:L. Không có số liệu thì giữ ô cũ.
-- AI = tổng `duration_ms` các lần gọi Claude; giọng/quay/render/chờ đo ở `jobs.lane`. AI và giọng chạy song song nên cộng các khâu có thể lớn hơn tổng.

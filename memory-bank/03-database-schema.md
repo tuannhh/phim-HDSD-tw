@@ -66,7 +66,7 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | sources | [{type:'auto',part} \| {type:'upload'} \| {type:'path',path,file}] | 2.1.0: nguồn phim ghép theo thứ tự (`tools/sources.mjs`, tối đa 10, mỗi phim tối đa 1 `auto` và 1 `upload`; `path` là đường dẫn máy hoặc link Drive). Phim cũ không có → `sourcesOf()` suy từ `sourceMode/sourcePath/sourceFile`; khi lưu, ba trường cũ được suy ngược từ danh sách. Sửa trường cũ mà không gửi `sources` (Telegram/CLI) thì bỏ `sources` |
 | video.autoStart, video.autoBox | số giây, {scale,x,y} | phim ghép có đoạn AI quay: đoạn đó bắt đầu ở giây nào và toạ độ nhật ký thao tác quy đổi sang khung ghép |
 | publish.youtubeChannelId, youtubeChannel, youtubePlaylists | string, string, [{id,title}] | 2.1.0: kênh đăng ('' = kênh mặc định của máy) và playlist của kênh đó (≤ 20) |
-| `projects/<slug>/times.json` | [{kind,at,state,total,ai,voice,render,quay,wait}] | 2.1.0: thời gian (ms) của mỗi việc dựng/sửa phim, giữ 200 lần gần nhất; `jobs.filmTime(slug)` cộng dồn để ghi Sheet |
+| `projects/<slug>/times.json` | [{kind,at,state,total,render}] | 2.1.0: thời gian (ms) từ lúc yêu cầu tới khi render xong của mỗi việc dựng/sửa, giữ 200 lần gần nhất; `jobs.filmTime(slug)` cộng dồn để ghi Sheet |
 | `<cấu hình>/youtube.json` | {privacy, defaultId, channels:[{id,title,token}]} | 2.1.0: nhiều kênh, mỗi kênh một token; bản cũ `{token,channel,channelId}` được đọc thành một kênh |
 | sourceFile | string | tên file video trong thư mục nguồn, cách nhau bằng `; `; trống = tất cả (ghép theo tên) |
 | scriptPath, scriptFile | string | thư mục (hoặc link Drive) và tên file kịch bản; trống tên file = mọi file kịch bản ở đó |

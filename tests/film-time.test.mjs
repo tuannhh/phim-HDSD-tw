@@ -7,31 +7,30 @@ import path from 'node:path';
 
 process.env.PHIM_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'phim-gio-'));
 const jobs = await import('../tools/jobs.mjs');
-const usage = await import('../tools/usage.mjs');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const done = () => new Promise((ok) => { const off = jobs.onFinish(() => { off(); ok(); }); });
 
-test('thời gian làm: cộng dồn các việc dựng, gồm việc đang chạy; tách AI và render; việc đẩy lên không tính', async () => {
+test('thời gian làm phim: từ lúc yêu cầu tới khi render xong, cộng các lần dựng/sửa, không tính lúc chờ duyệt và đẩy lên', async () => {
   fs.mkdirSync(path.join(process.env.PHIM_DATA_DIR, 'projects', 'p1'), { recursive: true });
   assert.equal(jobs.filmTime('p1'), null);
   let during;
   const run = (kind) => {
     const end = done();
     jobs.enqueue({ kind, slug: 'p1', title: kind, run: async () => {
-      usage.record({ role: 'plan', job: jobs.jobContext(), ms: 5000, models: { m: { in: 1, out: 1 } } });
-      await jobs.lane('render', () => sleep(60));
+      await jobs.lane('render', () => sleep(80));
+      jobs.markRendered();
+      await sleep(400); // đẩy lên Drive sau render: không tính
       during = jobs.filmTime('p1');
     } });
     return end;
   };
   await run('make');
-  assert.equal(during.runs, 1);
+  assert.ok(during.total >= 75 && during.total < 350 && during.render >= 75, JSON.stringify(during));
+  await sleep(500); // TW xem và duyệt giữa hai việc: không tính
   await run('fix');
   const t = jobs.filmTime('p1');
-  assert.equal(t.runs, 2);
-  assert.equal(t.ai, 10000);
-  assert.ok(t.render >= 100 && t.total >= 100, JSON.stringify(t));
+  assert.ok(t.total >= 150 && t.total < 700 && t.render >= 150, JSON.stringify(t));
+  await run('script'); // sinh kịch bản không phải dựng phim
   await run('drive');
-  assert.equal(jobs.filmTime('p1').runs, 2);
-  assert.deepEqual(Object.keys(usage.all()[0].job), ['id', 'kind']);
+  assert.deepEqual(jobs.filmTime('p1'), t);
 });

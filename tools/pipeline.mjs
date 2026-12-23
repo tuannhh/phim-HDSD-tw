@@ -17,7 +17,7 @@ import { swapRecordings } from './steps/swap.mjs';
 import * as render from './steps/render.mjs';
 import * as drive from './web/drive.mjs';
 import * as sheets from './web/sheets.mjs';
-import { filmTime } from './jobs.mjs';
+import { filmTime, markRendered } from './jobs.mjs';
 import { VERSION } from './channel.mjs';
 import * as vimeo from './web/vimeo.mjs';
 import * as youtube from './web/youtube.mjs';
@@ -55,6 +55,7 @@ async function finish(slug, { log, signal, step, audioOnly = false, why = { acti
   const t0 = Date.now();
   const final = await render.video(slug, { log, signal, audioOnly });
   const out = versions.deliver(slug, final, log);
+  markRendered();
   const tl = readJSON(P(slug).timeline);
   const done = { duration: +tl.total.toFixed(1), renderSeconds: Math.round((Date.now() - t0) / 1000) };
   films.setStatus(slug, { state: 'done', step: null, error: null, hint: null, output: out, file: final, renderedAt: new Date().toISOString(), ...done });

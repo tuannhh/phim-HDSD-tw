@@ -23,7 +23,7 @@ export const HEADERS = ['Mã phim', 'Tên phim', 'Loại phim', 'Sản phẩm', 
 const COLS = 'A:L';
 // 2.1.0: số liệu thời gian làm + cấu hình máy để quản lý cải tiến / nâng cấp máy. Tìm cột theo TÊN tiêu đề (từ cột M),
 // quản lý có chèn cột riêng cũng không bị ghi đè; bản ứng dụng cũ chỉ ghi A:L nên không đụng tới.
-export const EXTRA_HEADERS = ['Thời gian làm (phút)', 'Chi tiết thời gian', 'Cấu hình máy'];
+export const EXTRA_HEADERS = ['Thời gian làm phim (phút)', 'Trong đó render (phút)', 'Cấu hình máy'];
 
 const api = (method, p, opts = {}) => drive.api(method, p, { ...opts, base: SHEETS }).catch((e) => { throw friendly(e); });
 /** lỗi Google → câu TW đọc hiểu (Sheets API chưa bật là lỗi hay gặp nhất khi mới cài) */
@@ -113,10 +113,7 @@ export function machine() {
 const minutes = (ms) => Math.round((ms || 0) / 6000) / 10;
 /** giá trị 3 cột thêm; '' = không có số liệu (giữ nguyên ô cũ) */
 export function extraCells({ time = null, machine: m = '' }) {
-  if (!time?.total) return ['', '', txt(m)];
-  const parts = [['AI', time.ai], ['giọng đọc', time.voice], ['quay', time.quay], ['render', time.render], ['chờ lượt', time.wait]]
-    .filter(([, ms]) => minutes(ms) > 0).map(([label, ms]) => `${label} ${String(minutes(ms)).replace('.', ',')} ph`);
-  return [minutes(time.total), txt([`${time.runs} lần chạy`, ...parts].join(' · ')), txt(m)];
+  return [time?.total ? minutes(time.total) : '', time?.total ? minutes(time.render) : '', txt(m)];
 }
 const column = (i) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor(i / 26))) + String.fromCharCode(65 + (i % 26));
 async function writeExtras(id, head, at, info) {

@@ -279,20 +279,20 @@ test('phim tạo không qua form (Telegram, dòng lệnh) lấy "TW của máy n
 
 test('Sheet: cột thời gian làm + cấu hình máy — tìm theo tiêu đề, không đè cột quản lý tự thêm; thiếu số liệu thì giữ ô cũ', async () => {
   const base = { uid: 'uid-t', title: 'Phim đo giờ', kind: 'Hướng dẫn sử dụng', tw: 'Nguyễn Văn A', duration: 60, link: '', host: 'MAY-1', version: '2.1.0' };
-  const time = { runs: 2, total: 750000, ai: 372000, voice: 90000, render: 258000, quay: 0, wait: 0 };
+  const time = { total: 750000, render: 258000 };
   const r = await sheets.upsertFilm({ ...base, time, machine: 'i5 · 8 luồng · RAM 16 GB' });
   const g = books.get(r.sheetId).grid.Phim;
   const col = (name) => g[0].indexOf(name);
-  assert.equal(g[r.row - 1][col('Thời gian làm (phút)')], 12.5);
-  assert.equal(g[r.row - 1][col('Chi tiết thời gian')], '2 lần chạy · AI 6,2 ph · giọng đọc 1,5 ph · render 4,3 ph');
+  assert.equal(g[r.row - 1][col('Thời gian làm phim (phút)')], 12.5);
+  assert.equal(g[r.row - 1][col('Trong đó render (phút)')], 4.3);
   assert.equal(g[r.row - 1][col('Cấu hình máy')], 'i5 · 8 luồng · RAM 16 GB');
   await sheets.upsertFilm({ ...base, time: null, machine: 'i7 · 16 luồng · RAM 32 GB' });
-  assert.equal(g[r.row - 1][col('Thời gian làm (phút)')], 12.5);
+  assert.equal(g[r.row - 1][col('Thời gian làm phim (phút)')], 12.5);
   assert.equal(g[r.row - 1][col('Cấu hình máy')], 'i7 · 16 luồng · RAM 32 GB');
   // quản lý tự thêm cột "Ghi chú" đúng chỗ M: cột mới lùi sang phải
   g[0] = [...sheets.HEADERS, 'Ghi chú'];
   await sheets.upsertFilm({ ...base, time, machine: 'i7' });
   assert.equal(g[0][12], 'Ghi chú');
-  assert.equal(g[0][13], 'Thời gian làm (phút)');
+  assert.equal(g[0][13], 'Thời gian làm phim (phút)');
   assert.equal(g[r.row - 1][13], 12.5);
 });

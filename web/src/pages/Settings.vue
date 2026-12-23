@@ -87,6 +87,7 @@ const saveVimeoDef = () => act('vd', () => put('/api/vimeo/defaults', { ...vimeo
 // ───── YouTube (OAuth dùng chung client Google của Drive, token riêng)
 const yt = computed(() => s.value?.youtube ?? {});
 const ytDef = reactive({ privacy: 'unlisted' });
+const ytGuide = ref(false); // đã kết nối thì gập hướng dẫn lại cho gọn
 const ytPrivacyOptions = computed(() => Object.entries(store.meta?.ytPrivacy ?? {}).map(([value, label]) => ({ value, label })));
 const saveYtDef = () => act('yd', () => put('/api/youtube/defaults', { ...ytDef }), 'Đã lưu mặc định YouTube.');
 async function connectYoutube() {
@@ -328,13 +329,22 @@ const recommend = computed(() => {
               <MTag v-if="yt.connected" size="sm" color="success">Đã kết nối</MTag>
             </div>
             <p class="mb-4 text-[var(--mds-text-secondary)]">Đẩy phim lên kênh YouTube với tiêu đề, mô tả, ảnh thumbnail và quyền xem đặt ở trang phim. YouTube không cho thay file video: mỗi lần đẩy là một video mới (link mới).</p>
+            <div v-if="yt.configured" class="mb-4 rounded-lg bg-[var(--mds-bg-disabled)] p-4">
+              <div class="flex items-center justify-between gap-3">
+                <b>Cách kết nối kênh</b>
+                <MButton v-if="yt.connected" variant="link" @click="ytGuide = !ytGuide">{{ ytGuide ? 'Ẩn hướng dẫn' : 'Xem hướng dẫn' }}</MButton>
+              </div>
+              <ol v-if="!yt.connected || ytGuide" class="mt-2 list-decimal pl-5 text-[var(--mds-text-secondary)]">
+                <li>Chuẩn bị tài khoản Google đang <b>quản lý kênh</b> (chủ kênh, hoặc người quản lý tài khoản thương hiệu của kênh). Tài khoản chỉ được mời làm <b>Editor</b> trong YouTube Studio thì không kết nối được kênh đó.</li>
+                <li>Bấm <b>{{ yt.connected ? 'Thêm kênh' : 'Kết nối YouTube' }}</b>. Trình duyệt chuyển sang trang của Google: chọn tài khoản, rồi chọn đúng <b>kênh</b> trong danh sách.</li>
+                <li>Nếu Google báo ứng dụng chưa được xác minh: bấm <b>Nâng cao</b> (Advanced) rồi <b>Đi tới ứng dụng</b>. Nếu Google báo không có quyền truy cập (access_denied): nhờ người quản lý ứng dụng thêm email đó vào "Test users".</li>
+                <li><b>Tích đủ các ô quyền</b> rồi bấm Tiếp tục. Trang tự quay về đây, kênh hiện trong danh sách.</li>
+                <li>Mỗi lần chỉ thêm được một kênh: còn kênh khác thì bấm <b>Thêm kênh</b> và làm lại. Kênh ghi "Chưa có quyền playlist" cũng làm lại bước này.</li>
+                <li>Khi tạo phim: bật <b>YouTube</b> ở cuối form, chọn kênh và playlist. Dựng xong ứng dụng tự đăng và thêm vào playlist.</li>
+              </ol>
+            </div>
             <div v-if="!yt.configured" class="text-[var(--mds-text-secondary)]">YouTube dùng chung OAuth client Google với mục <b>Google Drive</b> ở trên — dán OAuth client ở đó trước.</div>
             <div v-else-if="!yt.connected" class="flex flex-col gap-3">
-              <ol class="list-decimal pl-5 text-[var(--mds-text-secondary)]">
-                <li>Trên Google Cloud Console (cùng dự án với OAuth client của Drive): APIs &amp; Services › Library › bật <b>YouTube Data API v3</b>.</li>
-                <li>Nếu màn hình đồng ý OAuth đang ở chế độ Testing: thêm email Google sở hữu kênh vào Test users.</li>
-                <li>Bấm Kết nối YouTube, chọn kênh trên màn hình Google, tích đủ các ô quyền. Nhiều kênh thì kết nối xong bấm "Thêm kênh".</li>
-              </ol>
               <div class="flex items-start gap-2 rounded-lg bg-[var(--mds-warning-soft)] px-3 py-2">
                 <MIcon name="alert-triangle" :size="16" class="mt-0.5 shrink-0 text-[var(--mds-warning)]" />
                 <span>Dự án Google Cloud chưa được YouTube kiểm duyệt (audit) thì video tải lên bằng API có thể bị khoá ở chế độ <b>Riêng tư</b>. Muốn công khai: xin kiểm duyệt cho dự án (biểu mẫu YouTube API Services), hoặc tải video lên YouTube Studio thủ công. Ảnh thumbnail riêng cần kênh đã xác minh số điện thoại.</span>
