@@ -613,3 +613,9 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 - Gốc (tái hiện trên trang mẫu, chưa xem được DOM của AMIS): `quay xem` chỉ liệt kê nút/ô (thẻ, role, placeholder, con trỏ tay) và dừng ở 220 phần tử. Mục sổ xuống không có role/con trỏ tay, lại gắn cuối trang → AI không thấy, `xem <lọc>` cũng không ra.
 - Sửa (2.1.1, `tools/quay/do-duong.mjs`): trước mỗi thao tác nhớ những gì đang hiện (`MOC`); `xem` và kết quả mỗi thao tác có phần "Mới hiện ra"; lọc theo chữ tìm cả chữ thường; không dừng quét ở 220. Lời dặn AI: phải `chup` rồi nhìn trước khi kết luận không có.
 - Lưu ý khi hỗ trợ: AI quay dùng Chrome riêng, đăng nhập riêng → có thể đang mở **công ty/dữ liệu khác** với lúc TW tự quay (máy Hoa mở dữ liệu toàn thuốc khi làm phim bán xe). Số bẫy main tiếp từ #79.
+
+## 79. "fetch failed" khi kiểm bản mới và kết nối Google, trong khi trình duyệt vẫn vào mạng (máy TW 23/12) — CHƯA RÕ GỐC
+
+- Hiện tượng: Thiết lập báo "fetch failed" (kiểm bản mới) và "Google Drive: fetch failed", tab Kết nối quay mãi. Máy vừa tự cập nhật 2.0.0 → 2.1.0. Một máy TW khác sau khi lên 2.0.0 không tải được Sheet danh sách TW, node chạy từ PowerShell vẫn vào được Google.
+- Cách chữa đã dùng được (ở máy lên 2.0.0): tắt tiến trình nghe cổng 4720 rồi chạy lại `start.cmd`. Máy lên 2.1.0 chưa có kết quả.
+- Việc nên làm: ghi `error.cause.code` vào thông báo và nhật ký (hiện chỉ có "fetch failed" nên không chẩn đoán được). Số bẫy main tiếp từ #80.
