@@ -275,3 +275,4 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 
 - TW thấy "fetch failed" không biết vì sao (bẫy #79); TW hỏi vì sao app không hiện đủ kênh YouTube đang quản lý — kênh được mời (Manager/Editor) thì API không dùng được, mà hướng dẫn chỉ nhắc Editor.
 - Người dùng duyệt làm 2.1.2. Test 195/195, typecheck, build web; xem trên máy chủ thử chặn DNS GitHub/Google (cổng 4724).
+- **Đã phát hành v2.1.2** (23/12/2026, release thường, Latest, tag trỏ 08ef7ac; bộ cài `TWFilmAgent-Setup-2.1.2.exe` 817 MB, gói app 8,4 MB, gói modules dùng lại). Đã thử tự cập nhật 2.1.1 → 2.1.2 trên bản cài tạm (cổng 4724) và hỏi GitHub thật bằng bản đã cập nhật; chưa chạy thử bộ cài .exe.
