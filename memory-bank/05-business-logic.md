@@ -251,3 +251,17 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
 - Phim trộn AI quay + video khác bắt buộc ghi "AI quay phần nào" (form và `/run`), lời dặn đưa vào `explorePrompt`; đổi nội dung đó thì AI dò đường lại. Nhật ký thao tác được cộng `video.autoStart` và quy đổi toạ độ `autoBox`, ghi rõ chỉ của đoạn AI quay.
 - Khung hình phim ghép có AI quay: lấy theo video lớn nhất.
 - Đã thử thật 23/12: HDSD (video + AI quay) và tính năng (video + thư mục ảnh) đều dựng xong.
+
+## 17. YouTube nhiều kênh + playlist — `tools/web/youtube.mjs` (nhánh Beta 2.1.0, 23/12)
+
+- Yêu cầu: tài khoản của TW quản lý nhiều kênh, mỗi kênh nhiều playlist; form chọn kênh và playlist. Người dùng chốt dùng **API chính thức** (không điều khiển YouTube Studio).
+- Mỗi lần kết nối Google cho đúng MỘT kênh (chọn trên màn hình Google) → "Thêm kênh" nhiều lần. Quyền thêm `…/auth/youtube` (playlistItems.insert); kênh kết nối từ 2.0.x thiếu quyền → kết nối lại.
+- **Giới hạn:** API không thấy kênh mà tài khoản chỉ được mời làm Editor (channel permissions) — https://support.google.com/youtube/answer/9481328. Chỉ kênh tài khoản sở hữu/quản lý kiểu Brand Account. Video từ dự án Google Cloud chưa audit có thể bị khoá Riêng tư.
+- Kênh chọn cho phim mà máy chưa kết nối → báo lỗi, không đăng sang kênh khác. Đổi kênh trên form thì bỏ playlist đã chọn. Lỗi thêm playlist chỉ cảnh báo (video đã lên).
+- Đã thử 23/12: đọc thật 55 playlist của kênh đã kết nối; đăng + thêm playlist chỉ thử trên máy chủ giả (`tests/youtube.test.mjs`), CHƯA đăng video thật.
+
+## 18. Số liệu thời gian làm trên Sheet tổng hợp (nhánh Beta 2.1.0, 23/12)
+
+- Người dùng cần căn cứ cải tiến / nâng cấp máy → tab "Phim" thêm 3 cột: "Thời gian làm (phút)" (cộng mọi lần dựng/sửa của phim, không tính xếp hàng và chờ TW duyệt), "Chi tiết thời gian" (số lần chạy · AI · giọng đọc · quay · render · chờ lượt), "Cấu hình máy" (CPU · luồng · RAM · GPU nếu có nvidia-smi).
+- Cột tìm theo TÊN tiêu đề, chưa có thì thêm vào ô tiêu đề trống đầu tiên từ cột M — không đè cột quản lý tự thêm; bản 2.0.x chỉ ghi A:L. Không có số liệu thì giữ ô cũ.
+- AI = tổng `duration_ms` các lần gọi Claude; giọng/quay/render/chờ đo ở `jobs.lane`. AI và giọng chạy song song nên cộng các khâu có thể lớn hơn tổng.

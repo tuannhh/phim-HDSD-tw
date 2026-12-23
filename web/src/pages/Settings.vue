@@ -333,7 +333,7 @@ const recommend = computed(() => {
               <ol class="list-decimal pl-5 text-[var(--mds-text-secondary)]">
                 <li>Trên Google Cloud Console (cùng dự án với OAuth client của Drive): APIs &amp; Services › Library › bật <b>YouTube Data API v3</b>.</li>
                 <li>Nếu màn hình đồng ý OAuth đang ở chế độ Testing: thêm email Google sở hữu kênh vào Test users.</li>
-                <li>Bấm Kết nối YouTube, chọn tài khoản/kênh, tích quyền quản lý video YouTube.</li>
+                <li>Bấm Kết nối YouTube, chọn kênh trên màn hình Google, tích đủ các ô quyền. Nhiều kênh thì kết nối xong bấm "Thêm kênh".</li>
               </ol>
               <div class="flex items-start gap-2 rounded-lg bg-[var(--mds-warning-soft)] px-3 py-2">
                 <MIcon name="alert-triangle" :size="16" class="mt-0.5 shrink-0 text-[var(--mds-warning)]" />
@@ -342,9 +342,22 @@ const recommend = computed(() => {
               <div class="flex justify-end"><MButton variant="primary" :loading="busy === 'yconn'" @click="connectYoutube">Kết nối YouTube</MButton></div>
             </div>
             <div v-else class="flex flex-col gap-4">
-              <div class="flex items-center justify-between gap-3">
-                <div>Kênh: <a v-if="yt.channelId" :href="`https://www.youtube.com/channel/${yt.channelId}`" target="_blank" rel="noopener" class="font-medium text-[var(--mds-brand-600)] hover:underline">{{ yt.channel || 'YouTube' }}</a><b v-else>{{ yt.channel || 'Đã kết nối' }}</b></div>
-                <MButton variant="secondary" :loading="busy === 'yx'" @click="act('yx', () => post('/api/youtube/disconnect'), 'Đã ngắt kết nối YouTube.')">Ngắt kết nối</MButton>
+              <div class="flex flex-col">
+                <div v-for="c in yt.channels ?? []" :key="c.id" class="flex items-center justify-between gap-3 border-b border-[var(--mds-border-light)] py-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <a :href="`https://www.youtube.com/channel/${c.id}`" target="_blank" rel="noopener" class="font-medium text-[var(--mds-brand-600)] hover:underline">{{ c.title }}</a>
+                    <MTag v-if="c.id === yt.channelId" size="sm" color="info">Mặc định</MTag>
+                    <MTag v-if="!c.playlists" size="sm" color="warning">Chưa có quyền playlist</MTag>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <MButton v-if="c.id !== yt.channelId" variant="link" :loading="busy === `yd-${c.id}`" @click="act(`yd-${c.id}`, () => put('/api/youtube/defaults', { channelId: c.id }), `Kênh mặc định: ${c.title}.`)">Đặt làm mặc định</MButton>
+                    <MButton variant="secondary" :loading="busy === `yx-${c.id}`" @click="act(`yx-${c.id}`, () => post('/api/youtube/disconnect', { channelId: c.id }), `Đã ngắt kênh ${c.title}.`)">Ngắt</MButton>
+                  </div>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <p class="field-hint">Mỗi lần "Thêm kênh" chọn một kênh trên màn hình Google. Chọn lại kênh đã có thì cấp lại quyền cho kênh đó. Kênh mà tài khoản chỉ được mời làm Editor không hiện ở đây.</p>
+                <MButton variant="secondary" :loading="busy === 'yconn'" @click="connectYoutube"><template #icon><MIcon name="plus" :size="16" /></template>Thêm kênh</MButton>
               </div>
               <div class="grid grid-cols-2 gap-x-6 gap-y-4">
                 <div><label class="field-label">Quyền xem mặc định</label><MSelect v-model="ytDef.privacy" :options="ytPrivacyOptions" /></div>

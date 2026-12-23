@@ -91,8 +91,29 @@ function next() {
   if (queue.length && running.size) { retry = setTimeout(next, 15000); retry.unref?.(); }
 }
 
+// ───────── thời gian làm phim (2.1.0): mỗi việc dựng/sửa ghi vào projects/<slug>/times.json để Sheet tổng hợp có số liệu
+const TIME_KEYS = ['total', 'ai', 'voice', 'render', 'quay', 'wait']; // ms
+const timesFile = (slug) => path.join(dataDir(), 'projects', slug, 'times.json');
+const spent = (j, until) => ({ total: until - Date.parse(j.startedAt), ...j.time });
+const addTime = (ctx, key, ms) => { if (ctx?.time && ms > 0) ctx.time[key] = (ctx.time[key] ?? 0) + ms; };
+function saveTime(j) {
+  if (!j.slug || LIGHT.has(j.kind) || !fs.existsSync(path.dirname(timesFile(j.slug)))) return;
+  const run = { kind: j.kind, at: j.startedAt, state: j.state, ...spent(j, Date.parse(j.endedAt)) };
+  try { writeJSON(timesFile(j.slug), [...readJSON(timesFile(j.slug), []), run].slice(-200)); } catch { /* ổ đầy: bỏ qua số liệu */ }
+}
+/** tổng thời gian ứng dụng đã chạy cho phim (ms, gồm việc đang chạy) + số lần chạy; chưa có số liệu → null.
+ *  Không tính lúc xếp hàng chưa chạy và lúc chờ TW duyệt. AI và sinh giọng chạy song song nên các khâu cộng lại có thể lớn hơn tổng. */
+export function filmTime(slug) {
+  const runs = readJSON(timesFile(slug), []);
+  const now = [...running.values()].find((j) => j.slug === slug && !LIGHT.has(j.kind));
+  if (now) runs.push(spent(now, Date.now()));
+  if (!runs.length) return null;
+  return { runs: runs.length, ...Object.fromEntries(TIME_KEYS.map((k) => [k, runs.reduce((a, x) => a + (x[k] || 0), 0)])) };
+}
+
 function start(j) {
   running.set(j.id, j);
+  j.time = {};
   j.state = 'running'; j.startedAt = new Date().toISOString(); j.waiting = '';
   j.ctrl = new AbortController();
   const logFile = j.slug ? path.join(dataDir(), 'projects', j.slug, 'nhat-ky.log') : null;
@@ -110,7 +131,7 @@ function start(j) {
   log(`▶ ${j.title}`);
   (async () => {
     try {
-      j.result = await ctxStore.run({ id: j.id, kind: j.kind }, () => j.run({ log, signal: j.ctrl.signal, step }));
+      j.result = await ctxStore.run({ id: j.id, kind: j.kind, time: j.time }, () => j.run({ log, signal: j.ctrl.signal, step }));
       j.state = 'done';
       log('✓ Xong.');
     } catch (e) {
@@ -123,6 +144,7 @@ function start(j) {
     j.endedAt = new Date().toISOString();
     j.waiting = '';
     running.delete(j.id);
+    saveTime(j);
     history.unshift({ ...pub(j), log: j.log.slice(-300) });
     history.splice(50);
     try { writeJSON(path.join(dataDir(), 'jobs.json'), history.map(({ log: _l, ...x }) => x)); } catch { /* ổ đầy: bỏ qua lịch sử */ }
@@ -142,6 +164,7 @@ export async function lane(name, fn, { signal } = {}) {
   const ctx = jobContext();
   const me = ctx ? running.get(ctx.id) : null;
   const token = { job: me };
+  const asked = Date.now();
   if (L.busy.size >= cap) {
     const holders = [...L.busy].map((t) => t.job?.title).filter(Boolean).join(', ');
     const msg = `chờ lượt ${LANES[name]?.label ?? name}${holders ? ` (đang dùng: ${holders})` : ''}`;
@@ -156,7 +179,10 @@ export async function lane(name, fn, { signal } = {}) {
     });
     if (me) me.waiting = '';
   } else L.busy.add(token);
+  const began = Date.now();
+  addTime(ctx, 'wait', began - asked);
   try { return await fn(); } finally {
+    addTime(ctx, name, Date.now() - began);
     L.busy.delete(token);
     const w = L.wait.shift();
     if (w) { L.busy.add(w.token); w.go(); } // trao lượt thẳng cho việc chờ lâu nhất

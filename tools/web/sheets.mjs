@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import * as drive from './drive.mjs';
 import { dataDir } from '../config.mjs';
 import { ROOT } from '../platform.mjs';
@@ -20,6 +21,9 @@ export const SHEET_TITLE = 'TW Film Agent – Tổng hợp phim';
 export const TABS = { films: 'Phim', summary: 'Tổng hợp', team: 'Danh sách TW' };
 export const HEADERS = ['Mã phim', 'Tên phim', 'Loại phim', 'Sản phẩm', 'TW thực hiện', 'Ngày đăng (lần đầu)', 'Cập nhật lần cuối', 'Số lần đăng', 'Thời lượng', 'Link Drive', 'Máy tính', 'Phiên bản ứng dụng'];
 const COLS = 'A:L';
+// 2.1.0: số liệu thời gian làm + cấu hình máy để quản lý cải tiến / nâng cấp máy. Tìm cột theo TÊN tiêu đề (từ cột M),
+// quản lý có chèn cột riêng cũng không bị ghi đè; bản ứng dụng cũ chỉ ghi A:L nên không đụng tới.
+export const EXTRA_HEADERS = ['Thời gian làm (phút)', 'Chi tiết thời gian', 'Cấu hình máy'];
 
 const api = (method, p, opts = {}) => drive.api(method, p, { ...opts, base: SHEETS }).catch((e) => { throw friendly(e); });
 /** lỗi Google → câu TW đọc hiểu (Sheets API chưa bật là lỗi hay gặp nhất khi mới cài) */
@@ -99,6 +103,38 @@ export async function setup(id) {
 }
 
 // ───────── dòng của một phim
+let spec;
+export function machine() {
+  if (spec !== undefined) return spec;
+  const gpu = spawnSync('nvidia-smi', ['--query-gpu=name', '--format=csv,noheader'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
+  spec = [os.cpus()[0]?.model?.replace(/\s+/g, ' ').trim(), `${os.cpus().length} luồng`, `RAM ${Math.round(os.totalmem() / 2 ** 30)} GB`, gpu.status === 0 && gpu.stdout.trim().split(/\r?\n/)[0]].filter(Boolean).join(' · ');
+  return spec;
+}
+const minutes = (ms) => Math.round((ms || 0) / 6000) / 10;
+/** giá trị 3 cột thêm; '' = không có số liệu (giữ nguyên ô cũ) */
+export function extraCells({ time = null, machine: m = '' }) {
+  if (!time?.total) return ['', '', txt(m)];
+  const parts = [['AI', time.ai], ['giọng đọc', time.voice], ['quay', time.quay], ['render', time.render], ['chờ lượt', time.wait]]
+    .filter(([, ms]) => minutes(ms) > 0).map(([label, ms]) => `${label} ${String(minutes(ms)).replace('.', ',')} ph`);
+  return [minutes(time.total), txt([`${time.runs} lần chạy`, ...parts].join(' · ')), txt(m)];
+}
+const column = (i) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor(i / 26))) + String.fromCharCode(65 + (i % 26));
+async function writeExtras(id, head, at, info) {
+  const cells = extraCells(info);
+  const data = [], used = [];
+  let free = HEADERS.length;
+  for (const [k, name] of EXTRA_HEADERS.entries()) {
+    let c = head.indexOf(name);
+    if (c < 0) {
+      while (head[free] || used.includes(free)) free++;
+      c = free;
+      data.push({ range: `'${TABS.films}'!${column(c)}1`, values: [[name]] });
+    }
+    used.push(c);
+    if (at && cells[k] !== '') data.push({ range: `'${TABS.films}'!${column(c)}${at}`, values: [[cells[k]]] });
+  }
+  if (data.length) await api('POST', `/v4/spreadsheets/${id}/values:batchUpdate`, { json: { valueInputOption: 'USER_ENTERED', data } });
+}
 const pad = (n) => String(n).padStart(2, '0');
 /** giờ máy dạng "yyyy-mm-dd hh:mm:ss" — Sheet (locale en_US) hiểu là ngày giờ */
 export const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -117,7 +153,7 @@ export function filmRow({ uid, title, kind, product, tw, duration, link, host, v
 /** ghi/cập nhật dòng của phim theo mã; trả { row, times, sheetId, link } */
 export async function upsertFilm(info) {
   const id = await sheetId();
-  const got = await api('GET', `/v4/spreadsheets/${id}/values/${R(TABS.films, COLS)}`, { query: { valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER' } });
+  const got = await api('GET', `/v4/spreadsheets/${id}/values/${R(TABS.films, 'A:AZ')}`, { query: { valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER' } });
   const rows = got.values ?? [];
   const i = rows.findIndex((r, k) => k > 0 && r[0] === info.uid);
   const row = filmRow(info, i > 0 ? rows[i] : null);
@@ -129,6 +165,7 @@ export async function upsertFilm(info) {
     const r = await api('POST', `/v4/spreadsheets/${id}/values/${R(TABS.films, COLS)}:append`, { query: { valueInputOption: 'USER_ENTERED', insertDataOption: 'OVERWRITE' }, json: { values: [row] } });
     at = +(/![A-Z]+(\d+)/.exec(r.updates?.updatedRange ?? '')?.[1] ?? 0) || null;
   }
+  await writeExtras(id, rows[0] ?? HEADERS, at, info);
   return { row: at, times: row[7], sheetId: id, link: sheetLink(id) };
 }
 

@@ -31,6 +31,7 @@ import MRadioGroup from '../components/mds/MRadioGroup.vue';
 import { stopSample } from '../lib/sample.js';
 import { kindOf, publishTitles } from '../../../tools/kinds.mjs';
 import { sourcesOf } from '../../../tools/sources.mjs';
+import YoutubeTarget from '../components/YoutubeTarget.vue';
 import { scan as adScan, TYPE_LABEL as AD_LABEL } from '../../../tools/ad-rules.mjs';
 
 const props = defineProps({ slug: { type: String, required: true }, tab: { type: String, default: '' } });
@@ -344,8 +345,8 @@ async function pushVimeo() {
 }
 const conn = computed(() => store.meta?.connections ?? {});
 // YouTube: tiêu đề/mô tả riêng; để trống thì dùng của Vimeo
-const ytForm = ref({ title: '', description: '', privacy: '' });
-watch(film, (f) => { if (f) ytForm.value = { title: f.publish?.youtubeTitle ?? '', description: f.publish?.youtubeDescription ?? '', privacy: f.publish?.youtubePrivacy ?? '' }; }, { immediate: true });
+const ytForm = ref({ title: '', description: '', privacy: '', channelId: '', channel: '', playlists: [] });
+watch(film, (f) => { if (f) ytForm.value = { title: f.publish?.youtubeTitle ?? '', description: f.publish?.youtubeDescription ?? '', privacy: f.publish?.youtubePrivacy ?? '', channelId: f.publish?.youtubeChannelId ?? '', channel: f.publish?.youtubeChannel ?? '', playlists: f.publish?.youtubePlaylists ?? [] }; }, { immediate: true });
 const ytPrivacyOptions = computed(() => [{ value: '', label: 'Theo thiết lập chung' }, ...Object.entries(store.meta?.ytPrivacy ?? {}).map(([value, label]) => ({ value, label }))]);
 const ytSuggesting = ref(false);
 async function suggestYt() {
@@ -355,7 +356,7 @@ async function suggestYt() {
 }
 async function pushYoutube() {
   try {
-    await put(`/api/films/${props.slug}`, { publish: { ...film.value.publish, youtubeTitle: ytForm.value.title, youtubeDescription: ytForm.value.description, youtubePrivacy: ytForm.value.privacy } });
+    await put(`/api/films/${props.slug}`, { publish: { ...film.value.publish, youtubeTitle: ytForm.value.title, youtubeDescription: ytForm.value.description, youtubePrivacy: ytForm.value.privacy, youtubeChannelId: ytForm.value.channelId, youtubeChannel: ytForm.value.channel, youtubePlaylists: ytForm.value.playlists } });
     await run('youtube');
   } catch (e) { toast.error(e.message); }
 }
@@ -735,7 +736,7 @@ async function pushYoutube() {
               <h2 class="flex items-center gap-2 text-[16px] font-semibold"><MIcon name="brand-youtube" :size="20" />YouTube</h2>
               <p class="mt-1 text-[var(--mds-text-secondary)]">Đặt tên, mô tả rồi đẩy; ảnh thumbnail ở trên được đặt kèm. YouTube không cho thay file video: mỗi lần đẩy là một video mới, link mới.</p>
               <template v-if="pub.youtube">
-                <p class="mt-2">Đã đẩy {{ fmtDate(pub.youtube.uploadedAt) }} · <a :href="pub.youtube.link" target="_blank" rel="noopener" class="text-[var(--mds-brand-600)] hover:underline">{{ pub.youtube.link }}</a>
+                <p class="mt-2">Đã đẩy {{ fmtDate(pub.youtube.uploadedAt) }}<template v-if="pub.youtube.channel"> lên kênh {{ pub.youtube.channel }}</template><template v-if="pub.youtube.playlists?.length"> · playlist: {{ pub.youtube.playlists.map((p) => p.title).join(', ') }}</template> · <a :href="pub.youtube.link" target="_blank" rel="noopener" class="text-[var(--mds-brand-600)] hover:underline">{{ pub.youtube.link }}</a>
                   <MTag size="sm" class="ml-2">{{ store.meta?.ytPrivacy?.[pub.youtube.privacy] ?? pub.youtube.privacy }}</MTag>
                 </p>
                 <p v-if="pub.youtube.warning" class="mt-1 text-[var(--mds-warning)]">{{ pub.youtube.warning }}</p>
@@ -744,6 +745,9 @@ async function pushYoutube() {
                 </p>
               </template>
               <div class="mt-4 grid grid-cols-2 gap-x-6 gap-y-4">
+                <div v-if="store.meta?.ytChannels?.length || ytForm.channelId" class="col-span-2">
+                  <YoutubeTarget v-model:channel-id="ytForm.channelId" v-model:channel-name="ytForm.channel" v-model:playlists="ytForm.playlists" :channels="store.meta?.ytChannels ?? []" :default-id="store.meta?.ytDefault ?? ''" />
+                </div>
                 <div>
                   <label class="field-label">Tên video</label>
                   <MInput v-model="ytForm.title" :maxlength="100" :placeholder="feature ? pubTitles.youtube : vimeoForm.title || pubTitles.youtube" />

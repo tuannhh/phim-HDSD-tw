@@ -17,6 +17,7 @@ import { swapRecordings } from './steps/swap.mjs';
 import * as render from './steps/render.mjs';
 import * as drive from './web/drive.mjs';
 import * as sheets from './web/sheets.mjs';
+import { filmTime } from './jobs.mjs';
 import { VERSION } from './channel.mjs';
 import * as vimeo from './web/vimeo.mjs';
 import * as youtube from './web/youtube.mjs';
@@ -228,7 +229,7 @@ export async function publishDrive(slug, { log, signal, step = noop }) {
   // ghi dòng phim vào Sheet tổng hợp; lỗi thì ghi lại để lần đẩy sau thử lại, không làm hỏng việc đẩy phim
   step('Ghi Sheet tổng hợp phim');
   try {
-    const r = await sheets.upsertFilm({ uid: films.ensureUid(slug), title: f.title, kind: kindOf(f).label, product: f.product, tw: f.tw, duration: films.getStatus(slug).duration, link: rec.drive.mp4?.link, host: sheets.host(), version: VERSION });
+    const r = await sheets.upsertFilm({ uid: films.ensureUid(slug), title: f.title, kind: kindOf(f).label, product: f.product, tw: f.tw, duration: films.getStatus(slug).duration, link: rec.drive.mp4?.link, host: sheets.host(), version: VERSION, time: filmTime(slug), machine: sheets.machine() });
     rec.sheet = { ok: true, row: r.row, times: r.times, link: r.link, at: new Date().toISOString() };
     log(`Sheet tổng hợp: ${r.times > 1 ? `cập nhật dòng ${r.row ?? ''} (lần đăng thứ ${r.times})` : `thêm dòng ${r.row ?? ''}`}.`);
   } catch (e) {
@@ -261,6 +262,7 @@ export async function publishYoutube(slug, { log, signal, step = noop }) {
   const r = await youtube.upload({
     file: mp4, title: p.youtubeTitle || (kindOf(f).id === 'hdsd' ? p.vimeoTitle : '') || publishTitles(f).youtube, // phim tính năng: tiêu đề YouTube khác mẫu Vimeo
     description: p.youtubeDescription || p.vimeoDescription || '', privacy: p.youtubePrivacy, thumbnail: thumbOf(slug), log, signal,
+    channelId: p.youtubeChannelId, playlists: p.youtubePlaylists ?? [],
   });
   rec.youtube = { ...r, previous: [...(rec.youtube ? [{ id: rec.youtube.id, link: rec.youtube.link, uploadedAt: rec.youtube.uploadedAt }] : []), ...(rec.youtube?.previous ?? [])].slice(0, 10) };
   writeJSON(pubFile(slug), rec);
@@ -279,7 +281,7 @@ export async function pushThumbnail(slug, { log, signal, step = noop }) {
     log(w ? `  ! Vimeo: ${w}` : 'Vimeo: đã đổi thumbnail.'); out.push(w ? `Vimeo lỗi: ${w}` : 'Vimeo: xong');
   }
   if (rec.youtube?.id && youtube.status().connected) {
-    const w = await youtube.setThumbnail(rec.youtube.id, img, { signal });
+    const w = await youtube.setThumbnail(rec.youtube.id, img, { signal, channelId: rec.youtube.channelId }).catch((e) => e.message);
     rec.youtube = { ...rec.youtube, thumbnail: !w, warning: w };
     log(w ? `  ! YouTube: ${w}` : 'YouTube: đã đổi thumbnail.'); out.push(w ? `YouTube lỗi: ${w}` : 'YouTube: xong');
   }

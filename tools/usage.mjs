@@ -51,9 +51,10 @@ export function fromMessages(byId) {
 
 /** ghi một lần gọi AI. Lỗi ghi (ổ đầy…) không được làm hỏng việc dựng phim. */
 export function record({ role, film = null, job = null, session = '', models = {}, turns = 0, ms = 0, ok = true, source = 'live', at = new Date().toISOString(), limits = null }) {
+  if (job?.time && ms > 0) job.time.ai = (job.time.ai ?? 0) + ms; // thời gian AI của việc đang chạy (jobs.filmTime)
   const sum = Object.values(models).reduce((a, b) => add(a, b), ZERO());
   if (!totalTokens(sum)) return null;
-  const e = { at, role, film, job, session, models, ...sum, turns, ms, ok, source, ...(limits ? { limits } : {}) };
+  const e = { at, role, film, job: job && { id: job.id, kind: job.kind }, session, models, ...sum, turns, ms, ok, source, ...(limits ? { limits } : {}) };
   try { fs.mkdirSync(dataDir(), { recursive: true }); fs.appendFileSync(FILE(), JSON.stringify(e) + '\n'); } catch { /* bỏ qua */ }
   return e;
 }

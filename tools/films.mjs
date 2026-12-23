@@ -150,6 +150,10 @@ function clean(input, partial = false, kind = DEFAULT_KIND) {
       // YouTube: tiêu đề ≤ 100 ký tự, mô tả ≤ 5000; trống = dùng chung tiêu đề/mô tả Vimeo
       youtubeTitle: str(x.youtubeTitle, 100), youtubeDescription: String(x.youtubeDescription ?? '').slice(0, 5000),
       youtubePrivacy: YT_PRIVACY.includes(x.youtubePrivacy) ? x.youtubePrivacy : '',
+      // 2.1.0: kênh ('' = kênh mặc định của máy) và các playlist của kênh đó
+      youtubeChannelId: /^[\w-]{1,64}$/.test(x.youtubeChannelId ?? '') ? x.youtubeChannelId : '',
+      youtubeChannel: str(x.youtubeChannel, 100),
+      youtubePlaylists: (Array.isArray(x.youtubePlaylists) ? x.youtubePlaylists : []).filter((l) => /^[\w-]{1,64}$/.test(l?.id ?? '')).slice(0, 20).map((l) => ({ id: l.id, title: str(l.title, 150) })),
       // thumbnail khi tự đẩy lên (tools/thumb.mjs): intro | frame (giây thumbAt) | upload | none; '' = phim cũ, tự đoán
       thumbMode: THUMB_MODES.includes(x.thumbMode) ? x.thumbMode : '',
       thumbAt: Math.max(0, Math.min(36000, Math.round((+x.thumbAt || 0) * 10) / 10)),

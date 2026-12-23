@@ -25,6 +25,7 @@ import { sheetNames, sheetKey, splitSheets } from '../../../tools/xlsx.mjs';
 import { MASKS, maskDefault, maskOf } from '../../../tools/mask.mjs';
 import { KINDS, kindOf, publishTitles } from '../../../tools/kinds.mjs';
 import { MAX_SOURCES, sourcesOf } from '../../../tools/sources.mjs';
+import YoutubeTarget from '../components/YoutubeTarget.vue';
 import { scan as adScan, TYPE_LABEL as AD_LABEL } from '../../../tools/ad-rules.mjs';
 import MCheckbox from '../components/mds/MCheckbox.vue';
 import MDialog from '../components/mds/MDialog.vue';
@@ -37,7 +38,7 @@ const isNew = computed(() => !slugNow.value);
 const loading = ref(!isNew.value);
 const saving = ref('');
 // thumbMode: intro (khung tiêu đề ở intro) | frame (giây thumbAt) | upload | none — xem tools/thumb.mjs
-const PUBLISH0 = { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', youtube: false, youtubeTitle: '', youtubeDescription: '', youtubePrivacy: '', thumbMode: 'intro', thumbAt: 3, autoDescribe: true };
+const PUBLISH0 = { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', youtube: false, youtubeTitle: '', youtubeDescription: '', youtubePrivacy: '', youtubeChannelId: '', youtubeChannel: '', youtubePlaylists: [], thumbMode: 'intro', thumbAt: 3, autoDescribe: true };
 
 const form = reactive({
   kind: 'hdsd', // loại phim: chọn khi tạo, không đổi sau đó (tools/kinds.mjs) — mỗi loại một nhánh pipeline
@@ -1027,6 +1028,9 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
               <MTag v-if="!connections.youtube" size="sm" color="warning">Chưa kết nối</MTag>
             </div>
             <div v-if="form.publish.youtube" class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-[var(--mds-bg-disabled)] p-4">
+              <div v-if="meta?.ytChannels?.length || form.publish.youtubeChannelId" class="col-span-2">
+                <YoutubeTarget v-model:channel-id="form.publish.youtubeChannelId" v-model:channel-name="form.publish.youtubeChannel" v-model:playlists="form.publish.youtubePlaylists" :channels="meta?.ytChannels ?? []" :default-id="meta?.ytDefault ?? ''" />
+              </div>
               <div>
                 <label class="field-label">Tên video trên YouTube</label>
                 <MInput v-model="form.publish.youtubeTitle" :maxlength="100" :placeholder="`Để trống: ${defaultYtTitle}`" />

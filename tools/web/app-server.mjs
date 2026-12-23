@@ -240,6 +240,7 @@ on('GET', '/api/meta', () => ({
   version: VERSION, channel: CHANNEL, appName: APP_NAME, products: assets.products().map(({ name, file }) => ({ name, file })), assets: assets.status(), voices: voices.all(), defaults: voices.defaults(), builtinDefaults: voices.DEFAULT_BY_GENDER,
   regions: voices.REGION_LABEL, sizes: films.SIZES, privacy: vimeo.PRIVACY_LABEL, ytPrivacy: youtube.PRIVACY_LABEL,
   connections: { drive: drive.status().connected, vimeo: vimeo.status().connected, youtube: youtube.status().connected, telegram: telegram.status().linked },
+  ytChannels: youtube.status().channels, ytDefault: youtube.status().channelId,
 }));
 
 // ───────── từ điển cách đọc dùng chung (mọi phim)
@@ -611,7 +612,8 @@ on('GET', '/api/youtube/callback', async (req, q, m, res) => {
   res.end();
 });
 on('PUT', '/api/youtube/defaults', async (req) => youtube.setDefaults(await body(req)));
-on('POST', '/api/youtube/disconnect', () => youtube.disconnect());
+on('POST', '/api/youtube/disconnect', async (req) => youtube.disconnect((await body(req))?.channelId));
+on('GET', '/api/youtube/playlists', async (req, q) => ({ playlists: await youtube.playlists(q.get('channel') ?? '', { fresh: q.get('fresh') === '1' }) }));
 
 on('POST', '/api/telegram/token', async (req) => telegram.setToken((await body(req)).token));
 on('POST', '/api/telegram/notify', async (req) => telegram.setNotify(await body(req)));
