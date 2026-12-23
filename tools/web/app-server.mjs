@@ -29,6 +29,7 @@ import { perf, outName } from '../steps/render.mjs';
 import * as drive from './drive.mjs';
 import * as sheets from './sheets.mjs';
 import * as oneai from '../tts/oneai.mjs';
+import { autoSource, isMixed } from '../sources.mjs';
 import * as vimeo from './vimeo.mjs';
 import * as youtube from './youtube.mjs';
 import * as thumb from '../thumb.mjs';
@@ -207,8 +208,10 @@ export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web', at
   // file kèm góp ý: chuyển khỏi nháp ngay lúc xếp hàng (việc giữ đường dẫn của lần gửi này)
   const att = action === 'fix' ? attach.take(slug, attachments, f) : [];
   if (action === 'make' || action === 'replan') {
-    if (quayStep.isAuto(f)) { if (!/^https?:\/\//i.test(f.appUrl ?? '')) throw new HttpError(400, 'Phim quay tự động: nhập link phần mềm (trang bắt đầu quay).'); }
-    else if (!f.sourcePath && !exists(path.join(P(slug).source, 'upload'))) throw new HttpError(400, 'Chưa có nguồn phim: nhập thư mục/link Drive chứa bản quay màn hình, hoặc tải video lên.');
+    if (quayStep.isAuto(f)) {
+      if (!/^https?:\/\//i.test(f.appUrl ?? '')) throw new HttpError(400, 'Phim quay tự động: nhập link phần mềm (trang bắt đầu quay).');
+      if (isMixed(f) && !autoSource(f).part) throw new HttpError(400, 'Phim vừa AI quay vừa dùng video có sẵn: ghi "AI quay phần nào" ở nguồn AI quay.');
+    } else if (!f.sourcePath && !exists(path.join(P(slug).source, 'upload'))) throw new HttpError(400, 'Chưa có nguồn phim: nhập thư mục/link Drive chứa bản quay màn hình, hoặc tải video lên.');
   }
   const run = action === 'make' ? pipeline.make(slug) : action === 'replan' ? pipeline.make(slug, { replan: true }) : action === 'script' ? pipeline.genScript(slug, mode)
     : action === 'voice' ? pipeline.voiceFix(slug) : action === 'fix' ? pipeline.aiFix(slug, note, { attachments: att }) : action === 'remask' ? pipeline.aiFix(slug, planStep.REMASK_NOTE, { action: 'remask' }) : action === 'render' ? pipeline.rerender(slug)
@@ -295,6 +298,16 @@ on('POST', '/api/oneai/login', () => oneai.openLogin());
 on('GET', '/api/oneai/voices', async (req, q) => {
   if (q.get('fresh') !== '1') return { ...oneai.cachedVoices(), groups: oneai.GROUPS, url: oneai.ONEAI_TTS_URL };
   return { ...(await oneai.voices({ timeoutMs: 3 * 60e3 })), groups: oneai.GROUPS, url: oneai.ONEAI_TTS_URL };
+});
+// nghe thử giọng OneAI: GET phát file đã tải; chưa có (404) thì trang gọi POST để tải từ OneAI rồi phát
+on('GET', '/api/oneai/voices/:id/sample', (req, q, m, res) => {
+  const f = oneai.sampleFile(decodeURIComponent(m.id));
+  if (!f) throw new HttpError(404, 'Chưa tải file nghe thử của giọng này.');
+  return serveFile(req, res, f);
+});
+on('POST', '/api/oneai/voices/:id/sample', async (req, q, m) => {
+  await oneai.fetchSample(decodeURIComponent(m.id));
+  return { ready: true };
 });
 on('DELETE', '/api/films/:slug/quay', (req, q, m) => {
   films.get(m.slug);

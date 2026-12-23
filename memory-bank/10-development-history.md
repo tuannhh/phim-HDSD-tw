@@ -256,3 +256,9 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 - Người dùng duyệt làm bản vá 2.0.1. Sửa `ready` (chữ mờ + đường lui theo bước đầu), đưa cửa sổ Chrome quay lên, dặn AI không lấy lời chào/tên người làm `ready`.
 - Test 182/182; thử Chrome thật hồ sơ tạm (chữ mờ, chữ đánh dấu sai, trang đăng nhập, cửa sổ thu nhỏ); bấm nút trên máy chủ thử.
 - **Đã phát hành v2.0.1** (23/12/2026, release thường, Latest, tag trỏ 4d291e5; bộ cài `TWFilmAgent-Setup-2.0.1.exe` 817 MB, gói app 8,4 MB, gói modules dùng lại). Đóng gói từ worktree sạch (phải `npm ci` trong worktree trước, không thì bước đọc thử báo thiếu `fflate`), `HF_HUB_OFFLINE=1` giữ model cũ. Đã thử tự cập nhật 2.0.0 → 2.0.1 trên bản cài tạm; chưa chạy thử bộ cài .exe.
+
+## 23/12/2026 — Beta 2.1.0 (đang làm, chưa phát hành)
+
+- Người dùng duyệt 3 tính năng cho MỌI loại phim: nghe thử giọng OneAI, chọn kênh + playlist YouTube (tự đăng hoàn toàn), nhiều nguồn quay.
+- Xong: nghe thử giọng OneAI (05 mục 15) và nhiều nguồn phim (05 mục 16). Test 187/187, typecheck, build web; dựng thật một phim HDSD và một phim tính năng nhiều nguồn trên máy chủ thử 5721.
+- YouTube: Data API không dùng được cho người được mời quản lý kênh, nên người dùng chọn cho ứng dụng điều khiển YouTube Studio trong Chrome riêng (hồ sơ `D:\phim-hdsd-build\chrome-youtube`, ngoài repo). Chưa làm: chờ người dùng đăng nhập tài khoản chung của TW.

@@ -17,7 +17,8 @@ import { dataDir } from '../config.mjs';
 import { sheetNames } from '../xlsx.mjs';
 import { resolveSheets } from './script.mjs';
 import { kindOf } from '../kinds.mjs';
-import { isAuto, paths as quayPaths, speedOf } from './quay.mjs';
+import { paths as quayPaths, speedOf } from './quay.mjs';
+import { AUTO_PART, sourcesOf, autoSource } from '../sources.mjs';
 
 const VIDEO = /\.(mp4|mov|mkv|webm|avi|m4v)$/i;
 export const IMAGE = /\.(png|jpe?g|webp)$/i;
@@ -108,7 +109,7 @@ async function single(main, p, { log, signal }) {
 
 /** nhiều video (và/hoặc ảnh): ghép lần lượt thành một (khung theo video đầu, video khác cỡ thì thu vừa + viền đen;
  *  ảnh thành đoạn tĩnh IMAGE_SECONDS giây, viền trắng; nguồn bắt đầu bằng ảnh thì khung Full HD). Trả { path, parts } */
-async function join(list, p, { log, signal }) {
+async function join(list, p, { log, signal, names = [], frame = null }) {
   const infos = [];
   for (const f of list) {
     const i = await probe(f);
@@ -116,10 +117,10 @@ async function join(list, p, { log, signal }) {
     if (!i.width || !i.height || !(i.duration > 0)) throw bad(`Không đọc được file "${path.basename(f)}".`, 'File có thể hỏng hoặc chưa tải xong; mở thử bằng trình xem ảnh/video rồi chép lại.');
     infos.push(i);
   }
-  const [w0, h0] = IMAGE.test(list[0]) ? IMAGE_FRAME : [infos[0].width, infos[0].height];
+  const [w0, h0] = frame ?? (IMAGE.test(list[0]) ? IMAGE_FRAME : [infos[0].width, infos[0].height]);
   const W = w0 - (w0 % 2), H = h0 - (h0 % 2);
   let t = 0;
-  const parts = list.map((f, i) => { const s = { name: path.basename(f), start: +t.toFixed(2), end: +(t + infos[i].duration).toFixed(2), ...(IMAGE.test(f) ? { image: true } : {}) }; t += infos[i].duration; return s; });
+  const parts = list.map((f, i) => { const s = { name: names[i] ?? path.basename(f), start: +t.toFixed(2), end: +(t + infos[i].duration).toFixed(2), ...(IMAGE.test(f) ? { image: true } : {}) }; t += infos[i].duration; return s; });
   const out = path.join(p.source, 'screen-ghep.mp4');
   const stamp = stampOf(list);
   if (readJSON(path.join(p.source, 'convert.json'), {}).stamp !== stamp || !exists(out)) {
@@ -131,26 +132,46 @@ async function join(list, p, { log, signal }) {
     await mustRun('ffmpeg', ['-v', 'error', '-stats', '-y', ...inputs, '-filter_complex', filter, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '60', '-an', out], { onLine: ffLog(log), signal });
     writeJSON(path.join(p.source, 'convert.json'), { stamp });
   }
-  return { path: out, parts };
+  return { path: out, parts, width: W, height: H, infos };
+}
+
+/** video AI vừa quay, đổi theo tốc độ thao tác TW chọn khi duyệt (tua đều cả video, không tiếng) */
+async function autoVideo(slug, film, p, { log, signal }) {
+  const q = quayPaths(slug).video;
+  if (!exists(q)) throw bad('Chưa có bản quay tự động.', 'Bấm "Dựng phim" để AI quay màn hình trước.');
+  const videoPath = await single(q, p, { log, signal });
+  const sp = speedOf(film);
+  if (sp === 1) return { q, videoPath, sp };
+  const out = path.join(path.dirname(q), `video-x${sp}.mp4`);
+  if (!exists(out) || fs.statSync(out).mtimeMs < fs.statSync(videoPath).mtimeMs) {
+    log(`Đổi tốc độ thao tác ×${sp}…`);
+    await mustRun('ffmpeg', ['-v', 'error', '-stats', '-y', '-i', videoPath, '-vf', `setpts=PTS/${sp},fps=30`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '60', '-pix_fmt', 'yuv420p', '-an', out], { onLine: ffLog(log), signal });
+  }
+  return { q, videoPath: out, sp };
+}
+
+/** thư mục đệm tải Drive của một nguồn (nguồn đường dẫn đầu tiên giữ thư mục "drive" như trước) */
+const driveCache = (p, src, first) => path.join(p.source, first ? 'drive' : `drive-${crypto.createHash('sha1').update(src).digest('hex').slice(0, 8)}`);
+
+/** mọi file trong các nguồn đường dẫn / link của phim (để tìm kịch bản nằm cùng thư mục khi chưa ghép video) */
+export async function pathSourceFiles(slug, { log = console.log, signal } = {}) {
+  const p = P(slug);
+  const out = [];
+  let n = 0;
+  for (const s of sourcesOf(readJSON(p.film))) {
+    if (s.type !== 'path' || !String(s.path ?? '').trim()) continue;
+    out.push(...await collect(s.path, driveCache(p, s.path, n++ === 0), { log, signal, what: 'nguồn quay màn hình' }));
+  }
+  return out;
 }
 
 export async function ingest(slug, { log = console.log, signal } = {}) {
   const p = P(slug);
   const film = readJSON(p.film);
   fs.mkdirSync(p.source, { recursive: true });
-  if (isAuto(film)) { // nguồn "Quay tự động": video máy vừa quay (steps/quay.mjs), không đọc ô nguồn quay
-    const q = quayPaths(slug).video;
-    if (!exists(q)) throw bad('Chưa có bản quay tự động.', 'Bấm "Dựng phim" để AI quay màn hình trước.');
-    let videoPath = await single(q, p, { log, signal });
-    const sp = speedOf(film);
-    if (sp !== 1) { // tốc độ thao tác TW chọn khi duyệt bản quay: tua đều cả video (không tiếng)
-      const out = path.join(path.dirname(q), `video-x${sp}.mp4`);
-      if (!exists(out) || fs.statSync(out).mtimeMs < fs.statSync(videoPath).mtimeMs) {
-        log(`Đổi tốc độ thao tác ×${sp}…`);
-        await mustRun('ffmpeg', ['-v', 'error', '-stats', '-y', '-i', videoPath, '-vf', `setpts=PTS/${sp},fps=30`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '60', '-pix_fmt', 'yuv420p', '-an', out], { onLine: ffLog(log), signal });
-      }
-      videoPath = out;
-    }
+  const sources = sourcesOf(film);
+  if (sources.length === 1 && autoSource(film)) { // chỉ có nguồn "AI quay": dùng thẳng video máy vừa quay
+    const { q, videoPath, sp } = await autoVideo(slug, film, p, { log, signal });
     const v = await probe(videoPath);
     film.video = { path: videoPath, original: q, auto: true, speed: sp, width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100, fps: Math.round(v.fps * 100) / 100 };
     writeJSON(p.film, film);
@@ -158,33 +179,66 @@ export async function ingest(slug, { log = console.log, signal } = {}) {
     await gatherScripts(slug, [], { log, signal });
     return film.video;
   }
-  const src = String(film.sourcePath ?? '').trim();
   const up = path.join(p.source, 'upload');
   const uploads = exists(up) ? walk(up) : []; // tệp tải lên qua form
   // phim tính năng mới: nguồn là video và/hoặc ảnh chụp màn hình; phim HDSD: chỉ video
   const images = kindOf(film).images;
   const isMedia = (f) => VIDEO.test(f) || (images && IMAGE.test(f));
-  if (!src && !uploads.some(isMedia)) throw bad('Chưa nhập nguồn phim (thư mục trên máy hoặc link Google Drive).');
-  const files = src ? await collect(src, path.join(p.source, 'drive'), { log, signal, what: 'nguồn quay màn hình' }) : [];
+  const media = uploads.filter(isMedia).sort(natural);
+  if (!media.length && !sources.some((s) => s.type === 'auto' || (s.type === 'path' && String(s.path ?? '').trim()))) throw bad('Chưa nhập nguồn phim (thư mục trên máy hoặc link Google Drive).');
+  const none = images ? 'Không tìm thấy video quay màn hình (mp4, mov, mkv, webm) hay ảnh chụp màn hình (png, jpg, webp)' : 'Không tìm thấy video quay màn hình (mp4, mov, mkv, webm)';
 
-  // video (+ ảnh): lọc theo tên file đã nhập (nếu có), cộng file tải lên qua form
-  const found = [...pick(files.filter(isMedia), film.sourceFile, { what: images ? 'video/ảnh' : 'video', where: 'thư mục nguồn quay' }), ...uploads.filter(isMedia).sort(natural)];
-  if (!found.length) throw bad(images ? 'Không tìm thấy video quay màn hình (mp4, mov, mkv, webm) hay ảnh chụp màn hình (png, jpg, webp) trong nguồn.' : 'Không tìm thấy video quay màn hình (mp4, mov, mkv, webm) trong nguồn.');
+  // ghép các nguồn theo đúng thứ tự trong danh sách; video tải lên mà danh sách không nêu thì đứng cuối
+  const items = []; // { file, name, auto? }
+  const files = [];
+  let nth = 0;
+  // phim kiểu cũ (một đường dẫn + video tải lên) không phải "nhiều nguồn": nguồn tải lên rỗng được bỏ qua, lời báo lỗi như trước
+  const multi = (film.sources?.length ?? 0) > 1;
+  for (const [i, s] of sources.entries()) {
+    const where = multi ? `nguồn ${i + 1}` : 'nguồn';
+    if (s.type === 'auto') {
+      items.push({ file: (await autoVideo(slug, film, p, { log, signal })).videoPath, name: AUTO_PART, auto: true });
+    } else if (s.type === 'upload') {
+      if (!media.length && multi) throw bad(`${none} ở ${where} (tải video lên).`, 'Tải video lên nguồn đó hoặc xoá nguồn đó đi.');
+      items.push(...media.map((f) => ({ file: f, name: path.basename(f) })));
+    } else if (String(s.path ?? '').trim()) {
+      const got = await collect(s.path, driveCache(p, s.path, nth++ === 0), { log, signal, what: 'nguồn quay màn hình' });
+      files.push(...got);
+      const chosen = pick(got.filter(isMedia), s.file, { what: images ? 'video/ảnh' : 'video', where: multi ? `thư mục của ${where}` : 'thư mục nguồn quay' });
+      if (!chosen.length && multi) throw bad(`${none} ở ${where}.`);
+      items.push(...chosen.map((f) => ({ file: f, name: path.basename(f) })));
+    }
+  }
+  if (!sources.some((s) => s.type === 'upload')) items.push(...media.map((f) => ({ file: f, name: path.basename(f) })));
+  if (!items.length) throw bad(`${none} trong nguồn.`);
+
   // bản quay mới TW gửi kèm góp ý thay cho file cùng tên (steps/swap.mjs); file thay mang đúng tên cũ nên tên đoạn giữ nguyên
   const rep = film.replace ?? {};
-  const videos = found.map((f) => {
-    const r = rep[path.basename(f)];
-    if (!r) return f;
-    if (exists(r)) { log(`Dùng bản quay mới thay cho ${path.basename(f)}.`); return r; }
-    log(`  ! Không thấy bản quay thay cho ${path.basename(f)} (${r}) — dùng bản gốc.`);
-    return f;
-  });
-  let videoPath, parts = null;
+  for (const it of items) {
+    const r = rep[it.name];
+    if (!r) continue;
+    if (exists(r)) { log(`Dùng bản quay mới thay cho ${it.name}.`); it.file = r; }
+    else log(`  ! Không thấy bản quay thay cho ${it.name} (${r}) — dùng bản gốc.`);
+  }
+  const videos = items.map((x) => x.file);
+  const autoAt = items.findIndex((x) => x.auto);
+  let videoPath, parts = null, joined = null;
   if (videos.length === 1 && !IMAGE.test(videos[0])) videoPath = await single(videos[0], p, { log, signal });
-  else ({ path: videoPath, parts } = await join(videos, p, { log, signal }));
+  else {
+    // có đoạn AI quay (cửa sổ 1600×900) ghép với video TW quay: lấy khung của video lớn nhất để không thu nhỏ video của TW
+    let frame = null;
+    if (autoAt >= 0) for (const f of videos.filter((x) => !IMAGE.test(x))) { const i = await probe(f); if (!frame || i.width * i.height > frame[0] * frame[1]) frame = [i.width, i.height]; }
+    joined = await join(videos, p, { log, signal, names: items.map((x) => x.name), frame });
+    ({ path: videoPath, parts } = joined);
+  }
   const v = await probe(videoPath);
 
   film.video = { path: videoPath, original: videos.length === 1 ? videos[0] : videoPath, ...(parts ? { parts } : {}), width: v.width, height: v.height, duration: Math.round(v.duration * 100) / 100, fps: Math.round(v.fps * 100) / 100 };
+  if (autoAt >= 0 && joined) { // nhật ký thao tác của AI quay tính theo video riêng của nó: ghi độ lệch giây và toạ độ trong video ghép
+    const i = joined.infos[autoAt], scale = Math.min(joined.width / i.width, joined.height / i.height);
+    film.video.autoStart = parts[autoAt].start;
+    film.video.autoBox = { scale, x: (joined.width - i.width * scale) / 2, y: (joined.height - i.height * scale) / 2 };
+  }
   writeJSON(p.film, film);
   if (parts) log(`Video ghép từ ${parts.length} file: ${parts.map((x) => `${x.name}${x.image ? ' [ảnh]' : ''} (${x.start}–${x.end}s)`).join(', ')}`);
   else log(`Video: ${path.basename(videos[0])} · ${v.width}×${v.height} · ${v.duration.toFixed(1)} giây`);

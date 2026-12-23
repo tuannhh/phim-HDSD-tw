@@ -7,7 +7,7 @@ import path from 'node:path';
 import { P, readJSON, writeJSON, exists } from './lib.mjs';
 import * as films from './films.mjs';
 import * as assets from './assets.mjs';
-import { ingest, gatherScripts } from './steps/ingest.mjs';
+import { ingest, gatherScripts, pathSourceFiles } from './steps/ingest.mjs';
 import { analyze } from './steps/analyze.mjs';
 import * as script from './steps/script.mjs';
 import { voice } from './steps/voice.mjs';
@@ -117,7 +117,7 @@ export const make = (slug, { replan = false } = {}) => wrap(slug, async ({ log, 
   // nguồn "Quay tự động" (Beta): lời đọc có trước → AI dò đường trên phần mềm theo lời đọc → máy quay → dựng như phim TW quay
   if (quayStep.isAuto(films.get(slug))) {
     step('Nhận kịch bản');
-    await gatherScripts(slug, [], { log, signal });
+    await gatherScripts(slug, await pathSourceFiles(slug, { log, signal }), { log, signal }); // kịch bản có thể nằm cùng thư mục video
     if (!exists(p.script)) { step('Viết kịch bản lời đọc'); await script.write(slug, { log, signal }); }
     assertClean(slug, { storyboard: false });
     await quayStep.quay(slug, { log, signal, step });
@@ -191,10 +191,10 @@ export const aiFix = (slug, note, { action = 'fix', attachments = [] } = {}) => 
 export const genScript = (slug, mode = 'auto') => wrap(slug, async ({ log, signal, step }) => {
   const film = films.get(slug);
   let ready = false;
-  if (film.sourcePath) {
+  if (film.sourcePath && !(quayStep.isAuto(film) && !exists(quayStep.paths(slug).video))) {
     try { await prepare(slug, { log, signal, step }); ready = true; } catch (e) { if (signal.aborted) throw e; log(`  ! Chưa đọc được video nguồn (${e.message}) — viết kịch bản chỉ từ tư liệu.`); }
   }
-  if (!ready) await gatherScripts(slug, [], { log, signal }); // kịch bản ở đường dẫn riêng / tải lên, khi chưa có video
+  if (!ready) await gatherScripts(slug, quayStep.isAuto(film) ? await pathSourceFiles(slug, { log, signal }) : [], { log, signal }); // kịch bản ở đường dẫn riêng / tải lên, khi chưa có video
   step(mode === 'help' ? 'AI sinh kịch bản từ trang help' : 'AI chuyển kịch bản thành lời đọc');
   const lines = await script.write(slug, { mode, log, signal });
   films.setStatus(slug, { state: exists(P(slug).timeline) ? 'done' : 'draft', step: null });

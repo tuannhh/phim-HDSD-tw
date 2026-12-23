@@ -63,6 +63,8 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | featureNote | string ≤ 20 000 | release note / mô tả tính năng (chỉ phim `tinh-nang`; phim HDSD luôn '') |
 | product, title | string | title bắt buộc (≤ 150 ký tự); product không bắt buộc (≤ 80): trống thì intro chỉ hiện logo (nếu có) + tên phim, phim xuất vào thư mục "Khac" |
 | sourcePath | string | đường dẫn tuyệt đối hoặc link Google Drive |
+| sources | [{type:'auto',part} \| {type:'upload'} \| {type:'path',path,file}] | 2.1.0: nguồn phim ghép theo thứ tự (`tools/sources.mjs`, tối đa 10, mỗi phim tối đa 1 `auto` và 1 `upload`; `path` là đường dẫn máy hoặc link Drive). Phim cũ không có → `sourcesOf()` suy từ `sourceMode/sourcePath/sourceFile`; khi lưu, ba trường cũ được suy ngược từ danh sách. Sửa trường cũ mà không gửi `sources` (Telegram/CLI) thì bỏ `sources` |
+| video.autoStart, video.autoBox | số giây, {scale,x,y} | phim ghép có đoạn AI quay: đoạn đó bắt đầu ở giây nào và toạ độ nhật ký thao tác quy đổi sang khung ghép |
 | sourceFile | string | tên file video trong thư mục nguồn, cách nhau bằng `; `; trống = tất cả (ghép theo tên) |
 | scriptPath, scriptFile | string | thư mục (hoặc link Drive) và tên file kịch bản; trống tên file = mọi file kịch bản ở đó |
 | scriptSheet | string | sheet cần đọc trong file Excel kịch bản, nhiều sheet cách nhau bằng "; " (mỗi tên ≤ 31 ký tự); trống = mọi sheet |

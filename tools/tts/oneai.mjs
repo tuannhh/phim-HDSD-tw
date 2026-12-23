@@ -5,6 +5,7 @@
 // cookie của phiên đăng nhập) — ứng dụng không đọc, không lưu cookie/mật khẩu.
 // Danh sách giọng: POST /oneai/g1/api/business/v1/text-to-speech/voice-list/all, body {} →
 //   SystemVoices (giọng OneAI/MISA), GoogleVoices (Google Gemini TTS), CloneVoices (giọng clone của tài khoản).
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launch, pages, connect, openWindow } from '../quay/chrome.mjs';
@@ -33,7 +34,9 @@ export function normalizeVoices(j) {
     // giọng clone Status = 1 là đã xử lý xong (thử thật 22/12: cả 9 giọng clone đều 1)
     const pending = group === 'clone' && v.Status !== undefined && v.Status !== 1;
     const bits = [G[v.Gender] ? `Giọng ${G[v.Gender]}` : '', v.Region ?? '', group === 'clone' ? '' : v.Domain ?? '', v.ShortDescription ?? '', pending ? 'OneAI đang xử lý giọng này' : ''].filter(Boolean);
-    return { id: String(v.Id), type: v.TypeVoice ?? null, name, group, gender: v.Gender === 1 ? 'nam' : v.Gender === 0 ? 'nu' : '', region: v.Region ?? '', lang: v.Language ?? '', model: v.ModelCode ?? null, desc: bits.join(' · '), ...(pending ? { pending: true } : {}), styles: Array.isArray(v.Styles) ? v.Styles.slice(0, 20) : undefined };
+    // file nghe thử OneAI có sẵn (không tốn credit): giọng OneAI/Google là SourceVoice, giọng riêng là bản xem trước của lúc tạo giọng
+    const sample = String((group === 'clone' ? v.PreviewFileId || v.AudioFileId : v.SourceVoice) ?? '') || undefined;
+    return { id: String(v.Id), sample, type: v.TypeVoice ?? null, name, group, gender: v.Gender === 1 ? 'nam' : v.Gender === 0 ? 'nu' : '', region: v.Region ?? '', lang: v.Language ?? '', model: v.ModelCode ?? null, desc: bits.join(' · '), ...(pending ? { pending: true } : {}), styles: Array.isArray(v.Styles) ? v.Styles.slice(0, 20) : undefined };
   };
   const vi = (v) => !v.Language || /^vi$|Việt/i.test(v.Language);
   return [
@@ -81,6 +84,44 @@ export async function voices({ log, signal, timeoutMs } = {}) {
     const out = { voices: list, at: new Date().toISOString() };
     fs.writeFileSync(voicesFile(), JSON.stringify(out, null, 1));
     return out;
+  } finally { try { cdp.close(); } catch { /* đã đóng */ } }
+}
+
+// ───── nghe thử giọng: tải file mẫu OneAI một lần rồi giữ trên máy
+/** đường dẫn file mẫu trong OneAI (5006 = mẫu giọng hệ thống/Google, 5003 = tệp đính kèm của giọng riêng) */
+export const sampleApi = (voice) => `/oneai/g1/api/file/v1/files/audio/${voice.group === 'clone' ? 5003 : 5006}?fileId=${encodeURIComponent(voice.sample)}&isTemp=false${voice.group === 'clone' ? '' : '&tenantCode=system'}`;
+const samplesDir = () => path.join(dir(), 'mau-giong');
+const sampleBase = (voice) => path.join(samplesDir(), crypto.createHash('sha1').update(`${voice.id}|${voice.sample ?? ''}`).digest('hex').slice(0, 20));
+const knownVoice = (id) => cachedVoices().voices.find((v) => v.id === id) ?? null;
+
+/** file mẫu đã tải của một giọng (chỉ giọng có trong danh sách đã lưu), chưa có → null */
+export function sampleFile(id) {
+  const v = knownVoice(id);
+  if (!v?.sample) return null;
+  return ['.mp3', '.wav'].map((e) => sampleBase(v) + e).find((f) => fs.existsSync(f)) ?? null;
+}
+
+/** tải file mẫu về máy (mở Chrome OneAI, chờ đăng nhập nếu cần). Trả đường dẫn file */
+export async function fetchSample(id, { log, signal, timeoutMs = 60e3 } = {}) {
+  const have = sampleFile(id);
+  if (have) return have;
+  let v = knownVoice(id);
+  if (!v?.sample) { await voices({ log, signal, timeoutMs }); v = knownVoice(id); } // danh sách lưu từ bản cũ chưa có tên file mẫu
+  if (!v) throw bad('Không thấy giọng này trong danh sách OneAI: bấm "Lấy danh sách giọng" rồi chọn lại.');
+  if (!v.sample) throw bad(`Giọng "${v.name}" chưa có file nghe thử trên OneAI.`);
+  const { cdp } = await openPage({ log, signal, timeoutMs });
+  try {
+    const r = await evalIn(cdp, `(async () => { const r = await fetch(${JSON.stringify(sampleApi(v))}, { credentials: 'include' });
+      if (!r.ok) return { status: r.status };
+      const blob = await r.blob(); if (/json|html/i.test(blob.type) || !blob.size) return { status: r.status, empty: true };
+      const b64 = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+      return { status: r.status, type: blob.type, b64 }; })()`);
+    if (r.status === 401 || r.status === 403) throw bad('Phiên đăng nhập OneAI đã hết: đăng nhập lại trong cửa sổ Chrome OneAI rồi thử lại.', { code: 'oneai-login' });
+    if (!r.b64) throw bad(`OneAI không trả file nghe thử của giọng "${v.name}" (HTTP ${r.status}).`);
+    const f = sampleBase(v) + (/wav/i.test(r.type) ? '.wav' : '.mp3');
+    fs.mkdirSync(samplesDir(), { recursive: true });
+    fs.writeFileSync(f, Buffer.from(r.b64, 'base64'));
+    return f;
   } finally { try { cdp.close(); } catch { /* đã đóng */ } }
 }
 
@@ -171,7 +212,6 @@ export async function voiceFromOneai(slug, { log = console.log, signal } = {}) {
   const { P, readJSON, writeJSON, exists, mustRun } = await import('../lib.mjs');
   const { speakable } = await import('../steps/script.mjs');
   const up = await import('../steps/voice-upload.mjs');
-  const crypto = await import('node:crypto');
   const film = readJSON(P(slug).film);
   const v = film.oneaiVoice;
   if (!v?.id) throw bad('Phim chọn giọng OneAI nhưng chưa chọn giọng — vào Sửa thông tin phim › Giọng đọc, bấm "Lấy danh sách giọng" rồi chọn.');

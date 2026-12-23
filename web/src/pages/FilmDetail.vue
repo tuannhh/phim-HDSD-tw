@@ -30,6 +30,7 @@ import QuayReview from '../components/QuayReview.vue';
 import MRadioGroup from '../components/mds/MRadioGroup.vue';
 import { stopSample } from '../lib/sample.js';
 import { kindOf, publishTitles } from '../../../tools/kinds.mjs';
+import { sourcesOf } from '../../../tools/sources.mjs';
 import { scan as adScan, TYPE_LABEL as AD_LABEL } from '../../../tools/ad-rules.mjs';
 
 const props = defineProps({ slug: { type: String, required: true }, tab: { type: String, default: '' } });
@@ -245,6 +246,17 @@ const voiceOptions = computed(() => [
 ]);
 const voicePick = ref('nu');
 // nguồn lời đọc: VieNeu (mặc định) hoặc voice TW thu sẵn — chỉ là lựa chọn trên trang; phim đổi nguồn khi bấm Lưu
+// nguồn phim (một hay nhiều, ghép theo thứ tự); nguồn "tải lên" không có file thì không hiện
+const sourceLines = computed(() => {
+  const f = film.value;
+  if (!f) return [];
+  const videos = (d.value?.uploads ?? []).filter((n) => !/\.(xlsx|docx|txt|md|csv|srt|pdf)$/i.test(n)).length;
+  const out = sourcesOf(f).map((x) => (x.type === 'auto' ? `AI quay tự động · ${f.appUrl || 'chưa nhập link phần mềm'}${x.part ? ` · ${x.part}` : ''}`
+    : x.type === 'upload' ? (videos ? `${videos} file tải lên` : '')
+      : x.path ? `${x.path} · ${x.file || 'tất cả video'}` : '')).filter(Boolean);
+  if (videos && !sourcesOf(f).some((x) => x.type === 'upload')) out.push(`${videos} file tải lên`);
+  return out.length ? out : ['—'];
+});
 // Giọng AMIS OneAI chọn ở form Sửa thông tin phim (cần danh sách giọng của tài khoản); ở đây chỉ hiện khi phim đang dùng
 const srcOptions = computed(() => [
   { value: 'vieneu', label: 'Giọng máy VieNeu' }, { value: 'upload', label: 'Voice thu sẵn (tải file lên)' },
@@ -470,7 +482,7 @@ async function pushYoutube() {
                   <dt class="text-[var(--mds-text-secondary)]">Thời gian render</dt><dd>{{ st.renderSeconds ? `${Math.floor(st.renderSeconds / 60)} phút ${st.renderSeconds % 60} giây` : '—' }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Giọng đọc</dt><dd>{{ film.voiceSource === 'upload' ? `Voice thu sẵn${d.voiceUpload ? ` (${d.voiceUpload.name})` : ''}` : film.voiceSource === 'oneai' ? `OneAI – ${film.oneaiVoice?.name ?? 'chưa chọn giọng'}` : voiceLabel(film.voice) }}</dd>
                   <dt class="text-[var(--mds-text-secondary)]">Kích thước</dt><dd>{{ store.meta?.sizes?.[film.size] ?? film.size }}</dd>
-                  <dt class="text-[var(--mds-text-secondary)]">Nguồn</dt><dd v-if="film.sourceMode === 'auto'" class="break-all">AI quay tự động · {{ film.appUrl || 'chưa nhập link phần mềm' }}</dd><dd v-else class="break-all">{{ film.sourcePath || (d.uploads.length ? `${d.uploads.length} file tải lên` : '—') }}<template v-if="film.sourcePath"> · {{ film.sourceFile || 'tất cả video' }}</template></dd>
+                  <dt class="text-[var(--mds-text-secondary)]">Nguồn</dt><dd class="break-all"><div v-for="(x, i) in sourceLines" :key="i">{{ sourceLines.length > 1 ? `${i + 1}. ` : '' }}{{ x }}</div></dd>
                   <template v-if="film.video?.parts"><dt class="text-[var(--mds-text-secondary)]">Video ghép</dt><dd class="break-all">{{ film.video.parts.map((x) => x.name).join(' → ') }}</dd></template>
                   <template v-if="film.scriptPath"><dt class="text-[var(--mds-text-secondary)]">Kịch bản</dt><dd class="break-all">{{ film.scriptPath }}<template v-if="film.scriptFile"> · {{ film.scriptFile }}</template></dd></template>
                   <template v-if="film.scriptSheet"><dt class="text-[var(--mds-text-secondary)]">Sheet kịch bản</dt><dd class="break-all">{{ film.scriptSheet }}</dd></template>
@@ -521,6 +533,10 @@ async function pushYoutube() {
               <MRadioGroup v-model="srcPick" :options="srcOptions" class="mb-3" />
               <div v-if="srcPick === 'oneai'" data-section="oneai-voice">
                 <p>Phim đang dùng giọng AMIS OneAI: <b>{{ film.oneaiVoice?.name ?? 'chưa chọn giọng' }}</b>. Đổi sang giọng OneAI khác ở <a :href="`#/phim/${slug}/sua`" class="text-[var(--mds-text-link-brand)] hover:underline">Sửa thông tin phim › Giọng đọc</a>.</p>
+                <div v-if="film.oneaiVoice" class="mt-2">
+                  <SampleButton :voice-id="`oneai:${film.oneaiVoice.id}`" />
+                  <SampleHint :voice-id="`oneai:${film.oneaiVoice.id}`" />
+                </div>
                 <p class="mt-1 text-[var(--mds-text-secondary)]">Sửa lời rồi dựng lại thì ứng dụng chuyển đổi lại cả kịch bản (tính credit OneAI); kịch bản không đổi thì dùng lại bản đã tạo. Muốn chuyển về giọng máy: chọn "Giọng máy VieNeu" ở trên rồi bấm Lưu.</p>
               </div>
               <template v-else-if="srcPick === 'vieneu'">

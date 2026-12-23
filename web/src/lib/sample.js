@@ -12,7 +12,8 @@ import { get, post } from './api.js';
 export const sample = reactive({ id: '', state: '', pos: 0, dur: 0 }); // state: '' | 'wait' | 'playing'
 let current = null;
 let watchdog = 0;
-export const sampleUrl = (id) => `/api/voices/${encodeURIComponent(id)}/sample`;
+// 'oneai:<mã>' = giọng AMIS OneAI (file mẫu tải từ OneAI một lần), còn lại là giọng VieNeu / giọng đã clone trên máy
+export const sampleUrl = (id) => (id.startsWith('oneai:') ? `/api/oneai/voices/${encodeURIComponent(id.slice(6))}/sample` : `/api/voices/${encodeURIComponent(id)}/sample`);
 
 export function stopSample() {
   clearInterval(watchdog);

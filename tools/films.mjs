@@ -11,6 +11,7 @@ import { cleanMask } from './mask.mjs';
 import { KINDS, DEFAULT_KIND, kindOf } from './kinds.mjs';
 import { MODES as THUMB_MODES } from './thumb.mjs';
 import { parseLink } from './web/drive.mjs';
+import { MAX_SOURCES, sourcesOf, sourceKey } from './sources.mjs';
 
 const str = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 const bool = (v, d) => (typeof v === 'boolean' ? v : d);
@@ -47,6 +48,29 @@ function checkDriveLink(v, what) {
   throw bad(`Link Google Drive ${what} chưa đúng dạng: dán link thư mục (…/drive/folders/…) hoặc link file (…/file/d/…) lấy từ nút "Chia sẻ" › "Sao chép đường liên kết".`);
 }
 
+/** đường dẫn trên máy (đầy đủ) hoặc link Google Drive của một nguồn phim */
+function sourcePathIn(v) {
+  const s = str(v, 1000).replace(/^"(.*)"$/, '$1');
+  if (s && !/^https?:\/\//i.test(s) && !path.isAbsolute(s)) throw bad('Nguồn phim: nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive.');
+  checkDriveLink(s, 'nguồn phim');
+  return s;
+}
+
+/** danh sách nguồn phim từ form (tools/sources.mjs) → sources + các trường cũ suy ra từ đó (nơi khác trong mã còn đọc) */
+function cleanSources(list) {
+  if (!Array.isArray(list) || !list.length) throw bad('Thêm ít nhất một nguồn phim.');
+  if (list.length > MAX_SOURCES) throw bad(`Tối đa ${MAX_SOURCES} nguồn phim.`);
+  const sources = list.map((s, i) => {
+    if (s?.type === 'auto') return { type: 'auto', part: String(s.part ?? '').replace(/\r\n/g, '\n').trim().slice(0, 4000) };
+    if (s?.type === 'upload') return { type: 'upload' };
+    if (s?.type === 'path') return { type: 'path', path: sourcePathIn(s.path), file: fileNames(s.file) };
+    throw bad(`Nguồn ${i + 1}: loại nguồn không đúng.`);
+  });
+  for (const [type, name] of [['auto', 'AI quay'], ['upload', 'tải video lên']]) if (sources.filter((s) => s.type === type).length > 1) throw bad(`Mỗi phim chỉ có một nguồn "${name}".`);
+  const first = sources.find((s) => s.type === 'path' && s.path);
+  return { sources, sourceMode: sources.some((s) => s.type === 'auto') ? 'auto' : 'file', sourcePath: first?.path ?? '', sourceFile: first?.file ?? '' };
+}
+
 /** tên TW: gọn khoảng trắng, bỏ ký tự không dùng được làm tên thư mục Drive (/ \ : * ? " < > |) */
 export const twName = (v) => String(v ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 
@@ -68,11 +92,7 @@ function clean(input, partial = false, kind = DEFAULT_KIND) {
   if (has('title')) { o.title = str(input.title, 150); if (!o.title) throw bad('Nhập tên phim.'); }
   // Beta 22/12: TW thực hiện phim — thư mục Drive chung "TW Film Agent/<TW>/<phim>" + dòng trong Sheet tổng hợp (tools/web/sheets.mjs)
   if (has('tw')) o.tw = twName(input.tw);
-  if (has('sourcePath')) {
-    o.sourcePath = str(input.sourcePath, 1000).replace(/^"(.*)"$/, '$1');
-    if (o.sourcePath && !/^https?:\/\//i.test(o.sourcePath) && !path.isAbsolute(o.sourcePath)) throw bad('Nguồn phim: nhập đường dẫn đầy đủ (ví dụ D:\\Quay\\Phim1) hoặc link Google Drive.');
-    checkDriveLink(o.sourcePath, 'nguồn phim');
-  }
+  if (has('sourcePath')) o.sourcePath = sourcePathIn(input.sourcePath);
   // nguồn phim: 'file' (TW quay sẵn — sourcePath) hoặc 'auto' (Beta: AI quay màn hình phần mềm tại appUrl, steps/quay.mjs)
   if (has('sourceMode')) o.sourceMode = input.sourceMode === 'auto' ? 'auto' : 'file';
   if (has('appUrl')) { o.appUrl = str(input.appUrl, 1000); if (o.appUrl && !/^https?:\/\/[^\s]+$/i.test(o.appUrl)) throw bad('Link phần mềm phải bắt đầu bằng http:// hoặc https://'); }
@@ -85,6 +105,7 @@ function clean(input, partial = false, kind = DEFAULT_KIND) {
   }
   if (has('scriptFile')) o.scriptFile = fileNames(input.scriptFile);
   if (has('scriptSheet')) o.scriptSheet = sheetList(input.scriptSheet);
+  if (input.sources !== undefined) Object.assign(o, cleanSources(input.sources)); // danh sách nguồn thắng các trường một nguồn ở trên
   if (has('helpUrl')) { o.helpUrl = str(input.helpUrl, 1000); if (o.helpUrl && !/^https?:\/\/[^\s]+$/i.test(o.helpUrl)) throw bad('Link trang help phải bắt đầu bằng http:// hoặc https://'); }
   if (has('size')) o.size = input.size === 'source' ? 'source' : 'fhd';
   if (has('scriptText')) o.scriptText = String(input.scriptText ?? '').slice(0, 100000);
@@ -200,8 +221,10 @@ export function update(slug, input) {
     const lg = logoFor(next.product); next.logoPath = lg ?? null; next.logoAuto = !!lg;
   }
   if (o.logoUrl !== undefined && o.logoUrl && o.logoUrl !== f.logoUrl) { next.logoPath = null; next.logoAuto = false; } // tải ở bước dựng
+  // sửa bằng các trường một nguồn (Telegram, dòng lệnh) trên phim đã có danh sách nguồn → bỏ danh sách cũ
+  if (o.sources === undefined && ['sourcePath', 'sourceFile', 'sourceMode'].some((k) => o[k] !== undefined && o[k] !== (f[k] ?? (k === 'sourceMode' ? 'file' : '')))) delete next.sources;
   // đổi nguồn quay → ghép lại từ đầu; bỏ cả các bản quay thay thế đã gửi kèm góp ý (tên file có thể trùng file khác)
-  if ((o.sourcePath !== undefined && o.sourcePath !== f.sourcePath) || (o.sourceFile !== undefined && o.sourceFile !== (f.sourceFile ?? ''))) { delete next.video; delete next.replace; }
+  if (sourceKey(f) !== sourceKey(next)) { delete next.video; delete next.replace; }
   writeJSON(P(slug).film, next);
   return next;
 }

@@ -11,6 +11,7 @@
 | GET | /api/auth[?fresh=1] | trạng thái đăng nhập Claude Code `{ installed, loggedIn, email, org, plan, method, expires }` |
 | POST | /api/auth/login | mở cửa sổ `claude auth login` trên máy |
 | POST | /api/quay/login | (Beta) `{url}` → mở Chrome quay (hồ sơ `PHIM_QUAY_PROFILE` / `<data>/chrome-quay`) tại link phần mềm để TW đăng nhập |
+| GET / POST | /api/oneai/voices/:id/sample | 2.1.0: nghe thử giọng OneAI. POST tải file mẫu từ OneAI (chạy trong Chrome OneAI, lưu đệm `<data>/oneai/mau-giong/`, không tốn credit) → `{ready:true}`; GET phát file đã lưu (404 nếu chưa tải) |
 | DELETE | /api/films/:slug/quay | (Beta) xoá `source/quay/` (kịch bản thao tác + bản quay) → lần dựng sau AI dò đường lại; 409 khi phim đang chạy việc |
 | GET | /api/films/:slug/quay/video | (Beta) bản quay gốc của AI (`source/quay/video.mp4`, Range) — trang tự tua theo tốc độ chọn |
 | POST | /api/films/:slug/quay/approve | (Beta) `{speed}` (0.75\|1\|1.25\|1.5\|1.75\|2) → duyệt bản quay, lưu `film.quaySpeed`, xếp `make` (hoặc `replan` nếu kế hoạch hình đang theo bản quay/tốc độ khác) → `{replan, speed, job}`; 409 khi phim đang có việc |

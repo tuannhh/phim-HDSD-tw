@@ -24,6 +24,7 @@ import SampleHint from '../components/SampleHint.vue';
 import { sheetNames, sheetKey, splitSheets } from '../../../tools/xlsx.mjs';
 import { MASKS, maskDefault, maskOf } from '../../../tools/mask.mjs';
 import { KINDS, kindOf, publishTitles } from '../../../tools/kinds.mjs';
+import { MAX_SOURCES, sourcesOf } from '../../../tools/sources.mjs';
 import { scan as adScan, TYPE_LABEL as AD_LABEL } from '../../../tools/ad-rules.mjs';
 import MCheckbox from '../components/mds/MCheckbox.vue';
 import MDialog from '../components/mds/MDialog.vue';
@@ -45,8 +46,9 @@ const form = reactive({
   voiceSource: 'vieneu', // Beta 22/12: 'vieneu' | 'upload' (voice thu sẵn, tải ngay trên form) | 'oneai' (AMIS OneAI)
   oneaiVoice: null, // { id, name, group: oneai|google|clone, type }
   aiNote: '', // Beta 22/12: yêu cầu/góp ý cho AI ngay từ lần dựng đầu (tools/feedback.mjs aiNotePrompt)
-  sourceMode: 'file', appUrl: '', // Beta: 'auto' = AI quay màn hình phần mềm tại appUrl (tools/steps/quay.mjs)
-  product: '', title: '', sourcePath: '', sourceFile: '', scriptPath: '', scriptFile: '', scriptSheet: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
+  appUrl: '', // trang bắt đầu cho nguồn "AI quay" (tools/steps/quay.mjs)
+  sources: [{ id: 1, tab: 'upload', path: '', file: '', part: '' }], // nguồn phim, ghép theo thứ tự (tools/sources.mjs)
+  product: '', title: '', scriptPath: '', scriptFile: '', scriptSheet: '', helpUrl: '', size: 'fhd', scriptText: '', logoUrl: '', voice: 'nu',
   options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', mask: { ...maskDefault('hdsd') } },
   publish: { ...PUBLISH0 },
 });
@@ -76,12 +78,10 @@ const namesRule = (v) => (String(v ?? '').split(/[;\n]+/).some((n) => /^[a-zA-Z]
 const { errors, validate, validateField } = useFormValidation({
   title: [rules.required('Nhập tên phim'), rules.maxLength(150)],
   tw: [rules.required('Chọn hoặc gõ tên TW thực hiện phim'), rules.maxLength(80)],
-  sourcePath: [pathRule],
-  sourceFile: [namesRule],
   scriptPath: [pathRule],
   scriptFile: [namesRule],
   helpUrl: [(v) => (!v || /^https?:\/\/\S+$/i.test(v) ? '' : 'Link trang help phải bắt đầu bằng http:// hoặc https://')],
-  appUrl: [(v) => (form.sourceMode !== 'auto' ? '' : !v ? 'Nhập link phần mềm để AI mở và quay' : /^https?:\/\/\S+$/i.test(v) ? '' : 'Link phần mềm phải bắt đầu bằng http:// hoặc https://')],
+  appUrl: [(v) => (!auto.value ? '' : !v ? 'Nhập link phần mềm để AI mở và quay' : /^https?:\/\/\S+$/i.test(v) ? '' : 'Link phần mềm phải bắt đầu bằng http:// hoặc https://')],
   featureNote: [rules.maxLength(20000)],
   aiNote: [rules.maxLength(20000)],
 });
@@ -168,7 +168,7 @@ const voiceItems = computed(() => (uploadingList.value.some((x) => x.kind === 'v
 /** voice thu sẵn cắt theo câu kịch bản → cần kịch bản TW (đúng lời đã thu) hoặc phim đã có kịch bản */
 // File kịch bản để chung thư mục / link Drive với bản quay cũng tính (form hướng dẫn cách này), nên có đường dẫn nguồn là cho qua
 const hasTwScript = () => !!(form.scriptText.trim() || form.scriptPath.trim() || form.scriptFile.trim() || pendingScripts.value.length || uploadedScripts.value.length || detail.value?.lines?.length
-  || (form.sourceMode !== 'auto' && form.sourcePath.trim()));
+  || firstPath.value);
 function voiceError() {
   voiceErr.value = '';
   if (form.voiceSource === 'oneai') { if (!form.oneaiVoice) voiceErr.value = 'Chọn giọng OneAI (bấm "Lấy danh sách giọng" nếu danh sách trống).'; return !!voiceErr.value; }
@@ -185,24 +185,64 @@ function removeVoice() {
   else toast.info('File voice này đã tải lên phim. Muốn thay: chọn file khác. Muốn bỏ: chuyển "Lời đọc lấy từ" sang Máy đọc (VieNeu) hoặc giọng OneAI rồi Lưu.');
 }
 
-// nguồn quay: 3 cách như phần kịch bản; đường dẫn máy và link Drive cùng ghi vào form.sourcePath
-const sourceTab = ref('upload');
-const sourceTabs = computed(() => [{ key: 'upload', label: feature.value ? 'Tải video, ảnh lên' : 'Tải video lên' }, { key: 'path', label: 'Đường dẫn trên máy' }, { key: 'drive', label: 'Link Google Drive' }]);
+// ───── nguồn phim: một hay nhiều thẻ nguồn, ghép từ trên xuống. Mỗi thẻ: AI quay | tải video lên | đường dẫn | link Drive
+// (đường dẫn máy và link Drive cùng ghi vào ô path của thẻ). Mỗi phim tối đa một thẻ AI quay và một thẻ tải lên.
+const card = (tab, more = {}) => ({ id: 1 + Math.max(0, ...form.sources.map((c) => c.id)), tab, path: '', file: '', part: '', ...more });
+const auto = computed(() => form.sources.some((c) => c.tab === 'auto'));
+const mixed = computed(() => auto.value && form.sources.length > 1);
+const isPathCard = (c) => c.tab === 'path' || c.tab === 'drive';
+const firstPath = computed(() => form.sources.find((c) => isPathCard(c) && c.path.trim())?.path.trim() ?? '');
+const hasUploadCard = computed(() => form.sources.some((c) => c.tab === 'upload'));
+const uploadLabel = computed(() => (feature.value ? 'Tải video, ảnh lên' : 'Tải video lên'));
+const tabsOf = (c) => [
+  { key: 'upload', label: uploadLabel.value }, { key: 'path', label: 'Đường dẫn trên máy' }, { key: 'drive', label: 'Link Google Drive' }, { key: 'auto', label: 'AI quay trên phần mềm (thử nghiệm)' },
+].filter((t) => t.key === c.tab || !['auto', 'upload'].includes(t.key) || !form.sources.some((x) => x.tab === t.key));
+function addSource() {
+  form.sources.push(card(hasUploadCard.value ? 'path' : 'upload'));
+  nextTick(() => document.querySelector(`[data-source="${form.sources.at(-1).id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+}
+function moveSource(i, d) {
+  const [c] = form.sources.splice(i, 1);
+  form.sources.splice(i + d, 0, c);
+}
+const videoCount = computed(() => uploadedVideos.value.length + pendingSources.value.length);
+// thẻ đang giữ video tải lên: xoá video trước rồi mới xoá thẻ (không xoá ngầm file của TW)
+const keepCard = (c) => c.tab === 'upload' && videoCount.value > 0;
+const removeSource = (i) => { if (form.sources.length > 1 && !keepCard(form.sources[i])) form.sources.splice(i, 1); };
 // dán nhầm link vào ô đường dẫn (hoặc ngược lại): chuyển sang đúng tab, giữ con trỏ trong ô.
 // Chỉ chuyển khi đã rõ loại (https:// hoặc D:\…), để gõ tay từng ký tự không bị nhảy tab.
-const switchSource = (tab) => {
-  sourceTab.value = tab;
-  nextTick(() => { const i = document.querySelector('[data-field="sourcePath"] input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } });
-};
-const sourceLocal = computed({
-  get: () => (isLink(form.sourcePath) ? '' : form.sourcePath),
-  set: (v) => { form.sourcePath = v ?? ''; if (/^https?:\/\//i.test(v ?? '')) switchSource('drive'); },
-});
-const sourceLink = computed({
-  get: () => (isLink(form.sourcePath) ? form.sourcePath : ''),
-  set: (v) => { form.sourcePath = v ?? ''; if (/^[a-zA-Z]:[\\/]|^\\\\/.test(v ?? '')) switchSource('path'); },
-});
-const driveFileLink = computed(() => isLink(form.sourcePath) && /\/file\/d\/|\/(document|presentation|spreadsheets)\/d\/|[?&]id=/.test(form.sourcePath));
+function setPath(c, v) {
+  c.path = v ?? '';
+  const to = c.tab === 'path' && /^https?:\/\//i.test(c.path) ? 'drive' : c.tab === 'drive' && /^[a-zA-Z]:[\\/]|^\\\\/.test(c.path) ? 'path' : null;
+  if (!to) return;
+  c.tab = to;
+  nextTick(() => { const i = document.querySelector(`[data-source="${c.id}"] [data-field="sourcePath"] input`); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } });
+}
+const shownPath = (c) => (isLink(c.path) === (c.tab === 'drive') ? c.path : '');
+const driveFileLink = (c) => c.tab === 'drive' && isLink(c.path) && /\/file\/d\/|\/(document|presentation|spreadsheets)\/d\/|[?&]id=/.test(c.path);
+const sourceErrors = ref({}); // { [id]: { path, file, part } }
+function sourceError() {
+  const out = {};
+  for (const c of form.sources) {
+    const e = {};
+    if (isPathCard(c)) {
+      e.path = pathRule(c.path.trim()) || (!c.path.trim() && form.sources.length > 1 ? 'Nhập đường dẫn hoặc link, hoặc xoá nguồn này' : '');
+      e.file = namesRule(c.file);
+    }
+    if (c.tab === 'upload' && form.sources.length > 1 && !videoCount.value) e.upload = 'Tải video vào nguồn này, hoặc xoá nguồn này';
+    if (c.tab === 'auto' && mixed.value && !c.part.trim()) e.part = 'Ghi phần AI cần quay, để AI không quay lại đoạn đã có video';
+    if (Object.values(e).some(Boolean)) out[c.id] = e;
+  }
+  sourceErrors.value = out;
+  return Object.keys(out).length > 0;
+}
+const toSource = (c) => (c.tab === 'auto' ? { type: 'auto', part: c.part } : c.tab === 'upload' ? { type: 'upload' } : { type: 'path', path: c.path.trim(), file: driveFileLink(c) ? '' : c.file });
+/** phim đã lưu → thẻ nguồn (phim cũ một nguồn đọc qua sourcesOf); thẻ tải lên rỗng cạnh nguồn khác thì bỏ cho gọn */
+function cardsOf(f, uploaded) {
+  let list = sourcesOf(f);
+  if (list.length > 1 && !uploaded) list = list.filter((x) => x.type !== 'upload');
+  return list.map((x, i) => ({ id: i + 1, tab: x.type === 'path' ? (isLink(x.path) ? 'drive' : 'path') : x.type, path: x.path ?? '', file: x.file ?? '', part: x.part ?? '' }));
+}
 
 // kịch bản
 const scriptTab = ref('paste');
@@ -228,6 +268,9 @@ const videoItems = computed(() => [
   ...pendingSources.value.map((f, i) => ({ id: `p:${i}`, name: f.name, size: f.size, status: 'done' })),
   ...uploadingList.value.filter((x) => x.kind === 'source'),
 ]);
+
+// khai báo sau pendingSources/uploads: watch đọc nguồn ngay khi tạo
+watch(() => [JSON.stringify(form.sources), pendingSources.value.length, uploads.value.length], () => { if (Object.keys(sourceErrors.value).length) sourceError(); });
 
 // sheet trong file Excel kịch bản: chọn từ danh sách đọc được trong file, hoặc gõ tên. Bỏ trống = AI đọc mọi sheet.
 // Danh sách lấy theo đúng chỗ bước dựng phim tìm kịch bản (máy chủ /api/script-sheets: đường dẫn kịch bản, thư mục nguồn quay,
@@ -256,7 +299,7 @@ const sheetMissing = computed(() => {
   return known.length ? sheetSel.value.filter((n) => !known.includes(sheetKey(n))) : [];
 });
 const sheetMissingMsg = computed(() => (sheetMissing.value.length ? `File kịch bản không có sheet ${sheetMissing.value.map((n) => `"${n}"`).join(', ')}.` : ''));
-const sheetInputs = () => JSON.stringify([form.scriptPath.trim(), form.scriptFile.trim(), form.sourcePath.trim(), uploadedScripts.value, pendingScripts.value.map((f) => `${f.name}:${f.size}`)]);
+const sheetInputs = () => JSON.stringify([form.scriptPath.trim(), form.scriptFile.trim(), firstPath.value, uploadedScripts.value, pendingScripts.value.map((f) => `${f.name}:${f.size}`)]);
 async function loadSheets(force = false) {
   const key = sheetInputs();
   if (sheetsLoading.value || (!force && key === sheetsKey)) return;
@@ -267,8 +310,8 @@ async function loadSheets(force = false) {
       try { return { name: f.name, sheets: sheetNames(await f.arrayBuffer()) }; } catch { return { name: f.name, sheets: null, error: 'Không đọc được file Excel này.' }; }
     }));
     const okPath = (v) => !pathRule(v);
-    const ask = (form.scriptPath.trim() || form.sourcePath.trim() || slugNow.value) && okPath(form.scriptPath) && okPath(form.sourcePath);
-    const remote = ask ? (await post('/api/script-sheets', { slug: slugNow.value, sourcePath: form.sourcePath, scriptPath: form.scriptPath, scriptFile: form.scriptFile })).files : [];
+    const ask = (form.scriptPath.trim() || firstPath.value || slugNow.value) && okPath(form.scriptPath) && okPath(firstPath.value);
+    const remote = ask ? (await post('/api/script-sheets', { slug: slugNow.value, sourcePath: firstPath.value, scriptPath: form.scriptPath, scriptFile: form.scriptFile })).files : [];
     sheetFiles.value = [...remote, ...local];
     sheetsKey = key;
   } catch (e) {
@@ -277,13 +320,14 @@ async function loadSheets(force = false) {
     sheetsKey = '';
   } finally { sheetsLoading.value = false; }
 }
-const fromDrive = computed(() => /^https?:/i.test(form.scriptPath.trim() || form.sourcePath.trim()));
+const fromDrive = computed(() => /^https?:/i.test(form.scriptPath.trim() || firstPath.value));
 
 function fill(d) {
   const f = d.film;
   Object.assign(form, {
-    tw: f.tw ?? '', kind: f.kind ?? 'hdsd', featureNote: f.featureNote ?? '', aiNote: f.aiNote ?? '', sourceMode: f.sourceMode === 'auto' ? 'auto' : 'file', appUrl: f.appUrl ?? '',
-    product: f.product ?? '', title: f.title ?? '', sourcePath: f.sourcePath ?? '', sourceFile: f.sourceFile ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
+    tw: f.tw ?? '', kind: f.kind ?? 'hdsd', featureNote: f.featureNote ?? '', aiNote: f.aiNote ?? '', appUrl: f.appUrl ?? '',
+    sources: cardsOf(f, (d.uploads ?? []).some((n) => !isScriptFile(n))),
+    product: f.product ?? '', title: f.title ?? '', scriptPath: f.scriptPath ?? '', scriptFile: f.scriptFile ?? '', scriptSheet: f.scriptSheet ?? '', helpUrl: f.helpUrl ?? '', size: f.size ?? 'fhd',
     scriptText: f.scriptText ?? '', logoUrl: f.logoUrl ?? '', voice: f.voice ?? 'nu', voiceSource: ['upload', 'oneai'].includes(f.voiceSource) ? f.voiceSource : 'vieneu', oneaiVoice: f.oneaiVoice ?? null,
     options: { dataTag: true, subtitles: 'none', music: false, musicVolume: 0.08, backdrop: 'light', ...f.options, mask: maskOf(f) }, // phim cũ: loại che mới lấy theo lựa chọn cũ (tools/mask.mjs cleanMask)
     publish: { ...PUBLISH0, ...f.publish, thumbMode: d.thumbMode || 'intro', thumbAt: f.publish?.thumbAt || 3 },
@@ -291,7 +335,6 @@ function fill(d) {
   wantOwnLogo.value = false; resetLogo.value = false;
   if (['nu', 'nam'].includes(form.voice)) voiceMode.value = form.voice;
   else { voicePick.value = form.voice; voiceMode.value = 'other'; }
-  sourceTab.value = isLink(form.sourcePath) ? 'drive' : form.sourcePath ? 'path' : 'upload';
   if (form.scriptPath) scriptTab.value = 'path';
   else if (!form.scriptText && uploadedScripts.value.length) scriptTab.value = 'file';
   else if (!form.scriptText && d.scriptSource === 'help') scriptTab.value = 'help';
@@ -351,14 +394,9 @@ function useLibraryLogo() {
 }
 
 // ───── lưu
-const payload = () => ({ ...form, ...(resetLogo.value ? { logoReset: true } : {}), options: { ...form.options }, publish: { ...form.publish } });
+const payload = () => ({ ...form, sources: form.sources.map(toSource), ...(resetLogo.value ? { logoReset: true } : {}), options: { ...form.options }, publish: { ...form.publish } });
 
 // ───── Beta: AI quay màn hình tự động — TW đăng nhập phần mềm trong Chrome quay riêng của ứng dụng, AI dò đường + quay
-const auto = computed(() => form.sourceMode === 'auto');
-const sourceModes = computed(() => [
-  { value: 'file', label: feature.value ? 'TW chuẩn bị sẵn (video, ảnh chụp màn hình: thư mục, link Drive hoặc tải lên)' : 'TW quay sẵn (thư mục, link Drive hoặc tải video lên)' },
-  { value: 'auto', label: 'AI quay tự động trên phần mềm (thử nghiệm)' },
-]);
 const openingChrome = ref(false);
 async function openRecorder() {
   if (form.appUrl && !/^https?:\/\/\S+$/i.test(form.appUrl)) { validateField('appUrl', form.appUrl); return; }
@@ -416,10 +454,11 @@ async function sendFiles(slug) {
 async function save(next = 'detail') {
   if (!validate(form)) {
     // lỗi nằm ở tab đang ẩn: mở tab đó để thấy ô lỗi (validate focus sau một khung hình)
-    if (errors.sourcePath || errors.sourceFile) sourceTab.value = isLink(form.sourcePath) ? 'drive' : 'path';
     if (errors.scriptPath || errors.scriptFile) scriptTab.value = 'path';
+    sourceError();
     return;
   }
+  if (sourceError()) { document.querySelector('[data-field="sources"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (voiceError()) { document.querySelector('[data-field="voiceSource"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
   // kịch bản AI viết từ trang help đã sửa trên form: lưu cùng lúc (bấm sinh lại thì AI ghi đè, không cần lưu)
   const saveDraft = next !== 'script' && helpDirty.value;
@@ -660,81 +699,90 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
         <section class="mds-card p-6">
           <h2 class="mb-1 text-[16px] font-semibold leading-[22px]">{{ feature ? 'Nguồn hình' : 'Bản quay màn hình' }}</h2>
           <p class="mb-4 text-[var(--mds-text-secondary)]">
-            <template v-if="auto">AI tự quay màn hình phần mềm theo kịch bản: không cần chuẩn bị video. Quay xong, bạn xem lại bản quay và duyệt (chọn tốc độ thao tác) rồi ứng dụng mới dựng phim.</template>
-            <template v-else-if="feature">Tải lên, hoặc chỉ tới thư mục trên máy hay link Google Drive chứa video quay màn hình và/hoặc ảnh chụp màn hình (png, jpg — kể cả ảnh xuất từ Figma). Mỗi ảnh thành một đoạn hình tĩnh 5 giây, ghép chung với video theo tên file.</template>
-            <template v-else>Tải video lên, hoặc chỉ tới thư mục trên máy hay link Google Drive chứa video quay màn hình (có thể kèm file kịch bản trong cùng thư mục).</template>
+            <template v-if="feature">Video quay màn hình và/hoặc ảnh chụp màn hình (png, jpg, kể cả ảnh xuất từ Figma; mỗi ảnh thành một đoạn hình tĩnh 5 giây).</template>
+            <template v-else>Video quay màn hình, có thể kèm file kịch bản trong cùng thư mục.</template>
+            Phim lấy được từ nhiều nguồn: bấm "Thêm nguồn phim", các nguồn ghép theo thứ tự từ trên xuống.
           </p>
-          <div class="flex flex-col gap-4">
-            <div>
-              <label class="field-label">{{ feature ? 'Cách lấy hình' : 'Cách lấy bản quay' }}</label>
-              <MRadioGroup v-model="form.sourceMode" :options="sourceModes" />
-            </div>
-            <template v-if="auto">
-              <div data-field="appUrl">
-                <label class="field-label">Link phần mềm (trang bắt đầu quay)</label>
-                <div class="flex items-start gap-2">
-                  <div class="min-w-0 flex-1">
-                    <MInput v-model="form.appUrl" placeholder="https://amismail.misa.vn/…" clearable :error="errors.appUrl" @blur="validateField('appUrl', form.appUrl)">
-                      <template #prefix><MIcon name="world" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
+          <div class="flex flex-col gap-4" data-field="sources">
+            <div v-for="(c, i) in form.sources" :key="c.id" :data-source="c.id" class="flex flex-col gap-3" :class="form.sources.length > 1 ? 'rounded-lg border border-[var(--mds-border-light)] p-4' : ''">
+              <div v-if="form.sources.length > 1" class="flex items-center justify-between gap-2">
+                <span class="font-semibold">Nguồn {{ i + 1 }}</span>
+                <span class="flex items-center gap-1">
+                  <MButton variant="icon" title="Đưa lên trước" aria-label="Đưa lên trước" :disabled="i === 0" @click="moveSource(i, -1)"><MIcon name="arrow-up" :size="16" /></MButton>
+                  <MButton variant="icon" title="Đưa xuống sau" aria-label="Đưa xuống sau" :disabled="i === form.sources.length - 1" @click="moveSource(i, 1)"><MIcon name="arrow-down" :size="16" /></MButton>
+                  <MButton variant="icon" :title="keepCard(c) ? 'Xoá hết video trong nguồn này trước' : 'Xoá nguồn này'" aria-label="Xoá nguồn này" :disabled="keepCard(c)" @click="removeSource(i)"><MIcon name="trash" :size="16" /></MButton>
+                </span>
+              </div>
+              <MTabs v-model="c.tab" :tabs="tabsOf(c)" variant="pill" />
+
+              <template v-if="c.tab === 'auto'">
+                <p class="field-hint">AI tự quay màn hình phần mềm theo kịch bản. Quay xong, bạn xem lại bản quay và duyệt (chọn tốc độ thao tác) rồi ứng dụng mới dựng phim.</p>
+                <div v-if="mixed">
+                  <label class="field-label">AI quay phần nào</label>
+                  <MTextarea v-model="c.part" :rows="2" :maxlength="4000" placeholder="Ví dụ: chỉ quay bước 3 đến bước 5 (soạn thư và đặt lịch gửi); phần đăng nhập và báo cáo đã có video" />
+                  <p v-if="sourceErrors[c.id]?.part" class="text-[var(--mds-text-danger)]" role="alert">{{ sourceErrors[c.id].part }}</p>
+                </div>
+                <div data-field="appUrl">
+                  <label class="field-label">Link phần mềm (trang bắt đầu quay)</label>
+                  <div class="flex items-start gap-2">
+                    <div class="min-w-0 flex-1">
+                      <MInput v-model="form.appUrl" placeholder="https://amismail.misa.vn/…" clearable :error="errors.appUrl" @blur="validateField('appUrl', form.appUrl)">
+                        <template #prefix><MIcon name="world" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
+                      </MInput>
+                    </div>
+                    <MButton variant="secondary" :loading="openingChrome" @click="openRecorder"><template #icon><MIcon name="login" :size="16" /></template>Mở Chrome quay để đăng nhập</MButton>
+                  </div>
+                </div>
+                <p class="field-hint -mt-2">
+                  Bấm "Mở Chrome quay để đăng nhập", đăng nhập phần mềm bằng tài khoản dùng để quay (tài khoản thử nghiệm), rồi để cửa sổ đó mở. Chrome quay là hồ sơ riêng của ứng dụng (khác Chrome thường ngày) nên phải đăng nhập riêng một lần; quên đăng nhập thì khi dựng phim ứng dụng mở trang đăng nhập và chờ tối đa 15 phút. Khi dựng phim, AI đọc kịch bản, thao tác thử trên phần mềm, ghi kịch bản thao tác rồi quay lại sạch sẽ (1920×1080, có con trỏ chuột).
+                  AI không nhập mật khẩu, không bấm nút Gửi/Xác nhận, không xoá dữ liệu. Cần có kịch bản (mục Kịch bản bên dưới).
+                </p>
+                <div v-if="detail?.quay" class="flex flex-wrap items-center gap-2">
+                  <MTag v-if="detail.quay.actions" size="sm" color="info">Kịch bản thao tác: {{ detail.quay.actions.steps }} bước, {{ detail.quay.actions.lines }} câu</MTag>
+                  <MTag v-if="detail.quay.video" size="sm" color="success">Đã quay{{ detail.quay.video.duration ? ` ${Math.round(detail.quay.video.duration)} giây` : '' }}</MTag>
+                  <MTag v-if="detail.quay.error" size="sm" color="danger">Lần quay trước dừng: {{ detail.quay.error }}</MTag>
+                  <MTooltip v-if="detail.quay.actions || detail.quay.video" content="Xoá kịch bản thao tác và bản quay của AI. Lần Dựng phim sau AI dò đường và quay lại từ đầu (dùng khi phần mềm đổi giao diện hoặc kịch bản đổi nhiều).">
+                    <MButton variant="link" :loading="resettingQuay" @click="resetQuay"><template #icon><MIcon name="refresh" :size="16" /></template>Quay lại từ đầu</MButton>
+                  </MTooltip>
+                  <span v-for="n in detail.quay.actions?.notes ?? []" :key="n" class="field-hint w-full">! {{ n }}</span>
+                </div>
+              </template>
+
+              <div v-else-if="c.tab === 'upload'">
+                <MUpload :model-value="videoItems" :accept="sourceAccept" :maxSizeMB="8192" :label="feature ? 'Kéo thả video quay màn hình hoặc ảnh chụp màn hình (mp4, mov, png, jpg…)' : 'Kéo thả video quay màn hình (mp4, mov, mkv…)'" @select-files="(fs) => pendingSources.push(...fs)" @oversized="(f) => tooBig(f, 8192)" @remove="(id) => removeUploaded(videoItems.find((x) => x.id === id), 'source')" />
+                <p v-if="sourceErrors[c.id]?.upload" class="text-[var(--mds-text-danger)]" role="alert">{{ sourceErrors[c.id].upload }}</p>
+              </div>
+
+              <div v-else class="flex flex-col gap-2">
+                <div class="grid gap-4" :class="driveFileLink(c) ? 'grid-cols-1' : 'grid-cols-[3fr_2fr]'">
+                  <div data-field="sourcePath">
+                    <label class="field-label">{{ c.tab === 'path' ? 'Đường dẫn thư mục nguồn' : 'Link Google Drive' }}</label>
+                    <MInput :model-value="shownPath(c)" :placeholder="c.tab === 'path' ? 'Ví dụ: D:\Quay\Zimbra' : 'https://drive.google.com/drive/folders/…  hoặc link một file video'" clearable :error="sourceErrors[c.id]?.path" @update:model-value="(v) => setPath(c, v)">
+                      <template #prefix><MIcon :name="c.tab === 'path' ? 'folder' : 'brand-google-drive'" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
                     </MInput>
                   </div>
-                  <MButton variant="secondary" :loading="openingChrome" @click="openRecorder"><template #icon><MIcon name="login" :size="16" /></template>Mở Chrome quay để đăng nhập</MButton>
-                </div>
-              </div>
-              <p class="field-hint -mt-2">
-                Bấm "Mở Chrome quay để đăng nhập", đăng nhập phần mềm bằng tài khoản dùng để quay (tài khoản thử nghiệm), rồi để cửa sổ đó mở. Chrome quay là hồ sơ riêng của ứng dụng (khác Chrome thường ngày) nên phải đăng nhập riêng một lần; quên đăng nhập thì khi dựng phim ứng dụng mở trang đăng nhập và chờ tối đa 15 phút. Khi dựng phim, AI đọc kịch bản, thao tác thử trên phần mềm, ghi kịch bản thao tác rồi quay lại sạch sẽ (1920×1080, có con trỏ chuột).
-                AI không nhập mật khẩu, không bấm nút Gửi/Xác nhận, không xoá dữ liệu. Cần có kịch bản (mục Kịch bản bên dưới).
-              </p>
-              <div v-if="detail?.quay" class="flex flex-wrap items-center gap-2">
-                <MTag v-if="detail.quay.actions" size="sm" color="info">Kịch bản thao tác: {{ detail.quay.actions.steps }} bước, {{ detail.quay.actions.lines }} câu</MTag>
-                <MTag v-if="detail.quay.video" size="sm" color="success">Đã quay{{ detail.quay.video.duration ? ` ${Math.round(detail.quay.video.duration)} giây` : '' }}</MTag>
-                <MTag v-if="detail.quay.error" size="sm" color="danger">Lần quay trước dừng: {{ detail.quay.error }}</MTag>
-                <MTooltip v-if="detail.quay.actions || detail.quay.video" content="Xoá kịch bản thao tác và bản quay của AI. Lần Dựng phim sau AI dò đường và quay lại từ đầu (dùng khi phần mềm đổi giao diện hoặc kịch bản đổi nhiều).">
-                  <MButton variant="link" :loading="resettingQuay" @click="resetQuay"><template #icon><MIcon name="refresh" :size="16" /></template>Quay lại từ đầu</MButton>
-                </MTooltip>
-                <span v-for="n in detail.quay.actions?.notes ?? []" :key="n" class="field-hint w-full">! {{ n }}</span>
-              </div>
-            </template>
-            <template v-else>
-            <MTabs v-model="sourceTab" :tabs="sourceTabs" variant="pill" />
-            <div v-show="sourceTab === 'upload'">
-              <MUpload :model-value="videoItems" :accept="sourceAccept" :maxSizeMB="8192" :label="feature ? 'Kéo thả video quay màn hình hoặc ảnh chụp màn hình (mp4, mov, png, jpg…)' : 'Kéo thả video quay màn hình (mp4, mov, mkv…)'" @select-files="(fs) => pendingSources.push(...fs)" @oversized="(f) => tooBig(f, 8192)" @remove="(id) => removeUploaded(videoItems.find((x) => x.id === id), 'source')" />
-              <p v-if="form.sourcePath.trim()" class="field-hint">Phim còn lấy video từ {{ isLink(form.sourcePath) ? 'link Google Drive' : 'đường dẫn trên máy' }} đã nhập ở tab bên cạnh; video tải lên được ghép sau.</p>
-            </div>
-            <div v-show="sourceTab === 'path' || sourceTab === 'drive'" class="flex flex-col gap-2">
-              <div class="grid gap-4" :class="sourceTab === 'drive' && driveFileLink ? 'grid-cols-1' : 'grid-cols-[3fr_2fr]'">
-                <div data-field="sourcePath">
-                  <template v-if="sourceTab === 'path'">
-                    <label class="field-label">Đường dẫn thư mục nguồn</label>
-                    <MInput v-model="sourceLocal" placeholder="Ví dụ: D:\Quay\Zimbra" clearable :error="errors.sourcePath" @blur="validateField('sourcePath', form.sourcePath)">
-                      <template #prefix><MIcon name="folder" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
+                  <div v-if="!driveFileLink(c)" data-field="sourceFile">
+                    <label class="field-label">{{ feature ? 'Tên file video, ảnh' : 'Tên file video' }}</label>
+                    <MInput v-model="c.file" :placeholder="feature ? 'Để trống: lấy tất cả video và ảnh' : 'Để trống: lấy tất cả video'" clearable :error="sourceErrors[c.id]?.file">
+                      <template #prefix><MIcon name="movie" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
                     </MInput>
-                  </template>
-                  <template v-else>
-                    <label class="field-label">Link Google Drive</label>
-                    <MInput v-model="sourceLink" placeholder="https://drive.google.com/drive/folders/…  hoặc link một file video" clearable :error="errors.sourcePath" @blur="validateField('sourcePath', form.sourcePath)">
-                      <template #prefix><MIcon name="brand-google-drive" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
-                    </MInput>
-                  </template>
+                  </div>
                 </div>
-                <div v-if="!(sourceTab === 'drive' && driveFileLink)" data-field="sourceFile">
-                  <label class="field-label">{{ feature ? 'Tên file video, ảnh' : 'Tên file video' }}</label>
-                  <MInput v-model="form.sourceFile" :placeholder="feature ? 'Để trống: lấy tất cả video và ảnh' : 'Để trống: lấy tất cả video'" clearable :error="errors.sourceFile" @blur="validateField('sourceFile', form.sourceFile)">
-                    <template #prefix><MIcon name="movie" :size="16" class="text-[var(--mds-icon-neutral)]" /></template>
-                  </MInput>
-                </div>
+                <p v-if="c.tab === 'drive' && !connections.drive" class="field-hint !text-[var(--mds-text-warning)]">Chưa kết nối Google Drive: vào Thiết lập › Kết nối để ứng dụng tải video về.</p>
+                <p v-if="driveFileLink(c)" class="field-hint">Link một file: ứng dụng tải đúng video đó. Muốn ghép nhiều video thì dán link thư mục.</p>
+                <p v-else class="field-hint">
+                  <template v-if="c.tab === 'drive'">Link thư mục (Chia sẻ › Sao chép đường liên kết). Tài khoản Drive đã kết nối phải xem được thư mục này. </template>
+                  <template v-if="c.file.trim()">Chỉ lấy các file đã nhập, ghép theo đúng thứ tự nhập. Nhiều file cách nhau bằng dấu ; (ví dụ <b>buoc1; buoc2</b>). Không cần gõ phần đuôi .mp4.</template>
+                  <template v-else>Để trống tên file: lấy tất cả {{ feature ? 'video và ảnh' : 'video' }} trong thư mục, ghép lần lượt theo tên file (buoc1, buoc2, … buoc10).</template>
+                </p>
               </div>
-              <!-- video tải lên vẫn được ghép sau video ở đường dẫn/link (máy NTNANH2 14/12: tải lên lỗi rồi chuyển sang đường dẫn, video cũ vẫn còn) -->
-              <p v-if="uploadedVideos.length" class="field-hint !text-[var(--mds-text-warning)]">Phim còn {{ uploadedVideos.length }} {{ feature ? 'file video, ảnh' : 'video' }} đã tải lên ({{ uploadedVideos.join(', ') }}): khi dựng, {{ feature ? 'chúng' : 'video tải lên' }} được ghép sau {{ feature ? 'nguồn' : 'video' }} ở đây. Không dùng thì xoá ở tab <b>{{ sourceTabs[0].label }}</b>.</p>
-              <p v-if="sourceTab === 'drive' && !connections.drive" class="field-hint !text-[var(--mds-text-warning)]">Chưa kết nối Google Drive: vào Thiết lập › Kết nối để ứng dụng tải video về.</p>
-              <p v-if="sourceTab === 'drive' && driveFileLink" class="field-hint">Link một file: ứng dụng tải đúng video đó. Muốn ghép nhiều video thì dán link thư mục.</p>
-              <p v-else class="field-hint">
-                <template v-if="sourceTab === 'drive'">Link thư mục (Chia sẻ › Sao chép đường liên kết). Tài khoản Drive đã kết nối phải xem được thư mục này. </template>
-                <template v-if="form.sourceFile.trim()">Chỉ lấy các file đã nhập, ghép theo đúng thứ tự nhập. Nhiều file cách nhau bằng dấu ; (ví dụ <b>buoc1; buoc2</b>). Không cần gõ phần đuôi .mp4.</template>
-                <template v-else>Để trống tên file: lấy tất cả {{ feature ? 'video và ảnh' : 'video' }} trong thư mục, ghép lần lượt theo tên file (buoc1, buoc2, … buoc10).</template>
-              </p>
             </div>
-            </template>
+            <!-- video đã tải lên mà không còn nguồn "tải lên" vẫn được ghép vào cuối phim (máy NTNANH2 14/12) -->
+            <p v-if="videoCount && !hasUploadCard" class="field-hint !text-[var(--mds-text-warning)]">Phim còn {{ videoCount }} {{ feature ? 'file video, ảnh' : 'video' }} đã tải lên ({{ [...uploadedVideos, ...pendingSources.map((f) => f.name)].join(', ') }}): khi dựng sẽ được ghép sau cùng. Không dùng thì thêm nguồn "{{ uploadLabel }}" rồi xoá.</p>
+            <MButton variant="secondary" class="self-start" :disabled="form.sources.length >= MAX_SOURCES" @click="addSource">
+              <template #icon><MIcon name="plus" :size="16" /></template>
+              Thêm nguồn phim
+            </MButton>
             <div>
               <label class="field-label">Tỷ lệ và kích thước đầu ra</label>
               <MRadioGroup v-model="form.size" :options="sizeOptions" />
@@ -885,9 +933,13 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
             </div>
             <template v-if="oneai.voices.length">
               <MTabs v-model="oneaiGroup" :tabs="oneaiTabs" variant="pill" />
-              <div class="w-[560px] max-w-full">
-                <MCombobox v-model="oneaiPick" :options="oneaiOptions" :placeholder="oneaiGroup === 'clone' ? 'Chọn giọng clone của tài khoản OneAI' : 'Chọn giọng đọc'" />
+              <div class="flex flex-wrap items-start gap-2">
+                <div class="w-[560px] max-w-full">
+                  <MCombobox v-model="oneaiPick" :options="oneaiOptions" :placeholder="oneaiGroup === 'clone' ? 'Chọn giọng clone của tài khoản OneAI' : 'Chọn giọng đọc'" />
+                </div>
+                <SampleButton :voice-id="form.oneaiVoice ? `oneai:${form.oneaiVoice.id}` : ''" />
               </div>
+              <SampleHint :voice-id="form.oneaiVoice ? `oneai:${form.oneaiVoice.id}` : ''" />
             </template>
             <p v-else-if="form.oneaiVoice" class="field-hint">Đang chọn: {{ form.oneaiVoice.name }}. Bấm "Lấy danh sách giọng" để đổi giọng khác.</p>
             <p v-if="voiceErr" class="text-[var(--mds-text-danger)]" role="alert">{{ voiceErr }}</p>

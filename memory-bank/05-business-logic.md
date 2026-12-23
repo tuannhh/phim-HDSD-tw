@@ -228,7 +228,7 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
 - Kịch bản chia khối ≤ 4 000 ký tự, mỗi câu một dòng (xuống dòng = nghỉ 0,6 giây); nhiều khối thì ghép bằng ffmpeg (chèn 0,6 giây lặng), rồi `ingestRecording` + `voiceFromUpload` cắt theo câu như voice thu sẵn (`voice-upload/`, đánh dấu `oneai.json` = hash giọng + khối). Kịch bản và giọng không đổi → dùng lại, không tốn credit; sửa một câu → chuyển đổi lại cả kịch bản.
 - Đã thử thật 22/12 cả 3 nhóm: OneAI (Châu Anh, `system` trả JSON `{"success":true}` rồi lấy file qua message), clone (Chủ tịch, `Status` 1 = sẵn sàng; khác 1 thì form khoá giọng đó), Google (Cố vấn chuyên nghiệp 2). Bước lời đọc trên phim thử `thu-giong-oneai` (9 câu, 520 ký tự): 1 khối và 3 khối (`PHIM_ONEAI_BLOCK=250` để thử ghép) đều cắt đúng 9 câu, tốc độ đều 5–7 giây/100 ký tự; chạy lại khi không đổi thì dùng lại bản cũ.
 - Thử trên máy dev: `PHIM_ONEAI_PROFILE=D:\phim-hdsd-build\chrome-oneai` (đã đăng nhập, nằm ngoài repo; preview `beta-wt` đặt sẵn biến này).
-- Form: tab như bảng "Chọn giọng đọc" của OneAI (Tất cả · Giọng của tôi · Giọng Google · Giọng OneAI) + nút "Tạo giọng cá nhân trên OneAI". Chưa có nghe thử giọng trên form.
+- Form: tab như bảng "Chọn giọng đọc" của OneAI (Tất cả · Giọng của tôi · Giọng Google · Giọng OneAI) + nút "Tạo giọng cá nhân trên OneAI". Nghe thử giọng: nút cạnh ô chọn giọng (form và trang phim).
 - Bản OneAI nằm ở thư mục RIÊNG `voice-oneai/` của phim (`ONEAI_DIR`; `ingestRecording` / `autoSplit` / `voiceFromUpload` nhận `sub`), không chung `voice-upload/` với voice TW tải lên — trước đó hai nguồn ghi đè file thu, điểm cắt chỉnh tay và dùng nhầm bản của nhau (bẫy #74).
 - Bấm Dừng lúc OneAI đang chuyển đổi: thôi chờ ngay (`Promise.race` với tín hiệu dừng), xoá `oneai-tmp`; phần đang chuyển đổi dở OneAI vẫn tính credit.
 - `openLogin` khi Chrome OneAI đang chạy: đưa cửa sổ OneAI lên trước (hoặc mở cửa sổ mới nếu đã đóng), toast nói "đang mở sẵn".
@@ -236,8 +236,18 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
 - Đã dựng trọn một phim bằng giọng OneAI 22/12 (phim thử `thu-giong-oneai`, giọng clone, 9 câu 520 ký tự, 1 lần chuyển đổi).
 - CHƯA kiểm: `keepSession` trên máy KHÔNG join domain (thiết lập `session.restore_on_startup` có thể bị Chrome đặt lại; máy dev join domain nên không tái hiện được).
 
+- Nghe thử (2.1.0, thử thật 23/12 cả 3 nhóm): giọng hệ thống và Google có `SourceVoice`, giọng cá nhân có `PreviewFileId`/`AudioFileId`; tải qua `/oneai/g1/api/file/v1/files/audio/5006?fileId=…&isTemp=false&tenantCode=system` (cá nhân: `5003`, không tenantCode). `fetchSample` lưu đệm; danh sách giọng lưu đệm từ bản cũ chưa có `sample` thì tải lại.
+
 ### Giữ phiên đăng nhập (Chrome quay và Chrome OneAI)
 
 - Ứng dụng không tự đóng Chrome; hồ sơ nằm trên ổ đĩa nên cookie có hạn giữ qua lần mở sau.
 - `chrome.keepSession(profile)` (gọi trong `launch` khi Chrome của hồ sơ chưa chạy) bật `session.restore_on_startup = 1` ("Tiếp tục từ chỗ đã dừng") → cookie "phiên" của AMIS/OneAI cũng còn sau khi đóng Chrome hoặc tắt máy. Phụ: mở lại Chrome sẽ khôi phục các cửa sổ cũ.
 - Phiên vẫn hết khi phía AMIS/OneAI tự hết hạn (máy chủ quyết định) hoặc TW đăng xuất / đổi tài khoản demo trong Chrome quay.
+
+## 16. Nhiều nguồn phim — `tools/sources.mjs` (nhánh Beta 2.1.0, 23/12)
+
+- Yêu cầu của TW: một phim vừa AI quay vừa dùng video có sẵn. Form: mỗi nguồn một thẻ (Tải video lên / Đường dẫn trên máy / Link Drive / AI quay), nút "Thêm nguồn phim", đổi thứ tự, xoá. Dùng cho MỌI loại phim.
+- Ghép theo đúng thứ tự thẻ (`ingest`). Phim chỉ có AI quay giữ nguyên đường cũ (dùng thẳng bản quay). Video tải lên mà không có thẻ "tải lên" vẫn ghép vào cuối. Nguồn rỗng trong phim nhiều nguồn → báo lỗi ghi số nguồn.
+- Phim trộn AI quay + video khác bắt buộc ghi "AI quay phần nào" (form và `/run`), lời dặn đưa vào `explorePrompt`; đổi nội dung đó thì AI dò đường lại. Nhật ký thao tác được cộng `video.autoStart` và quy đổi toạ độ `autoBox`, ghi rõ chỉ của đoạn AI quay.
+- Khung hình phim ghép có AI quay: lấy theo video lớn nhất.
+- Đã thử thật 23/12: HDSD (video + AI quay) và tính năng (video + thư mục ảnh) đều dựng xong.

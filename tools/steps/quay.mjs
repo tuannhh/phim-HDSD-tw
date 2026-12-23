@@ -16,6 +16,7 @@ import { ROOT } from '../platform.mjs';
 import { dataDir } from '../config.mjs';
 import { runClaude, skillPath } from '../ai.mjs';
 import { kindOf } from '../kinds.mjs';
+import { sourcesOf, autoSource, isMixed } from '../sources.mjs';
 import { skillsFor } from './plan.mjs';
 import { launch, showWindow } from '../quay/chrome.mjs';
 import { record } from '../quay/quay.mjs';
@@ -101,10 +102,18 @@ function explorePrompt(slug, film, q) {
   const cmd = `node tools/phim.mjs ${slug} quay`;
   const k = kindOf(film);
   const redoNote = exists(q.note) ? fs.readFileSync(q.note, 'utf8').trim() : '';
+  // phim ghép nhiều nguồn: AI chỉ quay phần TW giao, các phần khác đã có video
+  const list = sourcesOf(film);
+  const mixed = isMixed(film) ? `## Phim này ghép NHIỀU nguồn — bạn chỉ quay MỘT PHẦN
+Đoạn bạn quay đứng thứ ${list.findIndex((s) => s.type === 'auto') + 1} trong ${list.length} nguồn; các đoạn còn lại TW đã có video sẵn, KHÔNG thao tác lại.
+Phần bạn phải quay (TW ghi):
+${autoSource(film).part || '(TW chưa ghi: quay những câu cần thao tác trên phần mềm, nêu rõ trong "notes" câu nào bạn bỏ)'}
+Chỉ ghi bước và "line" cho các câu thuộc phần này. Phần mềm ở trang bắt đầu có thể cần vài bước đi tới đúng màn hình: cứ ghi, không gắn "line".` : '';
   return [
     `Bạn là người quay màn hình cho ${k.role} phần mềm MISA (đội Technical Writer). ${skillsFor(film)} Chỉ cần mục lời thoại và hình để hiểu phim cần minh hoạ gì.`,
     `Phim: "${film.title}"${film.product ? ` — sản phẩm ${film.product}` : ''}. Lời đọc đã chốt: ${rel(P(slug).script)} (mỗi câu có id s1, s2…). Kịch bản gốc của TW (nếu có): thư mục ${rel(path.join(P(slug).source, 'kich-ban'))}.`,
     aiNotePrompt(film),
+    mixed,
     `Phần mềm đang mở sẵn trong một cửa sổ Chrome đã đăng nhập (trang bắt đầu: ${film.appUrl}). Nhiệm vụ: THAO TÁC THỬ trên phần mềm đúng những gì lời đọc mô tả, rồi ghi KỊCH BẢN THAO TÁC để máy quay lại sạch sẽ.`,
     `## Công cụ (chỉ dùng các lệnh này; mỗi lệnh in kết quả + trang/ô đang nhận phím sau thao tác)
 - \`${cmd} xem [lọc]\` — danh sách nút/ô đang hiện (chữ, placeholder, nhãn, testid, toạ độ). Luôn "xem" trước khi bấm.
@@ -145,6 +154,10 @@ export async function quay(slug, { log = console.log, signal, step = () => {} } 
   if (!exists(P(slug).script)) throw new Error('Chưa có lời đọc (script.json) — bước viết kịch bản phải chạy trước.');
   const q = paths(slug);
   fs.mkdirSync(q.dir, { recursive: true });
+  // TW đổi "AI quay phần nào" sau khi đã quay → dò lại theo phần mới (kịch bản thao tác cũ để tham khảo)
+  const part = isMixed(film) ? autoSource(film).part : '';
+  const before = readJSON(q.state, {});
+  if (exists(q.actions) && before.at && (before.part ?? '') !== part) { log('Phần AI quay đã đổi: dò đường lại.'); redo(slug, ''); }
   if (!exists(q.actions)) {
     const stateFile = path.join(q.dir, 'cua-so-do-duong.json');
     const login = await waitLogin({ profile: profileDir(), stateFile, url: film.appUrl, log, signal, timeoutMs: LOGIN_WAIT_MS,
@@ -171,7 +184,7 @@ export async function quay(slug, { log = console.log, signal, step = () => {} } 
   fs.rmSync(q.video, { force: true });
   // quay LẦN LƯỢT giữa các phim: cửa sổ Chrome đang quay phải ở trên cùng để trình duyệt vẽ đủ khung hình
   const res = await lane('quay', () => record(sc, { profile: profileDir(), out: q.dir, newWindow: true, log, signal }), { signal });
-  writeJSON(q.state, { stamp, at: new Date().toISOString(), duration: res.duration, steps: res.steps.length, error: res.error?.message ?? null, plannedFor: st.plannedFor ?? null });
+  writeJSON(q.state, { stamp, part, at: new Date().toISOString(), duration: res.duration, steps: res.steps.length, error: res.error?.message ?? null, plannedFor: st.plannedFor ?? null });
   if (res.error) {
     const hint = res.error.blocked ? 'Kịch bản thao tác có bước gửi/xác nhận — bỏ bước đó.' : /đăng nhập|sẵn sàng/i.test(res.error.message) ? 'Bấm "Mở Chrome quay để đăng nhập" trên form phim, đăng nhập lại phần mềm rồi dựng lại.' : `Ảnh màn hình lúc dừng nằm trong ${rel(q.dir)}. Xoá ${path.basename(q.actions)} để AI dò lại từ đầu.`;
     throw bad(`Quay màn hình dừng: ${res.error.message}`, hint);
@@ -187,12 +200,18 @@ export function actionLogMd(slug) {
   const q = paths(slug);
   const r = readJSON(q.log, null);
   if (!r?.steps?.length) return '';
-  const sp = speedOf(readJSON(P(slug).film, {}));
-  const at = (t) => (t == null || t === '' ? '' : +(t / sp).toFixed(2));
-  const box = (t) => (t ? `"${String(t.label ?? '').slice(0, 40)}" [${t.x - (t.w >> 1)},${t.y - (t.h >> 1)},${t.x + (t.w >> 1)},${t.y + (t.h >> 1)}]` : '');
+  const film = readJSON(P(slug).film, {});
+  const sp = speedOf(film);
+  // phim ghép nhiều nguồn: đoạn AI quay bắt đầu ở giây autoStart, hình đã thu/căn vào khung chung
+  const start = film.video?.autoStart ?? 0;
+  const fit = film.video?.autoBox ?? { scale: 1, x: 0, y: 0 };
+  const at = (t) => (t == null || t === '' ? '' : +(t / sp + start).toFixed(2));
+  const px = (v, off) => Math.round(v * fit.scale + off);
+  const box = (t) => (t ? `"${String(t.label ?? '').slice(0, 40)}" [${px(t.x - (t.w >> 1), fit.x)},${px(t.y - (t.h >> 1), fit.y)},${px(t.x + (t.w >> 1), fit.x)},${px(t.y + (t.h >> 1), fit.y)}]` : '');
   return [
     '## Nhật ký thao tác khi quay (máy tự quay — mốc giây đúng theo video nguồn)',
     '',
+    ...(film.video?.parts ? [`Video nguồn ghép nhiều đoạn: nhật ký này CHỈ của đoạn AI quay (bắt đầu từ giây ${start}); các đoạn khác là video TW quay sẵn, xem khung hình để đối chiếu.`, ''] : []),
     ...(sp !== 1 ? [`Video nguồn đã được ${sp > 1 ? 'tua nhanh' : 'làm chậm'} ×${sp} theo lựa chọn của TW — mốc giây dưới đây đã tính theo video sau khi đổi tốc độ.`, ''] : []),
     'Con trỏ chuột và vòng bấm có sẵn trong video. "câu" = câu lời đọc mà bước đó minh hoạ (AI quay đã ghép): dùng để đặt đoạn nguồn cho từng câu; vùng [x0,y0,x1,y1] là toạ độ NGUỒN của phần tử được bấm/gõ — dùng cho camera/highlight.',
     '',
