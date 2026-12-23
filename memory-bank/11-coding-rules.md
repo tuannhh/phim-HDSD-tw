@@ -65,6 +65,8 @@ Hai dòng phát triển, mỗi dòng có phiên Claude riêng (mục sidebar "TW
 6. Ghi chú phát hành theo nhóm `### Tính năng mới` / `### Cải tiến` / `### Sửa lỗi` (thêm `### Lưu ý` khi cần) — ứng dụng hiện nguyên văn cho người dùng.
 7. Repo chính là bản chạy thật của máy (cổng 4720, tác vụ "Phim HDSD TW" khi bật máy): đổi nhánh ở đó là đổi app đang chạy — sau khi đổi phải `npm run build:web` và khởi động lại máy chủ. Thử nghiệm làm ở worktree, không đổi nhánh repo chính.
 8. Không phát hành gì khi người dùng chưa đồng ý.
+9. **Bàn giao sau mỗi lần phát hành** (người dùng chốt 23/12/2026, áp dụng cả bản chính thức lẫn RC): nhánh nào chốt phát hành lên GitHub thì phiên đó bàn giao code sang mọi nhánh còn lại ngay, để các nhánh khác phát triển tiếp đã gồm code đã phát hành. Cách làm: gửi tin cho phiên Nhánh Beta và các phiên loại phim, ghi rõ commit, nội dung đổi và số bẫy; phiên đang giữ nhánh tự gộp.
+   - Chờ người dùng chốt: RC của Beta có gộp luôn vào `main` không. Gộp thì bản vá chính thức kế tiếp mang theo tính năng đang thử (trái mục 5); trước khi có câu trả lời, phiên loại phim chưa gộp code RC vào `main`.
 
 ## Hoàn tất một thay đổi
 
