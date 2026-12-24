@@ -281,3 +281,4 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 
 - Một máy TW (Windows 26300, bsdtar 3.8.9) không cập nhật được vì tar bỏ qua logo tên tiếng Việt (bẫy #80). Người dùng duyệt làm 2.1.3 và phát hành chính thức.
 - Đổi 56 logo sang tên không dấu + `names.json`; chặn file tên có dấu trong test và lúc đóng bộ cài; bộ cài dọn `assets\logos` cũ khi cài đè. Test 197/197, typecheck, build web.
+- **Đã phát hành v2.1.3** (24/12/2026, release thường, Latest, tag trỏ 3401ef3; bộ cài `TWFilmAgent-Setup-2.1.3.exe` 817 MB, gói app 8,4 MB, gói modules dùng lại). Đã thử tự cập nhật 2.0.1 → 2.1.3 và 2.1.2 → 2.1.3 trên bản cài tạm (cổng 4724); chưa thử trên máy có tar 3.8.9, chưa chạy thử bộ cài .exe.
