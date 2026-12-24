@@ -126,6 +126,8 @@ Type: filesandordirs; Name: "{app}\VieNeu-TTS"
 Type: filesandordirs; Name: "{app}\bin"
 Type: filesandordirs; Name: "{app}\node_modules"
 Type: filesandordirs; Name: "{app}\web\dist"
+; logo kèm sẵn đổi sang tên không dấu từ 2.1.3: dọn bản tên cũ
+Type: filesandordirs; Name: "{app}\assets\logos"
 Type: filesandordirs; Name: "{app}\runtime\node"
 Type: filesandordirs; Name: "{app}\runtime\git"
 #if Channel != "beta"

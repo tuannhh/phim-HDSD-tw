@@ -620,3 +620,11 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 - Cách chữa đã dùng được (ở máy lên 2.0.0): tắt tiến trình nghe cổng 4720 rồi chạy lại `start.cmd`. Máy lên 2.1.0 chưa có kết quả.
 - Việc nên làm: ghi `error.cause.code` vào thông báo và nhật ký (hiện chỉ có "fetch failed" nên không chẩn đoán được). Số bẫy main tiếp từ #80.
 - Từ 2.1.2: `tools/net.mjs` bọc `fetch` trong `main()` của máy chủ → thông báo và nhật ký có máy chủ đích + mã lỗi (`ENOTFOUND`, `ETIMEDOUT`, `SELF_SIGNED_CERT_IN_CHAIN`…). Khi TW gửi ảnh lỗi mạng, đọc mã này trước. Timeout của `AbortSignal` và lỗi đứt giữa chừng khi tải không đi qua lớp này.
+
+## 80. tar.exe mới của Windows bỏ qua file tên tiếng Việt khi giải nén gói tự cập nhật
+
+**Triệu chứng:** bấm Cập nhật thì báo "Giải nén TWFilmAgent-app-….tar.gz lỗi: tar.exe: Archive entry has empty or unreadable filename ... skipping". Gặp ở máy TW có Windows build 26300, `tar.exe` = bsdtar/libarchive 3.8.9, khi cập nhật 2.0.x → 2.1.x. Máy build (3.8.1) giải nén bình thường.
+
+**Nguyên nhân (suy ra, chưa tái hiện ở máy phát triển):** từ libarchive 3.8.6, bsdtar trên Windows bỏ qua tên UTF-8 không biểu diễn được trong bảng mã ANSI (github.com/libarchive/libarchive/issues/3063, thử trên zip). Gói app có 56 logo tên tiếng Việt. Bước giải nén do updater ĐANG CÀI trên máy TW chạy, nên chỉ sửa được ở nội dung gói.
+
+**Cách xử lý (2.1.3):** file đi kèm ứng dụng chỉ đặt tên không dấu; logo có bảng tên gốc `assets/logos/names.json` (`tools/assets.mjs` trả `file`/tên hiển thị tiếng Việt như cũ). Thêm logo mới: đặt tên không dấu và ghi vào `names.json`. `tests/assets-ten.test.mjs` và `build-installer.mjs` chặn file tên có dấu. Số bẫy tiếp từ #81.

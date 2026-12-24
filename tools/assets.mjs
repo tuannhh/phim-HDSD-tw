@@ -20,15 +20,20 @@ const RENAME = { 'amis-lich': 'AMIS Lịch' };
 
 // logo kèm sẵn trong repo ứng dụng (assets/logos): máy mới chưa tải kho vẫn có logo; kho đã tải (bản mới hơn) được ưu tiên
 const BUNDLED = path.join(ROOT, 'assets', 'logos');
+// Logo kèm sẵn đặt tên KHÔNG DẤU, tên gốc nằm trong names.json: tar.exe của Windows (libarchive 3.8.6+) bỏ qua file
+// tên tiếng Việt khi giải nén gói tự cập nhật (tests/assets-ten.test.mjs chặn file tên có dấu).
+const bundledNames = () => readJSON(path.join(BUNDLED, 'names.json'), {});
 
 export function products() {
   const seen = new Map();
   for (const d of [repoDir(), BUNDLED]) {
     if (!exists(d)) continue;
-    for (const f of fs.readdirSync(d)) {
+    const names = d === BUNDLED ? bundledNames() : {};
+    for (const onDisk of fs.readdirSync(d)) {
+      const f = names[onDisk] ?? onDisk;
       if (!/\.png$/i.test(f) || NOT_PRODUCT.test(f) || seen.has(f.toLowerCase())) continue;
       const base = f.replace(/\.png$/i, '');
-      seen.set(f.toLowerCase(), { name: RENAME[base] ?? base, file: f, path: path.join(d, f) });
+      seen.set(f.toLowerCase(), { name: RENAME[base] ?? base, file: f, path: path.join(d, onDisk) });
     }
   }
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));

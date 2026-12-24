@@ -325,6 +325,9 @@ const appFiles = [];
     else if (e.isFile()) appFiles.push(r2);
   }
 })(appDir);
+// tar.exe của Windows trên máy TW (libarchive 3.8.6+) bỏ qua file tên có dấu → gói tự cập nhật chỉ được có tên không dấu
+const coDau = appFiles.filter((f) => /[^\x20-\x7e]/.test(f));
+if (coDau.length) die(`Gói cập nhật có ${coDau.length} file tên có dấu (đổi sang không dấu): ${coDau.slice(0, 5).join(', ')}`);
 appFiles.push('.app-files.txt');
 fs.writeFileSync(path.join(appDir, '.app-files.txt'), `${appFiles.sort().join('\n')}\n`);
 const lock = lockHash(path.join(appDir, 'package-lock.json'));
