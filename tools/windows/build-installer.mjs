@@ -299,8 +299,22 @@ let vcRedist = null;
 }
 const assets = assetsDir();
 if (fs.existsSync(path.join(assets, 'repo'))) {
-  fs.cpSync(assets, path.join(STAGE, 'data', 'assets'), { recursive: true });
-  log(`Kho logo/intro/outro: ${assets}`);
+  const out = path.join(STAGE, 'data', 'assets');
+  const tep = (s) => path.basename(s).toLowerCase() !== 'desktop.ini'; // Google Drive chèn vào thư mục đồng bộ
+  fs.cpSync(assets, out, { recursive: true, filter: (s) => tep(s) && path.basename(s) !== '.git' });
+  // .git của kho trên máy build có thể chỉ là tệp trỏ ra ngoài (git --separate-git-dir): máy TW không có đường dẫn đó,
+  // nên chép đúng thư mục git thật vào repo\.git để "Cập nhật kho logo" chạy được
+  const src = path.join(assets, 'repo');
+  if (fs.existsSync(path.join(src, '.git'))) {
+    const head = (d) => spawnSync('git', ['-C', d, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout?.trim();
+    const real = spawnSync('git', ['-C', src, 'rev-parse', '--absolute-git-dir'], { encoding: 'utf8' });
+    if (real.status !== 0) die(`Không đọc được dữ liệu git của kho logo: ${real.stderr}`);
+    const dst = path.join(out, 'repo', '.git');
+    fs.cpSync(real.stdout.trim(), dst, { recursive: true, filter: tep });
+    spawnSync('git', ['config', '--file', path.join(dst, 'config'), '--unset', 'core.worktree']);
+    if (!head(src) || head(path.join(out, 'repo')) !== head(src)) die('Bản chép kho logo trong bộ cài không đọc được bằng git.');
+    log(`Kho logo/intro/outro: ${assets} (kèm dữ liệu git, commit ${head(src).slice(0, 7)})`);
+  } else log(`Kho logo/intro/outro: ${assets}`);
 } else log('Máy này chưa tải kho logo/intro/outro: bộ cài sẽ tải khi cài.');
 
 // 2. Remotion + thư viện npm, ffmpeg, VieNeu, model

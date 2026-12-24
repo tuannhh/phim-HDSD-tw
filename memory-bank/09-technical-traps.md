@@ -628,3 +628,9 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 **Nguyên nhân (suy ra, chưa tái hiện ở máy phát triển):** từ libarchive 3.8.6, bsdtar trên Windows bỏ qua tên UTF-8 không biểu diễn được trong bảng mã ANSI (github.com/libarchive/libarchive/issues/3063, thử trên zip). Gói app có 56 logo tên tiếng Việt. Bước giải nén do updater ĐANG CÀI trên máy TW chạy, nên chỉ sửa được ở nội dung gói.
 
 **Cách xử lý (2.1.3):** file đi kèm ứng dụng chỉ đặt tên không dấu; logo có bảng tên gốc `assets/logos/names.json` (`tools/assets.mjs` trả `file`/tên hiển thị tiếng Việt như cũ). Thêm logo mới: đặt tên không dấu và ghi vào `names.json`. `tests/assets-ten.test.mjs` và `build-installer.mjs` chặn file tên có dấu. Số bẫy tiếp từ #81.
+
+## 81. Tách dữ liệu git ra `D:\_git` làm bộ cài mất `.git` của kho logo
+
+**Triệu chứng:** bộ cài 2.1.3 đóng lần đầu nhỏ hơn bản trước 17 MB; `data/assets/repo/.git` trên máy build đã thành tệp `gitdir: D:/_git/…`, bộ cài chép nguyên tệp đó (máy TW không có đường dẫn này).
+
+**Cách xử lý:** `build-installer.mjs` chép thư mục git thật vào `repo\.git`, bỏ `desktop.ini`, và dừng nếu `git rev-parse HEAD` trên bản chép sai. Trước khi phát hành, so kích thước bộ cài với bản trước. Số bẫy tiếp từ #82.
