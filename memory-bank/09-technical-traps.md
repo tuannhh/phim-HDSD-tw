@@ -634,3 +634,11 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 **Triệu chứng:** bộ cài 2.1.3 đóng lần đầu nhỏ hơn bản trước 17 MB; `data/assets/repo/.git` trên máy build đã thành tệp `gitdir: D:/_git/…`, bộ cài chép nguyên tệp đó (máy TW không có đường dẫn này).
 
 **Cách xử lý:** `build-installer.mjs` chép thư mục git thật vào `repo\.git`, bỏ `desktop.ini`, và dừng nếu `git rev-parse HEAD` trên bản chép sai. Trước khi phát hành, so kích thước bộ cài với bản trước. Số bẫy tiếp từ #82.
+
+## 82. Chạy "ngay khi bật máy" (phiên ẩn): mọi cửa sổ ứng dụng mở ra đều không hiện
+
+**Triệu chứng:** bấm "Đăng nhập" Claude Code không thấy gì; AI quay đứng ở "Chờ TW đăng nhập phần mềm trong Chrome quay" mà không có Chrome. `Get-Process chrome | Group SessionId` thấy Chrome ở session 0.
+
+**Nguyên nhân:** tác vụ "Phim HDSD TW" kiểu S4U chạy máy chủ ở session 0, không có màn hình. Tiến trình con (cmd, Chrome, Explorer, hộp UAC) ở cùng session đó. `Win32_Process.Create` (WMI) cũng giữ nguyên session của người gọi, không dùng để thoát phiên được.
+
+**Cách xử lý (2.1.4):** `tools/desktop.mjs` tạo tác vụ tạm `LogonType Interactive` (không cần quyền quản trị), chạy một lần rồi xoá. Dấu hiệu phiên ẩn: `PHIM_BOOT=1`. **Thêm chỗ nào mở cửa sổ thì phải đi qua `openOnDesktop` khi `hidden()`.** Chưa ai đăng nhập Windows: Chrome vẫn mở ngầm (đọc giọng, quay lại theo kịch bản không cần người), chỗ cần người thì báo lỗi ngay. Chrome còn kẹt ở session 0 thì `launch()` đóng rồi mở lại. Tắt "Chạy khi bật máy" từ phiên ẩn: `quan-tri.ps1 -Elevate -Delay 3 -Vbs` (UAC trong phiên người dùng, máy chủ trả lời xong mới bị tắt, rồi mở lại kiểu khi đăng nhập). Số bẫy tiếp từ #83.

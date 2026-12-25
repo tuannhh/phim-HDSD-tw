@@ -128,6 +128,7 @@ export async function fetchSample(id, { log, signal, timeoutMs = 60e3 } = {}) {
 /** mở cửa sổ Chrome OneAI tại trang tạo voice để TW đăng nhập (không chờ) */
 export async function openLogin() {
   const r = await launch({ profile: oneaiProfile(), url: ONEAI_TTS_URL });
+  if (r.unseen) throw bad(r.unseen);
   if (r.reused) { // Chrome OneAI đang chạy: launch không mở gì thêm → đưa cửa sổ OneAI lên trước, không còn thì mở cửa sổ mới
     const st = (() => { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; } })();
     const list = await pages(r.port);

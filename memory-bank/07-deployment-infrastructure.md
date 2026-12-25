@@ -90,6 +90,7 @@
 | Khi bật máy | Task Scheduler "Phim HDSD TW", kiểu S4U (không lưu mật khẩu), trigger AtStartup. Tạo bằng `tools/windows/quan-tri.ps1` qua UAC | Bật nguồn máy, chưa cần đăng nhập |
 
 - `boot-tw.mjs` đọc `<CONF_DIR>/chay-nen.json` (root, log, env PATH), đặt `PHIM_AUTOSTART=1` và `PHIM_BOOT=1`, ghi log ra file riêng, rồi mở máy chủ ngay trong tiến trình đó (không qua cmd.exe, để Task Scheduler dừng hoặc chạy lại đúng tiến trình). Khi máy chủ lên, Telegram báo "máy đã sẵn sàng".
+- Máy chủ chạy kiểu này ở session 0: cửa sổ (đăng nhập Claude, Chrome, Explorer, UAC) phải mở qua `tools/desktop.mjs` (tác vụ tạm Interactive), nếu không người ngồi máy không thấy (bẫy #82).
 - Kill-regex chỉ khớp `tools/(web/app-server|boot-tw).mjs`, nên không đụng tới Xưởng phim (`server.mjs`/`boot.mjs`).
 
 ## Biến môi trường

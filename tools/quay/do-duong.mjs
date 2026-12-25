@@ -179,9 +179,12 @@ export async function untilLoggedIn(check, { timeoutMs = 15 * 60e3, interval = 2
 /** mở cửa sổ dò đường tại trang phần mềm; chưa đăng nhập thì chờ TW đăng nhập ngay trong cửa sổ đó. */
 export async function waitLogin({ profile, stateFile, url, log = () => {}, onWait = () => {}, signal, timeoutMs } = {}) {
   let cdp = null;
+  let unseen = ''; // cửa sổ Chrome đang ở phiên ẩn: chờ TW đăng nhập cũng vô ích → báo ngay
   const check = async () => {
     if (!cdp) { // cửa sổ dò đường (AI dùng lại qua stateFile) nhưng KHÔNG ép khung 1920×1080: TW đăng nhập ở cửa sổ bình thường
-      const { port } = await launch({ profile, url: 'about:blank' });
+      const chrome = await launch({ profile, url: 'about:blank' });
+      const { port } = chrome;
+      unseen = chrome.unseen;
       const st = (() => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } })();
       let tab = st.targetId ? (await pages(port)).find((p) => p.id === st.targetId) : null;
       if (!tab) {
@@ -196,6 +199,7 @@ export async function waitLogin({ profile, stateFile, url, log = () => {}, onWai
   };
   try {
     const r = await untilLoggedIn(check, { timeoutMs, signal, onWait: (info) => {
+      if (unseen) throw Object.assign(new Error(`Cần đăng nhập trong cửa sổ Chrome nhưng không hiện được cửa sổ. ${unseen}`), { status: 409 });
       log(`Phần mềm ${info.href ? `đang ở trang đăng nhập (${info.href.split('?')[0]})` : 'chưa mở được trang bắt đầu'}. Đăng nhập trong cửa sổ Chrome quay vừa mở (hồ sơ riêng của ứng dụng, khác Chrome thường ngày) — đăng nhập xong ứng dụng tự chạy tiếp.`);
       onWait(info);
     } });

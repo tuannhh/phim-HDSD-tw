@@ -9,6 +9,7 @@ import { run } from './lib.mjs';
 import { readConf, writeConf, projectsDir, dataDir } from './config.mjs';
 import * as usage from './usage.mjs';
 import { jobContext } from './jobs.mjs';
+import { hidden, openOnDesktop, NO_USER } from './desktop.mjs';
 
 const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 const ls = (d) => { try { return fs.readdirSync(d); } catch { return []; } };
@@ -99,7 +100,11 @@ export function authStatus({ fresh = false } = {}) {
 }
 
 /** dòng lệnh cmd.exe mở cửa sổ console riêng chạy `cmd`, giữ cửa sổ lại để người dùng đọc kết quả */
-export const loginLine = (cmd) => `/d /c start "Dang nhap Claude Code" cmd /k "${cmd} & echo. & echo Xong thi dong cua so nay, quay lai trang TW Film Agent va bam Kiem tra lai."`;
+const AFTER_LOGIN = 'echo. & echo Xong thi dong cua so nay, quay lai trang TW Film Agent va bam Kiem tra lai.';
+export const loginLine = (cmd) => `/d /c start "Dang nhap Claude Code" cmd /k "${cmd} & ${AFTER_LOGIN}"`;
+/** đối số cho cmd.exe khi mở cửa sổ đăng nhập từ máy chủ ở phiên ẩn (PATH của phiên người dùng có thể khác → dùng đường dẫn đầy đủ).
+ *  cmd /k bỏ đúng cặp ngoặc kép ngoài cùng, giữ ngoặc quanh đường dẫn. */
+export const desktopLoginArgs = (bin) => `/d /k "title Dang nhap Claude Code & ${/\.[cm]?js$/i.test(bin) ? `"${process.execPath}" ` : ''}"${bin}" auth login & ${AFTER_LOGIN}"`;
 
 // Mở cửa sổ đăng nhập Claude Code cho người ngồi tại máy (trình duyệt mở trang đăng nhập Anthropic).
 // Chạy trong cửa sổ console riêng vì quy trình đăng nhập có thể cần dán mã.
@@ -107,6 +112,12 @@ export function openLogin() {
   const bin = BIN();
   if (!bin) throw Object.assign(new Error('Máy chưa cài Claude Code. Bấm "Cài Claude Code" ở trang đăng nhập của ứng dụng.'), { status: 409 });
   cache = { at: 0, v: null };
+  if (hidden()) {
+    return openOnDesktop(process.env.ComSpec || 'cmd.exe', desktopLoginArgs(bin)).then((ok) => {
+      if (!ok) throw Object.assign(new Error(NO_USER), { status: 409 });
+      return { opened: true };
+    });
+  }
   if (IS_WIN) {
     // Tự ghép dòng lệnh (windowsVerbatimArguments): để Node tự thêm ngoặc kép thì tiêu đề "Dang nhap Claude Code" bị bọc
     // thành \"...\" — lệnh start tách sai và chạy chữ "nhap" ("Windows cannot find 'nhap'", bẫy #24)

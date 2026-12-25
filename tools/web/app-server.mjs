@@ -43,6 +43,7 @@ import * as voiceSample from '../voice-sample.mjs';
 import * as dictionary from '../dictionary.mjs';
 import * as quayStep from '../steps/quay.mjs';
 import * as capacity from '../capacity.mjs';
+import { hidden, openOnDesktop, NO_USER } from '../desktop.mjs';
 import * as telegram from './telegram.mjs';
 import * as autostart from '../autostart.mjs';
 import * as updater from '../updater.mjs';
@@ -463,11 +464,13 @@ on('GET', '/api/films/:slug/file', (req, q, m, res) => {
   serveFile(req, res, f, { download: q.get('dl') === '1' });
   return undefined;
 });
-on('POST', '/api/films/:slug/reveal', (req, q, m) => {
+on('POST', '/api/films/:slug/reveal', async (req, q, m) => {
   const st = films.getStatus(m.slug);
   const f = st.output && exists(st.output) ? st.output : null;
   if (!f) throw new HttpError(404, 'Chưa có phim thành phẩm.');
-  if (IS_WIN) spawn('explorer.exe', [`/select,${f}`], { detached: true, stdio: 'ignore' }).unref();
+  if (hidden()) {
+    if (!(await openOnDesktop('explorer.exe', `/select,"${f}"`))) throw new HttpError(409, NO_USER);
+  } else if (IS_WIN) spawn('explorer.exe', [`/select,${f}`], { detached: true, stdio: 'ignore' }).unref();
   else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [path.dirname(f)], { detached: true, stdio: 'ignore' }).unref();
   return { ok: true };
 });

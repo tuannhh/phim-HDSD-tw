@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { IS_WIN, isMain, which } from './platform.mjs';
 import { CONF_DIR, PORT } from './config.mjs';
 import { ID } from './channel.mjs';
+import { hidden, openOnDesktop, commandLine, NO_USER } from './desktop.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // tên mục tự mở theo kênh (tools/channel.mjs): bản chính thức giữ tên cũ, bản Beta có tên riêng để hai bản chạy song song
@@ -85,7 +86,7 @@ function elevate(action, extra = {}) {
       if (code === 0) return ok();
       let why = '';
       try { why = fs.readFileSync(log, 'utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/)[0]; } catch { /* không có nhật ký */ }
-      no(new Error(code === 1223 ? 'Chưa được cấp quyền quản trị — Windows hỏi (UAC) thì bấm "Yes".' : `Không làm được với quyền quản trị: ${why || `mã ${code}`}`));
+      no(new Error(code === 1223 ? uacDenied : `Không làm được với quyền quản trị: ${why || `mã ${code}`}`));
     });
   });
 }
@@ -103,8 +104,32 @@ export async function bootEnable() {
   await elevate('boot-on', { User: `${process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\` : ''}${process.env.USERNAME ?? os.userInfo().username}`, Node: process.execPath, Script: path.join(ROOT, 'tools/boot-tw.mjs'), Conf: CONF_DIR, Root: ROOT, Task: TASK, Port: PORT });
   return { ...status(), boot: bootStatus() };
 }
+const uacDenied = 'Chưa được cấp quyền quản trị — Windows hỏi (UAC) thì bấm "Yes".';
+// Máy chủ ở phiên ẩn (chạy từ lúc bật máy): hộp hỏi quyền không hiện được và gỡ tác vụ là tắt chính máy chủ này.
+// → chạy quan-tri.ps1 trong phiên người đang đăng nhập: hỏi quyền, gỡ tác vụ, rồi mở lại ứng dụng kiểu "khi đăng nhập".
+async function bootDisableHidden() {
+  if (!status().on) enable(); // mục mở khi đăng nhập: để ứng dụng còn chỗ mở lại (và tự mở ở lần đăng nhập sau)
+  const log = path.join(CONF_DIR, 'quan-tri.log');
+  fs.mkdirSync(CONF_DIR, { recursive: true });
+  fs.rmSync(log, { force: true });
+  const args = commandLine(['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ADMIN_PS1, '-Action', 'boot-off', '-Task', TASK, '-Conf', CONF_DIR,
+    '-Port', PORT, '-Log', log, '-Elevate', '-Delay', '3', '-Vbs', STARTUP_VBS]);
+  if (!(await openOnDesktop('powershell.exe', args))) throw new Error(NO_USER);
+  for (let i = 0; i < 360; i++) { // tối đa 3 phút chờ người dùng bấm Yes
+    await new Promise((r) => setTimeout(r, 500));
+    let first = '';
+    try { first = fs.readFileSync(log, 'utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/)[0]; } catch { /* chưa ghi */ }
+    if (!first) continue;
+    if (first === 'CANCEL') throw new Error(uacDenied);
+    if (first !== 'ok') throw new Error(`Không làm được với quyền quản trị: ${first}`);
+    fs.rmSync(BOOT_CONF, { force: true });
+    return { ...status(), boot: { ...bootStatus(), on: false } }; // quan-tri.ps1 chờ vài giây rồi mới tắt máy chủ
+  }
+  throw new Error('Chờ quyền quản trị quá lâu. Nếu có biểu tượng khiên nhấp nháy dưới thanh tác vụ thì bấm vào đó rồi chọn "Yes", hoặc thử lại.');
+}
 export async function bootDisable() {
   if (!IS_WIN) return status();
+  if (hidden()) return bootDisableHidden();
   await elevate('boot-off', { Task: TASK, Conf: CONF_DIR });
   fs.rmSync(BOOT_CONF, { force: true });
   return { ...status(), boot: bootStatus() };

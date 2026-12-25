@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { IS_WIN } from '../platform.mjs';
+import { hidden, hasDesktop, listenerHidden, openOnDesktop, commandLine, NO_USER } from '../desktop.mjs';
 
 /** Chrome trước, không có thì Edge (máy Windows nào cũng có Edge). PHIM_CHROME ghi đè. */
 export function findBrowser() {
@@ -55,10 +56,26 @@ export function keepSession(profile) {
   return true;
 }
 
-/** mở Chrome với hồ sơ riêng (đang mở thì dùng lại), trả cổng CDP */
+/** đóng hẳn Chrome của một hồ sơ (qua CDP) rồi chờ nó nhả cổng */
+async function quit(profile, port) {
+  try {
+    const b = await connect((await version(port)).webSocketDebuggerUrl);
+    b.send('Browser.close').catch(() => {});
+  } catch { /* đã đóng */ }
+  for (let i = 0; i < 40 && (await running(profile)); i++) await new Promise((r) => setTimeout(r, 250));
+  await new Promise((r) => setTimeout(r, 1000)); // chờ Chrome nhả khoá hồ sơ
+}
+
+/** mở Chrome với hồ sơ riêng (đang mở thì dùng lại), trả { port, reused, unseen }.
+ *  unseen khác rỗng = máy chủ ở phiên ẩn và không đưa được cửa sổ lên màn hình (vẫn chạy ngầm được việc không cần người). */
 export async function launch({ profile, url = 'about:blank' }) {
-  const have = await running(profile);
-  if (have) return { port: have, reused: true };
+  let have = await running(profile);
+  let unseen = '';
+  // Chrome còn mở ở phiên ẩn (bản cũ, hoặc mở lúc chưa ai đăng nhập): đóng để mở lại lên màn hình
+  if (have && hidden() && (await listenerHidden(have))) {
+    if (await hasDesktop()) { await quit(profile, have); have = null; } else unseen = NO_USER;
+  }
+  if (have) return { port: have, reused: true, unseen };
   fs.mkdirSync(profile, { recursive: true });
   try { keepSession(profile); } catch { /* không ghi được thì vẫn mở */ }
   fs.rmSync(portFile(profile), { force: true });
@@ -71,12 +88,18 @@ export async function launch({ profile, url = 'about:blank' }) {
     '--force-device-scale-factor=1', '--window-size=1600,960',
     url,
   ];
-  const ch = spawn(findBrowser(), args, { detached: true, stdio: 'ignore', windowsHide: false });
-  ch.unref();
+  let shown = false;
+  if (hidden()) {
+    try { shown = await openOnDesktop(findBrowser(), commandLine(args)); if (!shown) unseen = NO_USER; } catch (e) { unseen = e.message; }
+  }
+  if (!shown) {
+    const ch = spawn(findBrowser(), args, { detached: true, stdio: 'ignore', windowsHide: false });
+    ch.unref();
+  }
   for (let i = 0; i < 60; i++) {
     await new Promise((r) => setTimeout(r, 250));
     const port = await running(profile);
-    if (port) return { port, reused: false };
+    if (port) return { port, reused: false, unseen };
   }
   throw new Error('Chrome đã mở nhưng chưa bật cổng điều khiển (DevToolsActivePort). Đóng hết cửa sổ Chrome của hồ sơ quay rồi thử lại.');
 }

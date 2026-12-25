@@ -9,6 +9,7 @@
 //   3) các bước cũ chạy tiếp: nhận nguồn (lấy video vừa quay) → phân tích (kèm nhật ký thao tác) → giọng ‖ kế hoạch hình → render.
 // An toàn: không bấm nút gửi/xác nhận, không xoá dữ liệu, không nhập mật khẩu — gặp thì dừng, báo TW.
 import fs from 'node:fs';
+import { hidden } from '../desktop.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { P, readJSON, writeJSON, exists } from '../lib.mjs';
@@ -86,7 +87,8 @@ const hash = (f) => crypto.createHash('sha1').update(fs.readFileSync(f)).digest(
 export async function openLogin(url) {
   const at = /^https?:\/\//i.test(url ?? '') ? url : 'about:blank';
   const r = await launch({ profile: profileDir(), url: at });
-  if (r.reused) await showWindow(r.port, at); // Chrome quay đang chạy sẵn (cửa sổ bị che, thu nhỏ hoặc đã đóng)
+  if (r.unseen) throw bad(r.unseen, 'Cửa sổ Chrome quay chưa hiện được trên màn hình.');
+  if (r.reused || hidden()) await showWindow(r.port, at); // Chrome đang chạy sẵn, hoặc mở từ phiên ẩn nên có thể nằm sau cửa sổ khác
   return { opened: true, reused: !!r.reused };
 }
 
