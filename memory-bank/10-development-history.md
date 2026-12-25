@@ -286,3 +286,5 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 ## 25/12/2026 — Bản vá 2.1.4
 
 Máy bật "Chạy ngay khi bật máy" không thấy cửa sổ đăng nhập Claude và Chrome quay (bẫy #82). Thêm `tools/desktop.mjs` đưa cửa sổ sang phiên người đang đăng nhập Windows.
+
+Đã phát hành v2.1.4 (Latest, commit c00b8a0). Đã thử trong phiên ẩn thật: cửa sổ sang đúng màn hình, Chrome kẹt ngầm được mở lại, tự cập nhật 2.1.3 → 2.1.4 đạt. Chưa thử: bấm Yes ở hộp UAC khi tắt "Chạy khi bật máy".
