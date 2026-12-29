@@ -8,7 +8,7 @@ import { projectsDir, dataDir, settings } from './config.mjs';
 import { logoFor } from './assets.mjs';
 import * as voices from './voices.mjs';
 import { cleanMask } from './mask.mjs';
-import { KINDS, DEFAULT_KIND, kindOf } from './kinds.mjs';
+import { KINDS, DEFAULT_KIND, isScenes, kindOf } from './kinds.mjs';
 import { MODES as THUMB_MODES } from './thumb.mjs';
 import { parseLink } from './web/drive.mjs';
 import { MAX_SOURCES, sourcesOf, sourceKey } from './sources.mjs';
@@ -301,7 +301,7 @@ export async function resolveLogo(slug, log = () => {}) {
   if (f.logoUrl && exists(f.logoUrl)) return writeJSON(p.film, { ...f, logoPath: f.logoUrl, logoAuto: false });
   if (!f.logoPath || f.logoAuto || !exists(f.logoPath)) {
     const lg = logoFor(f.product);
-    if (!lg) log(`  ! Kho logo chưa có logo "${f.product}" — intro chỉ hiện tên sản phẩm. Có thể dán link logo trên form.`);
+    if (!lg && f.product) log(`  ! Kho logo chưa có logo "${f.product}"${isScenes(f) ? '' : ' — intro chỉ hiện tên sản phẩm'}. Có thể dán link logo trên form.`);
     return writeJSON(p.film, { ...f, logoPath: lg ?? null, logoAuto: !!lg });
   }
   return f;
