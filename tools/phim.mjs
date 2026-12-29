@@ -8,8 +8,8 @@
 //   node tools/phim.mjs <mã> make [--replan]     dựng cả phim (nhận nguồn → … → render → xuất bản)
 //   node tools/phim.mjs <mã> script [tw|help]    AI viết kịch bản (từ kịch bản TW hoặc trang help)
 //   node tools/phim.mjs <mã> voicefix            chỉ sinh lại lời/giọng đã đổi rồi render (giữ hình nếu được)
-//   node tools/phim.mjs <mã> fix "góp ý" [--kem anh.png] [--thay buoc2.mp4=D:\Quay\buoc2-moi.mp4]
-//                                                AI sửa theo góp ý rồi dựng lại (kèm ảnh / bản quay mới thay file quay cũ)
+//   node tools/phim.mjs <mã> fix "góp ý" [--kem anh.png] [--thay buoc2.mp4=D:\Quay\buoc2-moi.mp4] [--canh c18]
+//                                                AI sửa theo góp ý rồi dựng lại (kèm ảnh / bản quay mới thay file quay cũ; --canh: phim Sự kiện, PR chỉ sửa một cảnh)
 //   node tools/phim.mjs <mã> ban-dung | dung-ban <mã bản>   lịch sử bản dựng / dùng lại một bản cũ
 //   node tools/phim.mjs <mã> render              render lại (đổi tuỳ chọn hiển thị)
 //   node tools/phim.mjs <mã> publish drive|vimeo
@@ -115,7 +115,7 @@ export async function main(argv = process.argv.slice(2)) {
         stage(a.thay.slice(i + 1), a.thay.slice(0, i));
       }
       const attachments = attach.take(slug, picks, films.get(slug));
-      return void (await run(pipeline.aiFix(slug, rest.join(' '), { attachments })));
+      return void (await run(pipeline.aiFix(slug, rest.join(' '), { attachments, scene: typeof a.canh === 'string' ? a.canh : null })));
     }
     case 'ban-dung':
       for (const v of versions.list(slug)) log(`${v.current ? '*' : ' '} ${v.id}  bản ${String(v.n).padEnd(3)} ${v.label}${v.note ? ` — ${v.note.slice(0, 60)}` : ''}`);

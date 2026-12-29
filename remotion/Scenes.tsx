@@ -408,7 +408,7 @@ export const Scenes: React.FC<ScenesProps> = ({ tl, film, base }) => {
           const from = Math.round(s.start * fps), to = Math.round(s.end * fps);
           return <Sequence key={s.id} from={from} durationInFrames={Math.max(1, to - from + (i < shots.length - 1 && shots[i + 1].transition !== 'cut' ? Math.round(TRANS * fps) : 0))} name={s.id}><ShotView s={s} /></Sequence>;
         })}
-        {cur && film.dataTag !== false && cur.kind === 'man-hinh' && film.tag ? <Img src={url(film.tag.file)} style={{ position: 'absolute', bottom: 28, [film.tag.side]: 32, height: 46 }} /> : null}
+        {cur && film.dataTag !== false && cur.kind === 'man-hinh' && film.tag ? <Img src={url(film.tag.file)} style={{ position: 'absolute', bottom: 18, [film.tag.side]: 22, width: 150 }} /> : null}
         {cur && film.aiLabel && cur.kind.startsWith('ai-') ? <div style={{ position: 'absolute', left: 32, bottom: 28, fontFamily: FONT_BODY, fontSize: 20, fontWeight: 500, color: 'rgba(255,255,255,.8)', textShadow: '0 1px 6px rgba(0,0,0,.6)' }}>Hình ảnh do AI tạo</div> : null}
         {cap ? <div style={{ position: 'absolute', left: 200, right: 200, bottom: 54, textAlign: 'center' }}><span style={{ display: 'inline-block', background: 'rgba(8,15,40,.78)', color: '#fff', fontFamily: FONT_BODY, fontWeight: 600, fontSize: 36, lineHeight: 1.4, padding: '10px 26px', borderRadius: 12 }}>{cap}</span></div> : null}
         {tl.outro > 0 ? <Sequence from={body} name="outro"><AbsoluteFill><OffthreadVideo src={url('brand/outro.mp4')} muted style={{ width: '100%', height: '100%' }} /></AbsoluteFill><Audio src={url('brand/outro_audio.wav')} /></Sequence> : null}

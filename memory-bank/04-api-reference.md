@@ -81,7 +81,7 @@ Phim đang chờ duyệt mà bấm dựng giọng hoặc render thì máy chủ 
 
 ## CLI — `node tools/phim.mjs`
 
-`list`, `new [--kind hdsd\|tinh-nang\|su-kien\|pr]`, `assets`, và `<mã> make [--replan] | script [tw|help] | voicefix | fix "…" [--kem <file>]… [--thay <file quay cũ>=<file mới>]… | ban-dung | dung-ban <id> | render | publish drive|vimeo | ingest | analyze | voice | plan | timeline | check | stills … | frame t [x,y,w,h] | status`.
+`list`, `new [--kind hdsd\|tinh-nang\|su-kien\|pr]`, `assets`, và `<mã> make [--replan] | script [tw|help] | voicefix | fix "…" [--kem <file>]… [--thay <file quay cũ>=<file mới>]… [--canh <mã cảnh>] | ban-dung | dung-ban <id> | render | publish drive|vimeo | ingest | analyze | voice | plan | timeline | check | stills … | frame t [x,y,w,h] | status`.
 
 Khác: phim Sự kiện, PR: `<mã> duyet` (duyệt chốt đang chờ), `<mã> tu-lieu tl3 [x,y,w,h]` (xem tư liệu kèm lưới toạ độ), `<mã> stills c1a@2.4` (ảnh cảnh quay c1a ở giây 2,4); `node tools/doctor.mjs [--fix]`, `node tools/autostart.mjs status|on|off|boot-on|boot-off|restart`.
 
