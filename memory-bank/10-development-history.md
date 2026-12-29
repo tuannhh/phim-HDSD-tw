@@ -295,4 +295,7 @@ Máy bật "Chạy ngay khi bật máy" không thấy cửa sổ đăng nhập C
 - Làm mới: `tools/creative/`, `tools/gen/oneai-media.mjs`, `tools/web/figma.mjs`, `remotion/Scenes.tsx`, `skill/SANG-TAO.md`, tab Phân cảnh. Chi tiết ở mục 19 của 05, bẫy #83 và #84.
 - Khi chạy hai phim mẫu của TW mới thấy và đã thêm: lấy ảnh dán trong ô Excel làm tư liệu; tạo nhân vật chuẩn từ ảnh TW (`refs[].from`); đưa logo trong kho của các sản phẩm được nhắc tên vào tư liệu ("Amis_mail" khớp "AMIS Mail").
 - Đã chạy thật: một phim thử 17,5 giây đi trọn quy trình (ảnh, video, nhạc OneAI, giọng VieNeu, hai chốt duyệt).
+- Hai phim mẫu dựng từ kịch bản thật của TW, xong cả quy trình, chờ TW so với bản gốc. Phim Sự kiện: 1:40, 19 cảnh, 26 ảnh + 13 video, 196 credit; AI soát thấy 1 video hỏng, tự làm lại và đạt. Phim PR: 1:44, 19 cảnh, 9 ảnh + 3 video, 53 credit. Âm lượng cả hai −15 LUFS.
+- Sửa trong lúc làm phim mẫu: nhãn "Dữ liệu minh họa" vẽ quá nhỏ, nay đúng cỡ như phim tính năng (rộng 150 px); lệnh `fix` có `--canh <mã cảnh>`. Góp ý riêng một cảnh: đã kiểm chỉ cảnh đó đổi, lời đọc và các cảnh khác giữ nguyên.
+- TW cần đưa thêm: token Figma, logo MISA Agentwork, huy hiệu App Store/Google Play, mã QR, ảnh màn hình AMIS Mail thật (phim mẫu dựng lại màn hình bằng dữ liệu giả).
 - Chưa thử: link Figma thật (cần access token của TW; mới kiểm bằng máy chủ giả lập), AI quay phần mềm kết hợp trong phim Sự kiện/PR.
