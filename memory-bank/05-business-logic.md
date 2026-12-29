@@ -288,6 +288,9 @@ Hai loại phim `su-kien` và `pr` không bám bản quay màn hình mà dựng 
 - Quy định quảng cáo: PR chặn dựng, Sự kiện chỉ nhắc (`KINDS[kind].adRules`). Quét cả chữ trong khung điện thoại, danh sách, tin nhắn.
 - Góp ý một cảnh: `director.fix(slug, note, { scene })`. Góp ý cả phim: tab Góp ý cho AI như phim khác.
 
-**OneAI AI Studio (`gen/oneai-media.mjs`):** gọi API ngay trong trang của Chrome OneAI (cùng phiên đăng nhập với giọng đọc). Ảnh 2K 3 credit, video 1080p 2 credit/giây (3–10 giây, tối đa 6 ảnh mẫu), nhạc 4,2 credit. Video chỉ xong khi có người hỏi tiến độ (bẫy #83).
+- Mascot, nhân vật TW đã có ảnh thì không tự vẽ kiểu khác: `refs[].material` (ảnh sạch) hoặc `refs[].from` + `prompt` (nhân vật nằm trong ảnh có chữ, ứng dụng tạo ảnh chuẩn từ ảnh đó).
+- Logo trong kho được đưa vào tư liệu khi kịch bản nhắc tên (`logosIn`). Tên chung như "Công việc", "Chat" phải viết kèm "AMIS" mới tính.
+
+**OneAI AI Studio (`gen/oneai-media.mjs`):** gọi API ngay trong trang của Chrome OneAI (cùng phiên đăng nhập với giọng đọc). Ảnh 2K 3 credit, video 1080p 2 credit/giây (3–10 giây, tối đa 6 ảnh mẫu), nhạc 4,2 credit. Video chỉ xong khi có người hỏi tiến độ (bẫy #83). Ảnh chọn 2K nhưng máy chủ OneAI chỉ lưu bản 1344×756 (đã dò mọi đường tải, 29/12); video đúng 1080p. Vì vậy cảnh quan trọng nên dùng video, ảnh chỉ cho cảnh ngắn.
 
 **Figma (`web/figma.mjs`):** TW dán access token ở Thiết lập › Kết nối (quyền "File content: Read"). Link trỏ tới khung thì lấy khung đó; trỏ tới trang/section thì lấy mọi khung con, trái sang phải, tối đa `MAX_FRAMES`.

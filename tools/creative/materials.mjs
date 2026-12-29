@@ -54,12 +54,13 @@ export const linkKind = (u) => (figma.parseLink(u) ? 'figma' : drive.parseLink(u
 
 /** logo có tên xuất hiện nguyên từ trong đoạn chữ; tên dài trước ("MISA AMIS" thắng "AMIS"), tối đa 8 */
 export function logosIn(text, list) {
-  let t = ` ${String(text ?? '').normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  const t = ` ${String(text ?? '').normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
   const out = [];
   for (const g of [...list].map((x) => ({ ...x, say: x.name.normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/ Icon$/, '').trim() })).sort((a, b) => b.say.length - a.say.length)) {
     if (g.say.length < 3 || out.length >= 8) continue;
-    const same = t.includes(` ${g.say} `) || (g.say.includes(' ') && t.toLowerCase().includes(` ${g.say.toLowerCase()} `));
-    if (same) out.push(g);
+    // tên thương hiệu (AMIS, MISA, AVA, CRM…) nhắc là lấy; tên chung ("Công việc", "Chat") phải viết kèm "AMIS"
+    const brand = /amis|misa/i.test(g.say) ? t.toLowerCase().includes(` ${g.say.toLowerCase()} `) : /^\p{Lu}[\p{Lu}\d]{2,}/u.test(g.say) && t.includes(` ${g.say} `);
+    if (brand || t.toLowerCase().includes(` amis ${g.say.toLowerCase()} `)) out.push(g);
   }
   return out;
 }

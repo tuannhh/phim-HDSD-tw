@@ -80,6 +80,6 @@ test('Excel: lấy ảnh dán trong ô và link ẩn dưới chữ, chỉ ở sh
 });
 
 test('logo trong kho: nhận tên sản phẩm nhắc trong kịch bản, không bắt nhầm chữ thường', () => {
-  const kho = ['Amis_mail', 'MISA AMIS', 'MISA AMIS Icon', 'AVA', 'Kho', 'CRM'].map((name) => ({ name, file: `${name}.png` }));
-  assert.deepEqual(materials.logosIn('Mở AMIS Mail trên ứng dụng MISA AMIS, có AVA; hàng trong kho.', kho).map((x) => x.name).sort(), ['AVA', 'Amis_mail', 'MISA AMIS', 'MISA AMIS Icon']);
+  const kho = ['Amis_mail', 'MISA AMIS', 'MISA AMIS Icon', 'AVA', 'Kho', 'CRM', 'Công việc', 'Chấm công'].map((name) => ({ name, file: `${name}.png` }));
+  assert.deepEqual(materials.logosIn('Mở AMIS Mail trên ứng dụng MISA AMIS, có AVA, AMIS Chấm công; công việc trong kho.', kho).map((x) => x.name).sort(), ['AVA', 'Amis_mail', 'Chấm công', 'MISA AMIS', 'MISA AMIS Icon']);
 });
