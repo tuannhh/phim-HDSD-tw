@@ -108,6 +108,17 @@ async function single(main, p, { log, signal }) {
   return out;
 }
 
+/** video tư liệu của phim Sự kiện, PR: dùng thẳng nếu đã chuẩn, không thì chuyển H.264 30 fps ra `out` (tools/creative/materials.mjs) */
+export async function normalizeVideo(file, out, { log = () => {}, signal } = {}) {
+  const info = await streamInfo(file);
+  const r = rate(info.avg_frame_rate);
+  if (info.codec_name === 'h264' && info.pix_fmt === 'yuv420p' && Math.abs(rate(info.r_frame_rate) - r) < 0.5 && r <= 31) return file;
+  if (exists(out) && fs.statSync(out).mtimeMs >= fs.statSync(file).mtimeMs) return out;
+  log(`Chuyển "${path.basename(file)}" về H.264 30 fps…`);
+  await mustRun('ffmpeg', ['-v', 'error', '-stats', '-y', '-i', file, '-vf', 'fps=30,crop=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '60', '-pix_fmt', 'yuv420p', '-an', out], { onLine: ffLog(log), signal });
+  return out;
+}
+
 /** nhiều video (và/hoặc ảnh): ghép lần lượt thành một (khung theo video đầu, video khác cỡ thì thu vừa + viền đen;
  *  ảnh thành đoạn tĩnh IMAGE_SECONDS giây, viền trắng; nguồn bắt đầu bằng ảnh thì khung Full HD). Trả { path, parts } */
 async function join(list, p, { log, signal, names = [], frame = null }) {

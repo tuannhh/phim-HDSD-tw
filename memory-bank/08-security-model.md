@@ -22,6 +22,7 @@
 ## Mã bí mật
 
 - Token Telegram, Vimeo, Google OAuth lưu ở `CONF_DIR`, quyền 600 (`writeConf(..., { secret: true })`), nằm ngoài repo.
+- Token Figma lưu cùng cách ở `figma.json`.
 - Các API `status()` chỉ trả tên tài khoản và trạng thái, không bao giờ trả token về trình duyệt.
 - `.gitignore` loại `data/`, `output/`, `.env*`, `*.log`, `.claude/settings.local.json`.
 

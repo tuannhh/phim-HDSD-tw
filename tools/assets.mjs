@@ -40,10 +40,11 @@ export function products() {
 }
 /** đường dẫn logo theo tên sản phẩm (khớp không phân biệt hoa thường), null nếu kho không có */
 export function logoFor(name) {
-  const n = String(name ?? '').trim().toLowerCase();
+  const same = (s) => s.toLowerCase().replace(/[_\s]+/g, ' ').trim(); // kho có tên kiểu "Amis_mail"
+  const n = same(String(name ?? ''));
   if (!n) return null;
-  const p = products().find((x) => x.name.toLowerCase() === n || x.file.toLowerCase() === `${n}.png`)
-    ?? products().find((x) => n.endsWith(` ${x.name.toLowerCase()}`)); // "MISA AMIS CRM" → CRM.png
+  const p = products().find((x) => same(x.name) === n || x.file.toLowerCase() === `${n}.png`)
+    ?? products().find((x) => n.endsWith(` ${same(x.name)}`)); // "MISA AMIS CRM" → CRM.png
   return p ? p.path : null;
 }
 export const logoPath = (file) => {

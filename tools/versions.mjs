@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import { P, readJSON, writeJSON, exists, safeName } from './lib.mjs';
 import { settings } from './config.mjs';
 import * as films from './films.mjs';
+import { isScenes } from './kinds.mjs';
 import * as voices from './voices.mjs';
 import * as voiceUpload from './steps/voice-upload.mjs';
 
@@ -66,10 +67,11 @@ export function signature(slug) {
     voice,
     script: h(readJSON(p.script, { lines: [] }).lines),
     pronounce: h(f.pronounce ?? {}),
+    ...(isScenes(f) ? { scenes: h((readJSON(p.storyboard, null)?.scenes ?? null)), creative: h([f.creative?.music, f.creative?.aiLabel]) } : {}),
     options: h([o.dataTag, o.subtitles, o.music, o.musicVolume, o.backdrop, f.musicPath ?? null]),
   };
 }
-const SIG_LABEL = { voice: 'giọng đọc', script: 'lời thoại', pronounce: 'cách đọc riêng', options: 'tuỳ chọn hiển thị' };
+const SIG_LABEL = { voice: 'giọng đọc', script: 'lời thoại', pronounce: 'cách đọc riêng', options: 'tuỳ chọn hiển thị', scenes: 'bảng phân cảnh', creative: 'nhạc, nhãn' };
 
 /** phần đã lưu nhưng chưa có trong phim đang dùng. null = không biết (phim dựng trước 1.3.0) */
 export function pending(slug) {
@@ -78,6 +80,8 @@ export function pending(slug) {
   const now = signature(slug);
   const changed = Object.keys(SIG_LABEL).filter((k) => now[k] !== st.renderedWith[k]);
   if (!changed.length) return null;
+  // phim dựng theo bảng phân cảnh: đổi cảnh → chạy tiếp quy trình (chỉ tạo lại cảnh đã đổi); chỉ đổi lời/giọng → sinh lại tiếng
+  if (isScenes(films.get(slug))) return { changed, labels: changed.map((k) => SIG_LABEL[k]), action: changed.some((k) => ['scenes', 'creative'].includes(k)) ? 'make' : 'voice' };
   // thêm/bớt câu → kế hoạch hình không còn khớp lời thoại → phải để AI lập lại; còn lại chỉ cần sinh lại tiếng (+ render)
   const p = P(slug);
   const ids = (readJSON(p.script, { lines: [] }).lines ?? []).map((l) => l.id).join(',');

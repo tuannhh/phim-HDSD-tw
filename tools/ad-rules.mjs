@@ -50,8 +50,31 @@ export function scan(text) {
 /** kiểm các câu lời đọc [{ id, text }] → [{ id, text, issues }] (chỉ câu có vấn đề) */
 export const scanLines = (lines) => (lines ?? []).map((l) => ({ id: l.id, text: l.text, issues: scan(l.text) })).filter((l) => l.issues.length);
 
+// phim Sự kiện, PR: chữ nằm trong các lớp hình của bảng phân cảnh (tools/creative/scenes.mjs)
+/** mọi cảnh quay của bảng phân cảnh, kèm mã cảnh */
+export const allShots = (sb) => (sb?.scenes ?? []).flatMap((s) => (s.shots ?? []).map((x) => ({ ...x, scene: s.id })));
+/** duyệt mọi lớp hình, kể cả lớp con trong khung điện thoại, nhóm… */
+export function eachLayer(list, fn, at = '') {
+  for (const [i, l] of (list ?? []).entries()) { fn(l, `${at}${i}`); if (Array.isArray(l?.children)) eachLayer(l.children, fn, `${at}${i}.`); }
+}
+
+/** mọi chữ hiện trên hình (cho chốt quảng cáo): [{ id: "<cảnh quay>.<lớp>", text }] */
+export function screenTexts(sb) {
+  const out = [];
+  for (const s of allShots(sb)) {
+    eachLayer(s.layers, (l, at) => {
+      const t = [l.text, l.name, l.role, l.title, ...(l.messages ?? []).map((m) => m?.text), ...(l.items ?? []).flatMap((x) => (typeof x === 'string' ? [x] : [x?.title, x?.text])),
+        l.type === 'counter' ? `${l.prefix ?? ''}${l.to ?? ''}${l.suffix ?? ''}` : null,
+        l.type === 'svg' ? [...String(l.svg ?? '').matchAll(/<text[^>]*>([\s\S]*?)<\/text>/gi)].map((m) => m[1].replace(/<[^>]+>/g, ' ')).join(' · ') : null].filter((x) => typeof x === 'string' && x.trim());
+      if (t.length) out.push({ id: `${s.id}.${at}`, text: t.join(' · ') });
+    });
+  }
+  return out;
+}
+
 /** mọi chữ hiện trên hình của storyboard (thẻ chữ, nhãn bước, highlight) — chữ trên hình cũng là nội dung quảng cáo */
 export function storyboardTexts(sb) {
+  if (Array.isArray(sb?.scenes)) return screenTexts(sb);
   const out = [];
   const add = (where, t) => { if (typeof t === 'string' && t.trim()) out.push({ id: where, text: t }); };
   for (const [k, c] of Object.entries(sb?.cards ?? {})) {

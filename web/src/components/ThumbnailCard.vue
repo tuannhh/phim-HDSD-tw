@@ -10,6 +10,7 @@ import MInput from './mds/MInput.vue';
 import MTag from './mds/MTag.vue';
 import MUpload from './mds/MUpload.vue';
 import { useToast } from './mds/toast.js';
+import { kindOf } from '../../../tools/kinds.mjs';
 import { post, del, upload } from '../lib/api.js';
 
 const props = defineProps({
@@ -27,7 +28,7 @@ const pub = computed(() => props.detail?.publish ?? {});
 const pushed = computed(() => !!(pub.value.vimeo?.uri || pub.value.youtube?.id));
 const mode = computed(() => props.detail?.thumbMode ?? 'intro');
 // phim giới thiệu tính năng mới không có intro: "khung tiêu đề" là thẻ tiêu đề đầu phim (tools/thumb.mjs introAt)
-const titleText = computed(() => (props.detail?.film?.kind === 'tinh-nang' ? 'khung thẻ tiêu đề đầu phim' : 'khung tiêu đề ở intro'));
+const titleText = computed(() => (kindOf(props.detail?.film).scenes ? 'khung hình đầu phim' : props.detail?.film?.kind === 'tinh-nang' ? 'khung thẻ tiêu đề đầu phim' : 'khung tiêu đề ở intro'));
 const at = computed(() => props.detail?.film?.publish?.thumbAt ?? 0);
 const modeText = computed(() => ({
   intro: `${titleText.value[0].toUpperCase()}${titleText.value.slice(1)} (giây ${props.detail?.thumbIntroAt ?? 6}), tự chụp lại mỗi lần render.`,

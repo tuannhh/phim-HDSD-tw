@@ -11,7 +11,7 @@ import { ingest, gatherScripts, pathSourceFiles } from './steps/ingest.mjs';
 import { analyze } from './steps/analyze.mjs';
 import * as script from './steps/script.mjs';
 import { voice } from './steps/voice.mjs';
-import { plan, fix, check } from './steps/plan.mjs';
+import { plan, fix, check, attachNote, keepScope } from './steps/plan.mjs';
 import { build } from './steps/timeline.mjs';
 import { swapRecordings } from './steps/swap.mjs';
 import * as render from './steps/render.mjs';
@@ -24,7 +24,10 @@ import * as youtube from './web/youtube.mjs';
 import * as thumb from './thumb.mjs';
 import * as ai from './ai.mjs';
 import * as versions from './versions.mjs';
-import { kindOf, brandFor, publishTitles } from './kinds.mjs';
+import { kindOf, brandFor, publishTitles, isScenes } from './kinds.mjs';
+import * as director from './creative/director.mjs';
+import * as materials from './creative/materials.mjs';
+import * as gen from './creative/generate.mjs';
 import * as adRules from './ad-rules.mjs';
 import { assertClean } from './ad-gate.mjs';
 import * as quayStep from './steps/quay.mjs';
@@ -44,7 +47,7 @@ async function both(a, b, signal) {
 async function timeline(slug, { keepSlots = null, log = noop } = {}) {
   const film = films.get(slug);
   const brand = await assets.ensure(log);
-  const r = build(slug, { brand: brandFor(film, brand), src: film.video, keepSlots });
+  const r = isScenes(film) ? await director.buildTimeline(slug, { brand, keepSlots }) : build(slug, { brand: brandFor(film, brand), src: film.video, keepSlots });
   log(`Timeline: ${r.lines.length} câu, phim dài ${r.total.toFixed(1)} giây (${kindOf(film).intro ? 'cả intro/outro' : 'cả outro'}).`);
   return r;
 }
@@ -90,7 +93,7 @@ export async function describe(slug, { signal } = {}) {
   const lines = script.speakable(slug).map((l) => l.text).join(' ');
   if (!lines.trim()) throw new Error('phim chưa có kịch bản');
   const feature = kindOf(f).id === 'tinh-nang';
-  const text = await ai.ask(`Viết mô tả ngắn (2–4 câu, tiếng Việt, giọng trang trọng của MISA, không emoji, không hashtag) cho video ${feature ? 'giới thiệu tính năng mới' : 'hướng dẫn sử dụng'} "${f.title}"${f.product ? ` của phần mềm ${f.product}` : ' của phần mềm MISA'} để đăng Vimeo và YouTube.${feature ? ` Tuân thủ Luật Quảng cáo: nêu vấn đề tính năng giải quyết và lợi ích cho khách hàng; KHÔNG dùng từ tuyệt đối/phóng đại (${adRules.BANNED_LABELS.join(', ')}…), không đưa số liệu, tỷ lệ chưa có nguồn, không kêu gọi mua hàng.` : ''} Nội dung video: ${lines.slice(0, 3000)}\nChỉ trả về đoạn mô tả.`, { film: slug, signal });
+  const text = await ai.ask(`Viết mô tả ngắn (2–4 câu, tiếng Việt, giọng trang trọng của MISA, không emoji, không hashtag) cho video ${feature ? 'giới thiệu tính năng mới' : isScenes(f) ? kindOf(f).role.replace('phim ', '') : 'hướng dẫn sử dụng'} "${f.title}"${f.product ? ` của phần mềm ${f.product}` : ' của phần mềm MISA'} để đăng Vimeo và YouTube.${feature ? ` Tuân thủ Luật Quảng cáo: nêu vấn đề tính năng giải quyết và lợi ích cho khách hàng; KHÔNG dùng từ tuyệt đối/phóng đại (${adRules.BANNED_LABELS.join(', ')}…), không đưa số liệu, tỷ lệ chưa có nguồn, không kêu gọi mua hàng.` : ''} Nội dung video: ${lines.slice(0, 3000)}\nChỉ trả về đoạn mô tả.`, { film: slug, signal });
   return String(text).trim().slice(0, 5000);
 }
 
@@ -113,8 +116,75 @@ async function prepare(slug, { log, signal, step }) {
   await analyze(slug, { log, signal });
 }
 
+// ───────── phim Sự kiện, PR (Beta 29/12): dựng theo bảng phân cảnh, dừng ở hai chốt cho TW duyệt
+const GATE = {
+  storyboard: { hint: 'Xem bảng phân cảnh ở trang phim (tab Phân cảnh): sửa hoặc góp ý từng cảnh, đúng ý thì bấm "Duyệt phân cảnh". Chưa tạo ảnh, chưa tốn credit OneAI.', log: '⏸ Đã có bảng phân cảnh — chờ TW duyệt (trang phim › Phân cảnh).' },
+  images: { hint: 'Xem ảnh từng cảnh ở trang phim (tab Phân cảnh): cảnh nào chưa đẹp thì góp ý hoặc tạo lại, ổn thì bấm "Duyệt ảnh" để tạo video và dựng phim.', log: '⏸ Đã có ảnh từng cảnh — chờ TW duyệt (trang phim › Phân cảnh).' },
+};
+const hold = (slug, g, log) => { director.setState(slug, { edited: false }); films.setStatus(slug, { state: 'review', step: null, error: null, hint: GATE[g].hint }); log(GATE[g].log); return { review: true, gate: g }; };
+
+/** chạy tiếp phim theo cảnh từ trạng thái hiện tại tới chốt duyệt kế tiếp, hoặc tới khi render xong */
+async function advance(slug, { log, signal, step }, why = { action: 'make' }) {
+  if (director.gate(slug) === 'storyboard') return hold(slug, 'storyboard', log);
+  const film = films.get(slug);
+  assertClean(slug, { storyboard: false });
+  if (director.wantsQuay(film)) { // AI quay phần màn hình phần mềm sau khi phân cảnh đã chốt
+    await quayStep.quay(slug, { log, signal, step, part: director.quayPart(readJSON(P(slug).storyboard)) });
+    await materials.noteQuay(slug);
+  }
+  step('Sinh lời đọc + tạo ảnh từng cảnh (song song)');
+  const tag = (k) => (l) => log(`${k} ${l}`);
+  await both((s) => voice(slug, { log: tag('[giọng]'), signal: s }), (s) => gen.images(slug, { log: tag('[ảnh]'), signal: s }), signal);
+  step('AI dựng lớp hình');
+  const c = await director.compose(slug, { log, signal });
+  if (c.ran) await gen.images(slug, { log, signal }); // ảnh AI chê hỏng: tạo lại theo mô tả mới
+  if (gen.store(slug).music == null || film.creative?.music === 'oneai') { step('Nhạc nền'); await gen.music(slug, { log, signal }); }
+  if (director.gate(slug) === 'images') {
+    step('Dựng ảnh duyệt từng cảnh');
+    const tl = await timeline(slug, { log });
+    void tl;
+    const t = readJSON(P(slug).timeline);
+    await render.stills(slug, t.shots.map((x) => director.stillTime(t, x.id)), { log, scale: 0.5, dir: path.join(P(slug).dir, 'gen', 'duyet'), names: t.shots.map((x) => x.id) });
+    return hold(slug, 'images', log);
+  }
+  assertClean(slug);
+  step('Tạo video từng cảnh');
+  await director.videos(slug, { log, signal });
+  step('Dựng timeline');
+  await timeline(slug, { log });
+  const r = await finish(slug, { log, signal, step, why });
+  director.setState(slug, { edited: false });
+  await director.refreshStills(slug, films.getStatus(slug).file).catch((e) => log(`  ! Chưa cắt được ảnh từng cảnh (${e.message}).`));
+  return r;
+}
+
+const makeScenes = (slug, { replan = false } = {}) => wrap(slug, async (ctx) => {
+  const { log, signal, step } = ctx;
+  await assets.refresh(log);
+  await films.resolveLogo(slug, log);
+  await assets.ensure(log);
+  if (replan || !director.hasScenes(slug)) {
+    step('Gom tư liệu');
+    await materials.collect(slug, { log, signal });
+    step('AI lập bảng phân cảnh');
+    await director.storyboard(slug, { log, signal });
+  }
+  return advance(slug, ctx);
+});
+
+const fixScenes = (slug, note, { attachments = [], scene = null } = {}) => wrap(slug, async (ctx) => {
+  const { log, signal, step } = ctx;
+  if (!director.hasScenes(slug)) throw new Error('Phim chưa có bảng phân cảnh — bấm "Dựng phim" trước.');
+  await films.resolveLogo(slug, log);
+  if (!scene) { step('Gom tư liệu'); await materials.collect(slug, { log, signal }); } // TW có thể vừa bổ sung tư liệu
+  step(scene ? `AI sửa cảnh ${scene}` : 'AI sửa theo góp ý');
+  await director.fix(slug, note, { log, signal, attachments, attachNote: attachNote(attachments), scene, enforce: keepScope });
+  return advance(slug, ctx, { action: 'fix', note: scene ? `Cảnh ${scene}: ${note}` : note });
+});
+
 /** dựng cả phim. replan=true: AI lập lại kế hoạch hình dù đã có. */
-export const make = (slug, { replan = false } = {}) => wrap(slug, async ({ log, signal, step }) => {
+export const make = (slug, opts = {}) => (isScenes(films.get(slug)) ? makeScenes(slug, opts) : makeTutorial(slug, opts));
+const makeTutorial = (slug, { replan = false } = {}) => wrap(slug, async ({ log, signal, step }) => {
   const p = P(slug);
   // nguồn "Quay tự động" (Beta): lời đọc có trước → AI dò đường trên phần mềm theo lời đọc → máy quay → dựng như phim TW quay
   if (quayStep.isAuto(films.get(slug))) {
@@ -156,6 +226,7 @@ export const voiceFix = (slug) => wrap(slug, async ({ log, signal, step }) => {
   const keepSlots = Object.fromEntries(old.lines.map((l) => [l.id, l.end - l.start]));
   step('Sinh lại lời đọc (chỉ câu đã đổi)');
   await voice(slug, { log, signal });
+  if (isScenes(films.get(slug))) await director.videos(slug, { log, signal }); // lời dài hơn → có thể cần video dài hơn
   const c = await check(slug, { log: noop });
   if (!c.ok) throw new Error(`Kịch bản và kế hoạch hình không còn khớp (thêm/bớt câu?) — dùng "Sửa bằng AI".\n- ${c.errors.join('\n- ')}`);
   step('Dựng timeline');
@@ -170,7 +241,8 @@ export const voiceFix = (slug) => wrap(slug, async ({ log, signal, step }) => {
 
 /** sửa theo góp ý của TW bằng AI, rồi dựng lại */
 // attachments: file TW gửi kèm góp ý (attachments.take) — video có "replace" là bản quay mới thay cho file quay cũ
-export const aiFix = (slug, note, { action = 'fix', attachments = [] } = {}) => wrap(slug, async ({ log, signal, step }) => {
+export const aiFix = (slug, note, opts = {}) => (isScenes(films.get(slug)) ? fixScenes(slug, note, opts) : fixTutorial(slug, note, opts));
+const fixTutorial = (slug, note, { action = 'fix', attachments = [] } = {}) => wrap(slug, async ({ log, signal, step }) => {
   const p = P(slug);
   if (!exists(p.storyboard)) throw new Error('Phim chưa có kế hoạch hình — bấm "Dựng phim" trước.');
   const swaps = attachments.filter((a) => a.replace);

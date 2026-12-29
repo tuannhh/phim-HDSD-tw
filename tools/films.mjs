@@ -112,6 +112,17 @@ function clean(input, partial = false, kind = DEFAULT_KIND) {
   // phim tính năng mới: release note / mô tả tính năng TW dán vào để AI viết lời (steps/script.mjs)
   // Beta 22/12: yêu cầu/góp ý cho AI ngay khi tạo phim — AI áp dụng mỗi lần viết kịch bản, lập kế hoạch hình, quay, sửa phim
   if (has('aiNote')) o.aiNote = String(input.aiNote ?? '').replace(/\r\n/g, '\n').trim().slice(0, 20000);
+  // Beta 29/12 — phim Sự kiện, PR: phong cách, link tư liệu (Figma, Drive…), nhạc, trần credit OneAI
+  if (has('creative')) {
+    const x = K.scenes ? input.creative ?? {} : {};
+    o.creative = K.scenes ? {
+      style: K.styles.some((s) => s.id === x.style) ? x.style : K.styles[0].id,
+      links: String(x.links ?? '').replace(/\r\n/g, '\n').trim().slice(0, 20000),
+      music: ['oneai', 'file', 'none'].includes(x.music) ? x.music : 'oneai',
+      cap: Math.max(20, Math.min(20000, Math.round(+x.cap) || 1000)),
+      aiLabel: bool(x.aiLabel, false),
+    } : null;
+  }
   if (has('featureNote')) o.featureNote = K.id === 'tinh-nang' ? String(input.featureNote ?? '').slice(0, 20000) : '';
   if (has('logoUrl')) { o.logoUrl = str(input.logoUrl, 1000); if (o.logoUrl && !/^https?:\/\//i.test(o.logoUrl) && !path.isAbsolute(o.logoUrl)) throw bad('Logo: nhập link ảnh (https://…) hoặc đường dẫn file trên máy.'); }
   if (has('voice')) {
@@ -130,7 +141,7 @@ function clean(input, partial = false, kind = DEFAULT_KIND) {
     o.options = {
       dataTag: bool(x.dataTag, true),
       subtitles: ['none', 'srt', 'burn'].includes(x.subtitles) ? x.subtitles : 'none',
-      music: K.music ? bool(x.music, false) : false, // phim tính năng mới: không dùng nhạc nền
+      music: K.scenes ? (input.creative ? input.creative.music !== 'none' : bool(x.music, true)) : K.music ? bool(x.music, false) : false, // phim tính năng mới: không dùng nhạc nền
       musicVolume: Math.min(0.3, Math.max(0.02, +x.musicVolume || 0.08)),
       backdrop: BACKDROPS.includes(x.backdrop) ? x.backdrop : 'light',
       mask: cleanMask(x.mask, K.id),

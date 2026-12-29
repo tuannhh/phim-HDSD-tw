@@ -265,3 +265,29 @@ Người dùng: "luồng làm được tối đa 3 phim cùng lúc… căn cứ 
 - Người dùng chốt: chỉ cần biết 1 TW làm 1 phim hết bao lâu — tính **từ lúc đủ dữ liệu và bấm yêu cầu dựng** tới khi render xong, **không tính lúc TW duyệt**; kèm thời gian render. Tab "Phim" thêm cột "Thời gian làm phim (phút)", "Trong đó render (phút)", "Cấu hình máy" (CPU · luồng · RAM · GPU).
 - Đo ở `jobs.mjs`: mỗi việc dựng/sửa (`make, replan, voice, fix, render, remask`) tính từ `createdAt` (gồm chờ hàng đợi) tới `markRendered()` (lỗi giữa chừng thì tới lúc việc kết thúc); cộng mọi lần dựng/sửa của phim (`times.json`). Đẩy lên Drive/YouTube, "Sinh kịch bản", khoảng chờ giữa hai việc (TW duyệt bản quay, góp ý) không tính.
 - Cột tìm theo TÊN tiêu đề, chưa có thì thêm vào ô tiêu đề trống đầu tiên từ cột M — không đè cột quản lý tự thêm; bản 2.0.x chỉ ghi A:L. Không có số liệu thì giữ ô cũ.
+
+## 19. Phim Sự kiện và Phim PR: dựng theo bảng phân cảnh — `tools/creative/`, `tools/gen/` (nhánh Beta 29/12)
+
+Hai loại phim `su-kien` và `pr` không bám bản quay màn hình mà dựng từ bảng phân cảnh (`KINDS[kind].scenes = true`, hỏi bằng `isScenes(film)`). Hướng dẫn cho AI đạo diễn: `skill/SANG-TAO.md`.
+
+**Các bước của `pipeline.make`:**
+
+1. `creative/materials.mjs` gom tư liệu: ảnh/video tải lên, link Drive/Figma trong form và trong kịch bản, ảnh dán trong ô Excel (`xlsxImages`), link ẩn dưới chữ (`xlsxLinks`). Mỗi tư liệu có mã `tl1`, `tl2`…, ghi ở `source/tu-lieu/index.json`. Link không tải được thì ghi lỗi để TW thấy.
+2. AI (vai trò `canh`) đọc kịch bản và tư liệu, viết `storyboard.json`: cảnh, cảnh quay, nhân vật chuẩn, phần còn thiếu, câu hỏi cho TW.
+3. **Chốt 1 — duyệt bảng phân cảnh.** Phim ở trạng thái `review`. Chưa tốn credit OneAI.
+4. Đọc voice và tạo ảnh nhân vật chuẩn, ảnh từng cảnh. AI xem ảnh thật rồi đặt chữ, khung điện thoại, số liệu lên trên.
+5. **Chốt 2 — duyệt ảnh từng cảnh** (`gen/duyet/<cảnh>.jpg`, đã có chữ và đồ hoạ).
+6. Tạo video từ ảnh đã duyệt. AI (vai trò `soat`) xem khung hình của từng video, làm lại tối đa 2 lần nếu sai.
+7. Chia thời gian theo lời, thêm nhạc OneAI, render, chỉnh âm lượng, đăng như phim khác.
+
+**Quy tắc:**
+
+- Chữ, số, logo, màn hình phần mềm KHÔNG do AI tạo ảnh vẽ. Ứng dụng đặt lên trên bằng lớp hình (`remotion/Scenes.tsx`), vì AI vẽ chữ tiếng Việt sai.
+- Mỗi ảnh/video có khoá = băm của mô tả + nhân vật chuẩn + độ phân giải + lần làm lại. Sửa một cảnh thì chỉ cảnh đó tạo lại; sửa nhân vật chuẩn thì mọi cảnh dùng nhân vật đó tạo lại.
+- `film.creative.cap` là trần credit của phim. Trước mỗi lượt tạo, ứng dụng cộng số đã dùng với số sắp dùng; vượt thì dừng với mã `credit-cap`, cảnh đã tạo vẫn giữ.
+- Quy định quảng cáo: PR chặn dựng, Sự kiện chỉ nhắc (`KINDS[kind].adRules`). Quét cả chữ trong khung điện thoại, danh sách, tin nhắn.
+- Góp ý một cảnh: `director.fix(slug, note, { scene })`. Góp ý cả phim: tab Góp ý cho AI như phim khác.
+
+**OneAI AI Studio (`gen/oneai-media.mjs`):** gọi API ngay trong trang của Chrome OneAI (cùng phiên đăng nhập với giọng đọc). Ảnh 2K 3 credit, video 1080p 2 credit/giây (3–10 giây, tối đa 6 ảnh mẫu), nhạc 4,2 credit. Video chỉ xong khi có người hỏi tiến độ (bẫy #83).
+
+**Figma (`web/figma.mjs`):** TW dán access token ở Thiết lập › Kết nối (quyền "File content: Read"). Link trỏ tới khung thì lấy khung đó; trỏ tới trang/section thì lấy mọi khung con, trái sang phải, tối đa `MAX_FRAMES`.

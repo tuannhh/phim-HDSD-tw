@@ -37,11 +37,13 @@ import * as thumb from '../thumb.mjs';
 import * as versions from '../versions.mjs';
 import * as feedback from '../feedback.mjs';
 import * as attach from '../attachments.mjs';
-import { kindOf } from '../kinds.mjs';
+import { kindOf, isScenes } from '../kinds.mjs';
 import * as adGate from '../ad-gate.mjs';
 import * as voiceSample from '../voice-sample.mjs';
 import * as dictionary from '../dictionary.mjs';
 import * as quayStep from '../steps/quay.mjs';
+import * as director from '../creative/director.mjs';
+import * as figma from './figma.mjs';
 import * as capacity from '../capacity.mjs';
 import { hidden, openOnDesktop, NO_USER } from '../desktop.mjs';
 import * as telegram from './telegram.mjs';
@@ -146,6 +148,7 @@ function filmDetail(slug) {
     // Beta — quay tự động: trạng thái kịch bản thao tác / bản quay của AI
     quay: quayStep.isAuto(f) ? quayStep.info(slug) : null,
     hasStoryboard: exists(p.storyboard),
+    sceneGate: isScenes(f) ? director.gate(slug) : null, // 'storyboard' | 'images' = đang chờ TW duyệt chốt đó
     maskStale: planStep.maskStale(slug),
     scriptNotes: readJSON(path.join(p.dir, 'script-notes.json'), { notes: [] }).notes,
     planNotes: readJSON(path.join(p.dir, 'plan-notes.json'), { text: '' }).text,
@@ -188,8 +191,9 @@ function needClaude() {
 
 const PUBLISH_ACTIONS = ['drive', 'vimeo', 'youtube', 'thumb']; // việc xuất bản: không đổi trạng thái dựng của phim
 /** thêm việc của một phim vào hàng đợi */
-export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web', attachments = [] } = {}) {
+export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web', attachments = [], scene = null } = {}) {
   const f = films.get(slug);
+  const scenes = isScenes(f);
   const T = { make: 'Dựng phim', script: 'Sinh kịch bản', voice: 'Sửa lời/giọng', fix: 'Sửa theo góp ý', render: 'Render lại', remask: 'AI che lại thông tin theo lựa chọn mới', drive: 'Đẩy lên Google Drive', vimeo: 'Đẩy lên Vimeo', youtube: 'Đẩy lên YouTube', thumb: 'Cập nhật thumbnail', replan: 'AI lập lại kế hoạch hình + dựng' };
   if (!T[action]) throw new HttpError(400, 'Thao tác không hợp lệ.');
   if (['make', 'script', 'fix', 'replan', 'remask'].includes(action)) needClaude();
@@ -206,6 +210,9 @@ export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web', at
   // make/replan chưa xét chữ trên hình (AI lập kế hoạch hình phải tự sửa); fix/remask/script được chạy vì đó là cách sửa.
   const AD_GATE = { make: { storyboard: false }, replan: { storyboard: false }, voice: {}, render: {}, drive: { publish: true, what: 'đẩy lên Google Drive' }, vimeo: { publish: true, what: 'đẩy lên Vimeo' }, youtube: { publish: true, what: 'đẩy lên YouTube' } };
   if (AD_GATE[action]) adGate.assertClean(slug, AD_GATE[action]);
+  if (scenes && ['voice', 'render'].includes(action) && director.gate(slug)) action = 'make'; // còn chốt chưa duyệt: chạy tiếp tới chốt đó
+  if (scenes && ['script', 'remask'].includes(action)) throw new HttpError(400, 'Phim Sự kiện, PR lập lời đọc cùng bảng phân cảnh: bấm "Dựng phim".');
+  if (scenes && action === 'fix' && !director.hasScenes(slug)) throw new HttpError(409, 'Phim chưa có bảng phân cảnh — bấm "Dựng phim" trước.');
   if (action === 'fix' && attachments?.length && !exists(P(slug).storyboard)) throw new HttpError(409, 'Phim chưa có kế hoạch hình — bấm "Dựng phim" trước.');
   // file kèm góp ý: chuyển khỏi nháp ngay lúc xếp hàng (việc giữ đường dẫn của lần gửi này)
   const att = action === 'fix' ? attach.take(slug, attachments, f) : [];
@@ -213,10 +220,13 @@ export function runFilm(slug, action, { note = '', mode = 'auto', by = 'web', at
     if (quayStep.isAuto(f)) {
       if (!/^https?:\/\//i.test(f.appUrl ?? '')) throw new HttpError(400, 'Phim quay tự động: nhập link phần mềm (trang bắt đầu quay).');
       if (isMixed(f) && !autoSource(f).part) throw new HttpError(400, 'Phim vừa AI quay vừa dùng video có sẵn: ghi "AI quay phần nào" ở nguồn AI quay.');
+    } else if (scenes) { /* tư liệu không bắt buộc: AI tự nghĩ hình từ kịch bản, link, yêu cầu */
+      const has = f.scriptText?.trim() || f.scriptPath || f.aiNote?.trim() || f.creative?.links || f.sourcePath || exists(path.join(P(slug).source, 'upload')) || director.hasScenes(slug);
+      if (!has) throw new HttpError(400, 'Chưa có kịch bản hay tư liệu nào: dán kịch bản, tải file, thêm link hoặc ghi yêu cầu cho AI.');
     } else if (!f.sourcePath && !exists(path.join(P(slug).source, 'upload'))) throw new HttpError(400, 'Chưa có nguồn phim: nhập thư mục/link Drive chứa bản quay màn hình, hoặc tải video lên.');
   }
   const run = action === 'make' ? pipeline.make(slug) : action === 'replan' ? pipeline.make(slug, { replan: true }) : action === 'script' ? pipeline.genScript(slug, mode)
-    : action === 'voice' ? pipeline.voiceFix(slug) : action === 'fix' ? pipeline.aiFix(slug, note, { attachments: att }) : action === 'remask' ? pipeline.aiFix(slug, planStep.REMASK_NOTE, { action: 'remask' }) : action === 'render' ? pipeline.rerender(slug)
+    : action === 'voice' ? pipeline.voiceFix(slug) : action === 'fix' ? pipeline.aiFix(slug, note, { attachments: att, scene }) : action === 'remask' ? pipeline.aiFix(slug, planStep.REMASK_NOTE, { action: 'remask' }) : action === 'render' ? pipeline.rerender(slug)
       : action === 'drive' ? (ctx) => pipeline.publishDrive(slug, ctx) : action === 'youtube' ? (ctx) => pipeline.publishYoutube(slug, ctx)
         : action === 'thumb' ? (ctx) => pipeline.pushThumbnail(slug, ctx) : (ctx) => pipeline.publishVimeo(slug, ctx);
   const job = jobs.enqueue({ kind: action, slug, title: `${T[action]}: ${f.title}`, by, run });
@@ -241,7 +251,7 @@ on('POST', '/api/auth/install', () => {
 on('GET', '/api/meta', () => ({
   version: VERSION, channel: CHANNEL, appName: APP_NAME, products: assets.products().map(({ name, file }) => ({ name, file })), assets: assets.status(), voices: voices.all(), defaults: voices.defaults(), builtinDefaults: voices.DEFAULT_BY_GENDER,
   regions: voices.REGION_LABEL, sizes: films.SIZES, privacy: vimeo.PRIVACY_LABEL, ytPrivacy: youtube.PRIVACY_LABEL,
-  connections: { drive: drive.status().connected, vimeo: vimeo.status().connected, youtube: youtube.status().connected, telegram: telegram.status().linked },
+  connections: { figma: figma.status().connected, drive: drive.status().connected, vimeo: vimeo.status().connected, youtube: youtube.status().connected, telegram: telegram.status().linked },
   ytChannels: youtube.status().channels, ytDefault: youtube.status().channelId,
 }));
 
@@ -292,7 +302,13 @@ on('DELETE', '/api/films/:slug', (req, q, m) => {
   if (jobs.isRunning(m.slug)) throw new HttpError(409, 'Phim đang chạy việc — bấm Dừng trước.');
   return films.remove(m.slug);
 });
-on('PUT', '/api/films/:slug/script', async (req, q, m) => { const b = await body(req, 4 << 20); script.saveScript(m.slug, b.lines); if (b.pronounce) films.update(m.slug, { pronounce: b.pronounce }); return filmDetail(m.slug); });
+on('PUT', '/api/films/:slug/script', async (req, q, m) => {
+  const b = await body(req, 4 << 20);
+  if (isScenes(films.get(m.slug)) && director.hasScenes(m.slug)) { // mỗi câu là một cảnh: thêm/bỏ câu làm lệch bảng phân cảnh
+    const ids = (list) => (list ?? []).map((l) => l.id).join();
+    if (ids(b.lines) !== ids(readJSON(P(m.slug).script, { lines: [] }).lines)) throw new HttpError(400, 'Phim này mỗi câu là một cảnh: thêm hoặc bỏ câu bằng cách góp ý cho AI, hoặc xoá lời của cảnh ở tab Phân cảnh.');
+  }
+  script.saveScript(m.slug, b.lines); if (b.pronounce) films.update(m.slug, { pronounce: b.pronounce }); return filmDetail(m.slug); });
 // Beta — quay tự động: mở Chrome quay (hồ sơ riêng của ứng dụng) tại link phần mềm để TW đăng nhập; AI quay xong thì
 // "Quay lại" xoá kịch bản thao tác + bản quay để lần Dựng phim sau AI dò đường lại từ đầu
 on('POST', '/api/quay/login', async (req) => quayStep.openLogin((await body(req)).url));
@@ -334,6 +350,28 @@ on('POST', '/api/films/:slug/quay/redo', async (req, q, m) => {
   quayStep.redo(m.slug, b.note);
   return { job: runFilm(m.slug, 'make') };
 });
+// ───────── phim Sự kiện, PR: bảng phân cảnh, hai chốt duyệt, sửa từng cảnh (tools/creative/)
+const needScenes = (slug) => { const f = films.get(slug); if (!isScenes(f)) throw new HttpError(400, 'Chỉ phim Sự kiện, PR có bảng phân cảnh.'); return f; };
+on('GET', '/api/films/:slug/scenes', (req, q, m) => { needScenes(m.slug); return director.info(m.slug); });
+on('PUT', '/api/films/:slug/scenes/:id', async (req, q, m) => { needScenes(m.slug); const b = await body(req, 1 << 20); notBusy(m.slug); await director.editScene(m.slug, m.id, b); return director.info(m.slug); });
+on('POST', '/api/films/:slug/scenes/approve', async (req, q, m) => {
+  const b = await body(req);
+  needScenes(m.slug); notBusy(m.slug); needClaude();
+  adGate.assertClean(m.slug, { storyboard: b.gate === 'images' });
+  const r = director.approve(m.slug, b.gate);
+  return { ...r, job: runFilm(m.slug, 'make') };
+});
+on('POST', '/api/films/:slug/scenes/:id/fix', async (req, q, m) => {
+  const b = await body(req);
+  needScenes(m.slug); notBusy(m.slug);
+  if (!director.sceneIds(m.slug).includes(m.id)) throw new HttpError(404, 'Không thấy cảnh này trong bảng phân cảnh.');
+  return { job: runFilm(m.slug, 'fix', { note: b.note, scene: m.id }) };
+});
+on('GET', '/api/films/:slug/gen/:name', (req, q, m, res) => { needScenes(m.slug); serveFile(req, res, within(path.join(P(m.slug).dir, 'gen'), decodeURIComponent(m.name))); return undefined; });
+on('GET', '/api/films/:slug/gen/duyet/:name', (req, q, m, res) => { needScenes(m.slug); serveFile(req, res, within(path.join(P(m.slug).dir, 'gen', 'duyet'), decodeURIComponent(m.name))); return undefined; });
+on('GET', '/api/films/:slug/material/:id', (req, q, m, res) => { needScenes(m.slug); const f = director.materialFile(m.slug, m.id); if (!f) throw new HttpError(404, 'Không thấy tư liệu.'); serveFile(req, res, f); return undefined; });
+on('POST', '/api/figma/token', async (req) => figma.setToken((await body(req)).token));
+on('POST', '/api/figma/disconnect', () => figma.disconnect());
 on('POST', '/api/films/:slug/run', async (req, q, m) => { const b = await body(req); return runFilm(m.slug, b.action, { note: b.note, mode: b.mode, attachments: b.attachments }); });
 // ───────── file đính kèm khi góp ý cho AI: ảnh (mascot, logo…) hoặc bản quay màn hình mới thay cho file quay cũ
 on('POST', '/api/films/:slug/attach', async (req, q, m) => {
@@ -574,7 +612,7 @@ on('POST', '/api/voices/:id/sample', (req, q, m) => {
 on('GET', '/api/settings', async () => ({
   settings: settings(), hfHome: hfHome(), ai: ai.aiConfig(), roles: ai.ROLES, models: ai.MODELS, efforts: ai.EFFORTS,
   machine: await machineInfo(), vieneu: { python: VIENEU_PY(), ok: !!VIENEU_PY() && exists(VIENEU_PY()) },
-  drive: drive.status(), vimeo: vimeo.status(), youtube: youtube.status(), telegram: telegram.status(),
+  figma: figma.status(), drive: drive.status(), vimeo: vimeo.status(), youtube: youtube.status(), telegram: telegram.status(),
   autostart: { ...autostart.status(), boot: autostart.bootStatus() }, assets: assets.status(),
   tools: { ffmpeg: !!which('ffmpeg'), git: !!which('git'), claude: !!ai.BIN() },
   url: `http://localhost:${PORT}`,

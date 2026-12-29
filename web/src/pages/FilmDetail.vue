@@ -27,6 +27,7 @@ import VersionHistory from '../components/VersionHistory.vue';
 import FixAttachments from '../components/FixAttachments.vue';
 import FeedbackHistory from '../components/FeedbackHistory.vue';
 import QuayReview from '../components/QuayReview.vue';
+import SceneBoard from '../components/SceneBoard.vue';
 import MRadioGroup from '../components/mds/MRadioGroup.vue';
 import { stopSample } from '../lib/sample.js';
 import { kindOf, publishTitles } from '../../../tools/kinds.mjs';
@@ -39,12 +40,13 @@ const toast = useToast();
 const d = ref(null);
 const loading = ref(true);
 const tab = ref(props.tab || 'film');
-const tabs = [
+const tabs = computed(() => [
   { key: 'film', label: 'Phim' },
+  ...(scenes.value ? [{ key: 'scenes', label: d.value?.sceneGate && !busy.value ? 'Phân cảnh (chờ duyệt)' : 'Phân cảnh' }] : []), // Beta 29/12: Sự kiện, PR
   { key: 'script', label: 'Kịch bản và giọng' },
   { key: 'fix', label: 'Góp ý cho AI' },
   { key: 'publish', label: 'Xuất bản' },
-];
+]);
 const bust = ref(Date.now());
 
 // tải lại khi một việc chạy xong: phần nào TW đang sửa dở (chưa lưu) thì giữ nguyên, không ghi đè
@@ -64,17 +66,20 @@ function setDetail(x, keep = {}) {
   if (!keep.voice) resetVoice();
   if (viewing.value && !(x.versions ?? []).some((v) => v.id === viewing.value && !v.current)) viewing.value = '';
 }
-onMounted(() => load());
+onMounted(() => load().then(() => { if (!props.tab && scenes.value && !st.value.hasVideo) tab.value = 'scenes'; })); // phim theo phân cảnh chưa dựng xong: mở thẳng bảng phân cảnh
 watch(() => store.jobTick, () => load(true));
 
 const film = computed(() => d.value?.film);
 const kind = computed(() => kindOf(film.value));
 const feature = computed(() => kind.value.id === 'tinh-nang');
+const adStrict = computed(() => kind.value.adBlock === true);
+const scenes = computed(() => kind.value.scenes === true); // Sự kiện, PR: dựng theo bảng phân cảnh, hai chốt duyệt
+const board = ref(null);
 // phim tính năng mới: chỗ cần xem lại theo quy định quảng cáo — kiểm ngay trên chữ đang sửa (tools/ad-rules.mjs)
-const adOf = (text) => (feature.value ? adScan(text) : []);
+const adOf = (text) => (adStrict.value ? adScan(text) : []);
 // chữ trên hình (thẻ chữ, nhãn) do máy chủ kiểm từ storyboard; ghi chú AI cũ về từ quảng cáo bỏ đi vì danh sách này luôn mới
-const adRows = computed(() => (feature.value ? d.value?.adWarnings ?? [] : [])); // chỗ vi phạm → máy chủ từ chối dựng/đẩy lên
-const aiNotes = computed(() => (d.value?.scriptNotes ?? []).filter((n) => !feature.value || !n.startsWith('Từ ngữ quảng cáo — ')));
+const adRows = computed(() => (adStrict.value ? d.value?.adWarnings ?? [] : [])); // chỗ vi phạm → máy chủ từ chối dựng/đẩy lên
+const aiNotes = computed(() => (d.value?.scriptNotes ?? []).filter((n) => !adStrict.value || !n.startsWith('Từ ngữ quảng cáo — ')));
 const pubTitles = computed(() => (film.value ? publishTitles(film.value) : { vimeo: '', youtube: '' }));
 const st = computed(() => d.value?.status ?? {});
 // đường dẫn video kết thúc bằng "<tên phim>.mp4": nút tải của trình phát video / Lưu thành… đặt đúng tên phim (không ra "file")
@@ -116,8 +121,8 @@ async function run(action, extra = {}) {
   finally { running.value = ''; }
 }
 const moreItems = computed(() => [
-  { key: 'render', label: 'Render lại (giữ kế hoạch hình)', icon: 'refresh', disabled: !d.value?.hasStoryboard },
-  { key: 'replan', label: 'AI lập lại kế hoạch hình và dựng', icon: 'sparkles', disabled: !d.value?.hasStoryboard },
+  { key: 'render', label: scenes.value ? 'Render lại (giữ các cảnh)' : 'Render lại (giữ kế hoạch hình)', icon: 'refresh', disabled: !d.value?.hasStoryboard || !!d.value?.sceneGate },
+  { key: 'replan', label: scenes.value ? 'AI lập lại bảng phân cảnh' : 'AI lập lại kế hoạch hình và dựng', icon: 'sparkles', disabled: !d.value?.hasStoryboard },
   { key: 'reveal', label: 'Mở thư mục chứa phim', icon: 'folder-open', disabled: !st.value.output },
   { key: 'download', label: 'Tải file phim về', icon: 'download', disabled: !st.value.hasVideo },
   { key: 'sep', divider: true },
@@ -287,7 +292,7 @@ function savedUpload() { toast.success(`Đã lưu: phim dùng voice thu sẵn.${
 // phần đang sửa dở, chưa lưu (hỏi trước khi dựng, cảnh báo khi rời trang)
 const unsaved = computed(() => [
   voiceDirty.value && 'Giọng đọc', uploadPanel.value?.dirty && 'Điểm cắt voice thu sẵn',
-  linesDirty.value && 'Lời thoại', pronDirty.value && 'Cách đọc riêng',
+  linesDirty.value && 'Lời thoại', pronDirty.value && 'Cách đọc riêng', board.value?.dirty && 'Lời đọc ở tab Phân cảnh',
 ].filter(Boolean));
 const onLeave = (e) => { if (unsaved.value.length) { e.preventDefault(); e.returnValue = ''; } };
 onMounted(() => window.addEventListener('beforeunload', onLeave));
@@ -371,7 +376,7 @@ async function pushYoutube() {
       <div class="min-w-0">
         <h1 class="truncate text-[20px] font-semibold leading-7">{{ film?.title ?? '…' }}</h1>
       </div>
-      <MTag v-if="film" size="sm" :color="feature ? 'success' : 'brand'">{{ kind.label }}</MTag>
+      <MTag v-if="film" size="sm" :color="kind.color ?? 'brand'">{{ kind.label }}</MTag>
       <MTag v-if="film?.product" size="sm">{{ film.product }}</MTag>
       <MTag v-if="film" size="sm" :color="stateTag.color">{{ stateTag.label }}</MTag>
       <div class="ml-auto flex shrink-0 items-center gap-2">
@@ -379,9 +384,9 @@ async function pushYoutube() {
           <template #icon><MIcon name="pencil" :size="16" /></template>
           Sửa thông tin
         </MButton>
-        <MButton variant="primary" :loading="running === 'make'" :disabled="busy" @click="guarded('make')">
+        <MButton :variant="d?.sceneGate ? 'secondary' : 'primary'" :loading="running === 'make'" :disabled="busy" @click="guarded('make')">
           <template #icon><MIcon name="player-play" :size="16" /></template>
-          {{ st.state === 'done' ? 'Dựng lại' : 'Dựng phim' }}
+          {{ d?.sceneGate ? 'Chạy lại bước này' : st.state === 'done' ? 'Dựng lại' : 'Dựng phim' }}
         </MButton>
         <MDropdownMenu :items="moreItems" @select="onMore" />
       </div>
@@ -422,7 +427,7 @@ async function pushYoutube() {
               <MIcon name="alert-circle" :size="20" class="text-[var(--mds-danger)]" />
               <div class="min-w-0 flex-1">
                 <div class="font-semibold">Từ chối dựng phim: còn {{ adRows.length }} chỗ vi phạm quy định quảng cáo</div>
-                <p class="mt-1 text-[var(--mds-text-secondary)]">Phim giới thiệu tính năng phải tuân thủ Luật Quảng cáo: không dùng từ tuyệt đối, số liệu chưa có nguồn, lời kêu gọi mua hàng. Chỉ một chỗ vi phạm là ứng dụng không dựng phim, không đẩy lên Drive/Vimeo/YouTube. Sửa lời ở tab Kịch bản và giọng, tên phim ở Sửa thông tin, tiêu đề/mô tả ở tab Xuất bản. Chữ trên hình do AI đặt: bấm Dựng phim là AI lập lại kế hoạch hình và bắt buộc sửa, hoặc góp ý cho AI sửa.</p>
+                <p class="mt-1 text-[var(--mds-text-secondary)]">Phim {{ kind.label }} phải tuân thủ Luật Quảng cáo: không dùng từ tuyệt đối, số liệu chưa có nguồn, lời kêu gọi mua hàng. Chỉ một chỗ vi phạm là ứng dụng không dựng phim, không đẩy lên Drive/Vimeo/YouTube. Sửa lời ở tab Kịch bản và giọng, tên phim ở Sửa thông tin, tiêu đề/mô tả ở tab Xuất bản. Chữ trên hình do AI đặt: bấm Dựng phim là AI lập lại kế hoạch hình và bắt buộc sửa, hoặc góp ý cho AI sửa.</p>
                 <ul class="mt-2 list-disc pl-5">
                   <li v-for="r in adRows" :key="r.id + r.text">
                     <b>{{ r.where }}:</b>
@@ -471,7 +476,7 @@ async function pushYoutube() {
                   <video :key="`${bust}-${viewing}`" :src="playerUrl" controls preload="metadata" class="aspect-video w-full" />
                 </div>
                 <div v-else class="p-10">
-                  <MEmptyState type="initial" :title="busy ? 'Đang dựng phim…' : 'Chưa có phim thành phẩm'" :description="busy ? 'Theo dõi tiến độ ở dải dưới cùng màn hình. Có thể tắt trang, việc vẫn chạy.' : 'Bấm Dựng phim: ứng dụng nhận nguồn, xem video, viết/tách lời thoại, sinh giọng, lập kế hoạch hình và render.'" />
+                  <MEmptyState type="initial" :title="busy ? 'Đang dựng phim…' : 'Chưa có phim thành phẩm'" :description="busy ? 'Theo dõi tiến độ ở dải dưới cùng màn hình. Có thể tắt trang, việc vẫn chạy.' : d.sceneGate ? 'Phim đang chờ bạn duyệt ở tab Phân cảnh.' : scenes ? 'Bấm Dựng phim: AI lập bảng phân cảnh cho bạn duyệt, rồi tạo ảnh, video và dựng phim.' : 'Bấm Dựng phim: ứng dụng nhận nguồn, xem video, viết/tách lời thoại, sinh giọng, lập kế hoạch hình và render.'" />
                 </div>
               </section>
               <section class="mds-card flex flex-col gap-3 p-4">
@@ -524,6 +529,9 @@ async function pushYoutube() {
             </section>
           </template>
 
+          <!-- ═════ PHÂN CẢNH (Sự kiện, PR) -->
+          <SceneBoard v-else-if="tab === 'scenes'" ref="board" :slug="slug" :busy="busy" :bust="bust" @changed="load(true)" />
+
           <!-- ═════ KỊCH BẢN VÀ GIỌNG -->
           <template v-else-if="tab === 'script'">
             <section class="mds-card p-4">
@@ -568,7 +576,7 @@ async function pushYoutube() {
                   <p class="text-[var(--mds-text-secondary)]">Sửa chữ từng câu; "Cách đọc" dùng khi giọng đọc sai một từ trong riêng câu đó.</p>
                 </div>
                 <div class="flex shrink-0 items-center gap-2">
-                  <MButton variant="ai" :disabled="busy || linesDirty" :loading="running === 'script'" @click="genScript(film.helpUrl || (feature && film.featureNote) ? 'help' : 'auto')">
+                  <MButton v-if="!scenes" variant="ai" :disabled="busy || linesDirty" :loading="running === 'script'" @click="genScript(film.helpUrl || (feature && film.featureNote) ? 'help' : 'auto')">
                     <template #icon><MIcon name="sparkles" :size="16" /></template>
                     {{ draft.length ? 'AI viết lại kịch bản' : 'AI viết kịch bản' }}
                   </MButton>
@@ -586,7 +594,7 @@ async function pushYoutube() {
                 <span>{{ dirtyLines ? `${dirtyLines} câu đã sửa chưa lưu: bấm Lưu ngay dưới câu đó, hoặc Lưu tất cả.` : 'Đã xoá câu, chưa lưu: bấm Lưu tất cả.' }}{{ structural ? ' Đã thêm/bớt câu: sau khi lưu, AI cần lập lại kế hoạch hình cho khớp.' : '' }}</span>
               </div>
 
-              <MEmptyState v-if="!draft.length" type="initial" title="Chưa có kịch bản" description="Bấm AI viết kịch bản (dùng kịch bản TW đã dán/tải lên, trang help và video), hoặc bấm Dựng phim để làm cả quy trình." />
+              <MEmptyState v-if="!draft.length" type="initial" title="Chưa có kịch bản" :description="scenes ? 'Lời đọc có cùng lúc với bảng phân cảnh: bấm Dựng phim.' : 'Bấm AI viết kịch bản (dùng kịch bản TW đã dán/tải lên, trang help và video), hoặc bấm Dựng phim để làm cả quy trình.'" />
 
               <div v-else class="flex flex-col">
                 <div v-for="(l, i) in draft" :key="l.id" class="group flex gap-3 border-t border-[var(--mds-border-light)] py-3 first:border-t-0" :class="lineDirty(l) && 'line-dirty'">
@@ -618,8 +626,8 @@ async function pushYoutube() {
                     <MTooltip :content="l.duration ? `Nghe câu này (${l.duration.toFixed(1)} giây)` : 'Chưa có lời đọc'">
                       <MButton variant="icon" :disabled="!l.duration" :aria-label="`Nghe câu ${l.id}`" @click="playLine(l)"><MIcon :name="playing === l.id ? 'player-pause' : 'player-play'" :size="16" /></MButton>
                     </MTooltip>
-                    <MTooltip content="Thêm câu phía dưới"><MButton variant="icon" aria-label="Thêm câu" @click="addAfter(i)"><MIcon name="plus" :size="16" /></MButton></MTooltip>
-                    <MTooltip content="Xoá câu"><MButton variant="icon" aria-label="Xoá câu" @click="removeLine(i)"><MIcon name="trash" :size="16" /></MButton></MTooltip>
+                    <MTooltip v-if="!scenes" content="Thêm câu phía dưới"><MButton variant="icon" aria-label="Thêm câu" @click="addAfter(i)"><MIcon name="plus" :size="16" /></MButton></MTooltip>
+                    <MTooltip v-if="!scenes" content="Xoá câu"><MButton variant="icon" aria-label="Xoá câu" @click="removeLine(i)"><MIcon name="trash" :size="16" /></MButton></MTooltip>
                   </div>
                 </div>
               </div>
@@ -657,7 +665,8 @@ async function pushYoutube() {
           <template v-else-if="tab === 'fix'">
             <section class="mds-card p-4">
               <h2 class="text-[16px] font-semibold">Góp ý sửa phim</h2>
-              <p class="mb-3 text-[var(--mds-text-secondary)]">Viết như góp ý cho người dựng: "Câu s4 zoom to quá", "Che thêm email ở giây 1:12", "Đổi câu mở đầu thành …", "Hiện ảnh mascot đính kèm ở góc phải khi đọc câu s2". AI sửa kế hoạch hình/lời thoại rồi dựng lại; bản mới hiện ở tab Phim (bản cũ vẫn giữ trong danh sách bản đã dựng).</p>
+              <p v-if="scenes" class="mb-3 text-[var(--mds-text-secondary)]">Góp ý cho cả phim hoặc nhiều cảnh: "Cả phim tông ấm hơn", "Cảnh c4 và c5 đổi sang quay cận", "Dùng mascot đính kèm cho mọi cảnh có trợ lý". Chỉ một cảnh thì bấm "Góp ý cảnh này" ở tab Phân cảnh. Cảnh không nhắc tới được giữ nguyên.</p>
+              <p v-else class="mb-3 text-[var(--mds-text-secondary)]">Viết như góp ý cho người dựng: "Câu s4 zoom to quá", "Che thêm email ở giây 1:12", "Đổi câu mở đầu thành …", "Hiện ảnh mascot đính kèm ở góc phải khi đọc câu s2". AI sửa kế hoạch hình/lời thoại rồi dựng lại; bản mới hiện ở tab Phim (bản cũ vẫn giữ trong danh sách bản đã dựng).</p>
               <MTextarea id="fix-note" v-model="note" :rows="5" :maxlength="4000" placeholder="Nhập góp ý…" />
               <FixAttachments v-if="d.hasStoryboard" ref="attachBox" v-model="replaces" class="mt-3" :slug="slug" :detail="d" :busy="busy" @update:draft="(x) => { d.attachDraft = x; }" />
               <div class="mt-3 flex justify-end">

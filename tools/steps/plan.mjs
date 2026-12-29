@@ -14,13 +14,14 @@ import { estimate } from './voice.mjs';
 import { speakable } from './script.mjs';
 import { maskOf, maskKey, maskRules, legacyKey, isLegacy, maskDefault, cleanMask } from '../mask.mjs';
 import { resolveRel } from '../attachments.mjs';
-import { kindOf, brandFor } from '../kinds.mjs';
+import { kindOf, brandFor, isScenes } from '../kinds.mjs';
 import * as adRules from '../ad-rules.mjs';
 
 /** quy chuẩn AI theo loại phim: phim HDSD đọc skill/SKILL.md; phim tính năng mới đọc thêm skill/TINH-NANG.md (đè quy chuẩn HDSD) */
 export function skillsFor(film) {
   const k = kindOf(film);
   const base = rel(skillPath());
+  if (k.scenes) return `Đọc kỹ ${k.skill} trước (quy chuẩn ${k.role} + định dạng bảng phân cảnh + công cụ).`; // Sự kiện, PR: tools/creative/
   return k.skill === 'skill/SKILL.md'
     ? `Đọc kỹ ${base} trước (quy chuẩn TW + định dạng storyboard).`
     : `Đọc kỹ ${k.skill} trước (quy chuẩn ${k.role}: ĐÈ lên quy chuẩn HDSD), rồi ${base} (định dạng storyboard, công cụ, cách lập kế hoạch hình — phần nào ${k.skill} không nói khác thì theo ${base}).`;
@@ -33,6 +34,7 @@ const addDirs = () => (path.resolve(dataDir()).startsWith(path.resolve(ROOT)) ? 
 
 /** kiểm tra storyboard + dựng thử timeline. Trả { ok, errors, warnings, summary } — dùng cho AI (CLI) và pipeline. */
 export async function check(slug, { log = console.log } = {}) {
+  if (isScenes(readJSON(P(slug).film))) return (await import('../creative/director.mjs')).check(slug, { log }); // Sự kiện, PR: bảng phân cảnh
   const p = P(slug);
   const film = readJSON(p.film);
   if (!exists(p.storyboard)) return { ok: false, errors: ['Chưa có storyboard.json.'], warnings: [] };
@@ -113,6 +115,7 @@ const maskFile = (slug) => path.join(P(slug).dir, 'mask.json');
 function markMask(slug) { writeJSON(maskFile(slug), { key: maskKey(maskOf(readJSON(P(slug).film))), v: 2, at: new Date().toISOString() }); }
 /** true khi lựa chọn che trên form khác lựa chọn lúc AI đặt vùng che (phim cũ chưa ghi = lập theo mặc định "che mọi loại") */
 export function maskStale(slug) {
+  if (isScenes(readJSON(P(slug).film))) return false; // không có vùng che: màn hình do AI dựng lại, dữ liệu giả
   const p = P(slug);
   if (!exists(p.storyboard)) return false;
   const film = readJSON(p.film);
@@ -131,7 +134,7 @@ export function maskStale(slug) {
 export const REMASK_NOTE = 'TW đã đổi lựa chọn che thông tin. Rà lại TOÀN BỘ "blur" trong storyboard theo mục "Che thông tin" ở trên: bỏ vùng che của loại không còn chọn, thu vùng che email/số điện thoại/số tài khoản về đúng phần cần che, thêm vùng che còn thiếu cho loại mới chọn. Không sửa phần khác (lời, camera, highlight, thẻ chữ).';
 
 /** lời nhắn cho AI về file TW gửi kèm góp ý (ảnh để xem/chèn vào phim, video tham khảo); bản quay thay thế do swap.mjs mô tả riêng */
-function attachNote(attachments) {
+export function attachNote(attachments) {
   const imgs = attachments.filter((a) => a.kind === 'image');
   const refs = attachments.filter((a) => a.kind === 'video' && !a.replace);
   if (!imgs.length && !refs.length) return '';
@@ -147,7 +150,7 @@ function attachNote(attachments) {
 /** sau khi AI sửa: trả về như cũ mọi chỗ AI đổi ngoài các đường dẫn đã khai báo (tools/fix-scope.mjs).
  *  AI không khai báo đường dẫn nào → không trả lại (tránh mất cả phần đã sửa đúng), chỉ ghi nhật ký.
  *  Trả lại xong mà kế hoạch hình lỗi (các chỗ phụ thuộc nhau) → giữ nguyên bản AI. */
-async function keepScope(slug, stamp, res, log) {
+export async function keepScope(slug, stamp, res, log) {
   try {
     const paths = (res?.items ?? []).flatMap((it) => it.paths ?? []);
     const changed = fixScope.diff(slug) ?? [];

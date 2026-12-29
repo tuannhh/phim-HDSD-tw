@@ -100,13 +100,16 @@ export function cli(slug, sub, args) {
   return doDuong(sub, args, { profile: profileDir(), dir: q.dir, url: film.appUrl, actionsFile: q.actions, lineIds: lineIds(slug) });
 }
 
-function explorePrompt(slug, film, q) {
+function explorePrompt(slug, film, q, scenePart = '') {
   const cmd = `node tools/phim.mjs ${slug} quay`;
   const k = kindOf(film);
   const redoNote = exists(q.note) ? fs.readFileSync(q.note, 'utf8').trim() : '';
   // phim ghép nhiều nguồn: AI chỉ quay phần TW giao, các phần khác đã có video
   const list = sourcesOf(film);
-  const mixed = isMixed(film) ? `## Phim này ghép NHIỀU nguồn — bạn chỉ quay MỘT PHẦN
+  const mixed = scenePart ? `## Bạn chỉ quay các cảnh MÀN HÌNH PHẦN MỀM của phim
+Các cảnh khác do bước khác làm. Quay liền một mạch theo thứ tự, mỗi bước ghi "line" = mã cảnh (c1, c2…):
+${scenePart}${autoSource(film)?.part ? `\nTW dặn thêm: ${autoSource(film).part}` : ''}
+Dữ liệu nhập phải khớp câu chuyện trong lời đọc; dùng tên người, công ty giả.` : isMixed(film) ? `## Phim này ghép NHIỀU nguồn — bạn chỉ quay MỘT PHẦN
 Đoạn bạn quay đứng thứ ${list.findIndex((s) => s.type === 'auto') + 1} trong ${list.length} nguồn; các đoạn còn lại TW đã có video sẵn, KHÔNG thao tác lại.
 Phần bạn phải quay (TW ghi):
 ${autoSource(film).part || '(TW chưa ghi: quay những câu cần thao tác trên phần mềm, nêu rõ trong "notes" câu nào bạn bỏ)'}
@@ -151,14 +154,15 @@ ${redoNote ? `TW góp ý:\n${redoNote}` : 'TW không ghi góp ý cụ thể: xem
 }
 
 /** AI dò đường + ghi kịch bản thao tác (nếu chưa có), rồi quay. Video đã quay đúng kịch bản hiện tại thì dùng lại. */
-export async function quay(slug, { log = console.log, signal, step = () => {} } = {}) {
+// part: phim Sự kiện, PR — các cảnh "Màn hình phần mềm" trong bảng phân cảnh cần quay (tools/creative/director.mjs quayPart)
+export async function quay(slug, { log = console.log, signal, step = () => {}, part: scenePart = '' } = {}) {
   const film = readJSON(P(slug).film);
   if (!/^https?:\/\//i.test(film.appUrl ?? '')) throw bad('Phim quay tự động cần link phần mềm (trang bắt đầu quay).', 'Nhập "Link phần mềm" ở mục Nguồn phim.');
   if (!exists(P(slug).script)) throw new Error('Chưa có lời đọc (script.json) — bước viết kịch bản phải chạy trước.');
   const q = paths(slug);
   fs.mkdirSync(q.dir, { recursive: true });
   // TW đổi "AI quay phần nào" sau khi đã quay → dò lại theo phần mới (kịch bản thao tác cũ để tham khảo)
-  const part = isMixed(film) ? autoSource(film).part : '';
+  const part = scenePart || (isMixed(film) ? autoSource(film).part : '');
   const before = readJSON(q.state, {});
   if (exists(q.actions) && before.at && (before.part ?? '') !== part) { log('Phần AI quay đã đổi: dò đường lại.'); redo(slug, ''); }
   if (!exists(q.actions)) {
@@ -169,7 +173,7 @@ export async function quay(slug, { log = console.log, signal, step = () => {} } 
     if (login.waited) log('✓ Đã đăng nhập phần mềm.');
     step('AI dò đường trên phần mềm');
     log('AI thao tác thử trên phần mềm (cửa sổ Chrome quay) để viết kịch bản thao tác…');
-    const r = await runClaude(explorePrompt(slug, film, q), 'quay', { log, signal, film: slug, addDirs: path.resolve(dataDir()).startsWith(path.resolve(ROOT)) ? [] : [dataDir()] });
+    const r = await runClaude(explorePrompt(slug, film, q, scenePart), 'quay', { log, signal, film: slug, addDirs: path.resolve(dataDir()).startsWith(path.resolve(ROOT)) ? [] : [dataDir()] });
     await closeExplore({ profile: profileDir(), stateFile });
     if (/CHƯA ĐĂNG NHẬP/i.test(r.summary ?? '') && !exists(q.actions)) throw bad('Phần mềm trong Chrome quay chưa đăng nhập (hoặc đã hết phiên).', 'Bấm "Mở Chrome quay để đăng nhập" trên form phim, đăng nhập phần mềm, rồi bấm Dựng phim lại.');
     if (!exists(q.actions)) throw new Error('AI chưa ghi được kịch bản thao tác. Xem nhật ký rồi chạy lại.');

@@ -65,3 +65,42 @@ export function xlsxText(buf, { only = [] } = {}) {
   }
   return out.join('\n\n');
 }
+
+/** link gắn vào ô (chữ hiện một đằng, link một nẻo: "Video 1" → Drive) của các sheet; only như xlsxText */
+export function xlsxLinks(buf, { only = [] } = {}) {
+  const want = new Set(splitSheets(only).map(sheetKey));
+  const z = unzipSync(new Uint8Array(buf), { filter: (f) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/_rels\/[^/]+\.rels)$/.test(f.name) });
+  const out = new Set();
+  for (const s of sheetParts(z)) {
+    if (want.size && !want.has(sheetKey(s.name))) continue;
+    for (const m of read(z, s.part.replace(/worksheets\/([^/]+)$/, 'worksheets/_rels/$1.rels')).matchAll(/<Relationship\b([^>]*)>/g)) {
+      const t = attr(m[1], 'Target');
+      if (/hyperlink$/.test(attr(m[1], 'Type') ?? '') && /^https?:/i.test(t ?? '')) out.add(unxml(t));
+    }
+  }
+  return [...out];
+}
+
+/** ảnh chèn trong các sheet đã chọn (TW hay dán ảnh mẫu, ảnh nhân vật thẳng vào kịch bản) → [{ name, ext, data }], tên kèm ô đặt ảnh */
+export function xlsxImages(buf, { only = [] } = {}) {
+  const want = new Set(splitSheets(only).map(sheetKey));
+  const z = unzipSync(new Uint8Array(buf), { filter: (f) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/_rels\/[^/]+\.rels|drawings\/.+|media\/[^/]+\.(png|jpe?g|webp))$/i.test(f.name) });
+  const rels = (part) => new Map([...read(z, part.replace(/([^/]+)$/, '_rels/$1.rels')).matchAll(/<Relationship\b([^>]*)>/g)].map((m) => [attr(m[1], 'Id'), { type: attr(m[1], 'Type') ?? '', target: path(part, attr(m[1], 'Target') ?? '') }]));
+  const path = (part, t) => (t.startsWith('/') ? t.slice(1) : t.split('/').reduce((d, x) => (x === '..' ? d.slice(0, -1) : x === '.' ? d : [...d, x]), part.split('/').slice(0, -1)).join('/'));
+  const col = (n) => (n >= 26 ? col(Math.floor(n / 26) - 1) : '') + String.fromCharCode(65 + (n % 26));
+  const out = [];
+  for (const s of sheetParts(z)) {
+    if (want.size && !want.has(sheetKey(s.name))) continue;
+    for (const d of rels(s.part).values()) {
+      if (!/\/drawing$/.test(d.type)) continue;
+      const pics = rels(d.target);
+      for (const m of read(z, d.target).matchAll(/<xdr:(oneCellAnchor|twoCellAnchor)\b[\s\S]*?<\/xdr:\1>/g)) {
+        const from = /<xdr:from>\s*<xdr:col>(\d+)<\/xdr:col>[\s\S]*?<xdr:row>(\d+)<\/xdr:row>/.exec(m[0]);
+        const file = pics.get(/r:embed="([^"]+)"/.exec(m[0])?.[1])?.target;
+        if (!from || !file || !z[file]) continue;
+        out.push({ name: `Ảnh ở ô ${col(+from[1])}${+from[2] + 1}, sheet ${s.name}`, ext: /\.\w+$/.exec(file)[0].toLowerCase(), data: z[file] });
+      }
+    }
+  }
+  return out;
+}

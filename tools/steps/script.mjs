@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
-import { unxml, xlsxText, sheetNames, sheetKey, splitSheets } from '../xlsx.mjs';
+import { unxml, xlsxText, xlsxLinks, sheetNames, sheetKey, splitSheets } from '../xlsx.mjs';
 import { P, readJSON, writeJSON, exists } from '../lib.mjs';
 import { ROOT } from '../platform.mjs';
 import { runClaude, skillPath } from '../ai.mjs';
@@ -38,6 +38,11 @@ export function extractText(file, { sheets = [] } = {}) {
     if (['.txt', '.md', '.csv', '.srt'].includes(ext)) return fs.readFileSync(file, 'utf8');
   } catch { /* file hỏng/khóa → để AI báo */ }
   return null;
+}
+
+/** link gắn trong ô Excel của các sheet kịch bản (chữ hiện "Video 1", link nằm ẩn) */
+export function hyperlinks(file, scriptSheet) {
+  try { return xlsxLinks(fs.readFileSync(file), { only: splitSheets(scriptSheet) }); } catch { return []; }
 }
 
 const bad = (msg, hint) => Object.assign(new Error(msg), { status: 400, hint });

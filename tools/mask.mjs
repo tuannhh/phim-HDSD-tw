@@ -33,7 +33,7 @@ const NEW_KEYS = ['org', 'dataName', 'address'];
 const OFF_FOR_HDSD = new Set(['identity', ...NEW_KEYS]);
 
 /** mặc định theo loại phim: phim tính năng che mọi loại; phim HDSD che mọi loại trừ thông tin định danh khác (theo cách che một phần ở trên) */
-export const maskDefault = (kind = 'hdsd') => Object.freeze(Object.fromEntries(MASKS.map((m) => [m.key, kind === 'tinh-nang' || !OFF_FOR_HDSD.has(m.key)])));
+export const maskDefault = (kind = 'hdsd') => Object.freeze(Object.fromEntries(MASKS.map((m) => [m.key, kind !== 'hdsd' || !OFF_FOR_HDSD.has(m.key)])));
 export const MASK_DEFAULT = maskDefault('hdsd');
 
 /** lựa chọn che lưu trước khi có loại org/dataName/address: "identity" cũ gồm cả tên tổ chức và địa chỉ → giữ nguyên ý,

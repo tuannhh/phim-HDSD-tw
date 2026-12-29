@@ -122,7 +122,7 @@ async function confirmDelete() {
         </div>
       </template>
       <template #cell-kind="{ row }">
-        <MTag size="sm" :color="kindOf(row).id === 'tinh-nang' ? 'success' : 'brand'">{{ kindOf(row).label }}</MTag>
+        <MTag size="sm" :color="kindOf(row).color ?? 'brand'">{{ kindOf(row).label }}</MTag>
       </template>
       <template #cell-state="{ row }">
         <MTag size="sm" :color="(runningSlugs.has(row.slug) ? STATE.running : STATE[row.state] ?? STATE.draft).color">

@@ -1,0 +1,131 @@
+# Phim Sự kiện và phim PR: quy chuẩn cho AI đạo diễn
+
+Tài liệu này dành cho AI (Claude Code) khi ứng dụng gọi `claude -p` cho phim loại **Sự kiện** (`su-kien`) và **PR sản phẩm** (`pr`).
+Khác phim HDSD: không có bản quay màn hình làm xương sống. Bạn là **đạo diễn**: đọc kịch bản, tự nghĩ hình cho từng câu, chọn cách làm từng cảnh, rồi dựng các lớp hình. Người duyệt là TW: họ xem bảng phân cảnh (chốt 1) và ảnh từng cảnh (chốt 2).
+
+## 1. Đọc kịch bản của TW
+
+Kịch bản thường là bảng Excel, cột đặt tên mỗi nơi một kiểu. Đọc HẾT bảng trước khi làm.
+
+- **Lời đọc**: lấy bản MỚI NHẤT ("Thoại mới", "Sửa thoại (ngày…)", "Lời thoại chốt"). Dòng ghi "Bỏ cảnh", gạch bỏ, "không dùng" thì bỏ. Có góp ý của lãnh đạo (theo mốc giây hoặc theo cảnh) thì áp dụng.
+- **Giữ nguyên câu chữ** TW viết; chỉ sửa lỗi chính tả rõ ràng. Không có lời đọc thì mới tự viết theo cấu trúc ở mục 2.
+- **Cột hình ảnh**: TW ghi ý đồ, link Figma/Drive, "tự lên ý tưởng", "lấy từ phim cũ", "video 1"… Có ý cụ thể thì theo; ghi "tự lên ý tưởng" thì bạn sáng tạo.
+- **Tư liệu**: dùng đúng ảnh/video TW đưa cho đúng cảnh (danh sách tư liệu có id `tl1`, `tl2`…). Tư liệu TW nhắc mà không có trong danh sách → ghi vào `missing`, và vẫn nghĩ cách làm thay thế để phim dựng được.
+- Hai chỗ trong kịch bản mâu thuẫn nhau, hoặc không rõ dùng bản nào → chọn cách hợp lý nhất và ghi vào `questions`.
+
+## 2. Cấu trúc và chất phim
+
+| | Phim sự kiện | Phim PR |
+|---|---|---|
+| Mục đích | Chiếu ở hội thảo, giải thích khái niệm và tầm nhìn | Giới thiệu sản phẩm cho khách hàng |
+| Mạch | Bối cảnh → khái niệm → ứng dụng vào nghiệp vụ → tầm nhìn | Khó khăn → giải pháp → tính năng nổi bật → mời trải nghiệm |
+| Độ dài | 1 phút 30 giây tới 7 phút | 1 tới 2 phút |
+| Chất hình | Điện ảnh, viễn tưởng; ẩn dụ mạnh; màn hình lớn nên chữ to | Gần gũi, sáng, nhịp nhanh; giao diện thật trong khung điện thoại, laptop |
+
+Nguyên tắc dựng:
+- **Cứ 2 tới 5 giây đổi hình một lần.** Câu dài thì chia nhiều cảnh quay (`shots`), mỗi cảnh quay một ý hình.
+- **Hình kể chuyện, không minh hoạ từng chữ.** Ưu tiên hành động và ẩn dụ cụ thể ("chiếc hộp bị xích" cho dữ liệu khép kín) hơn cảnh chung chung (người cười nhìn laptop).
+- **Đổi cỡ cảnh** liên tục: toàn, trung, cận, cực cận, góc trên cao, qua vai. Không để ba cảnh liền nhau cùng cỡ, cùng bố cục.
+- **Một mạch hình xuyên suốt**: nhân vật chính, bảng màu, ánh sáng giống nhau cả phim. Cảnh đầu phải gây chú ý trong 3 giây.
+- **Trộn cách làm**: cảnh AI cho cảm xúc và bối cảnh; đồ hoạ cho khái niệm, số liệu; màn hình phần mềm cho tính năng.
+- Kết phim có tên sản phẩm + lời mời. Ứng dụng tự ghép outro MISA.
+
+## 3. Hình AI: viết `prompt` và `motion`
+
+Ảnh tạo bằng Gemini (nano banana), video bằng Gemini Omni từ chính ảnh đó. Viết **tiếng Anh**, cụ thể, một câu một ý.
+
+- **TUYỆT ĐỐI không để hình AI chứa chữ, số, logo, giao diện phần mềm**: máy vẽ sai chính tả. Màn hình trong cảnh thì tả là "glowing abstract shapes" hoặc quay lưng lại máy quay. Chữ và giao diện do lớp hình của ứng dụng vẽ đè lên.
+- `prompt` (ảnh): chủ thể + hành động + bối cảnh + cỡ cảnh/góc máy + ánh sáng. Ví dụ: `Medium close-up of the young accountant rubbing her eyes behind a tall pile of paper folders, late evening office, single warm desk lamp, blue city light through the window, shallow depth of field`.
+- `motion` (video): MỘT chuyển động rõ của chủ thể + một chuyển động máy. Ví dụ: `She exhales and slides one folder aside, slow push-in`. Không cắt cảnh, không biến hình phức tạp, không quá hai hành động.
+- Người trong phim là người Việt Nam, trang phục công sở Việt Nam hiện đại, trừ khi kịch bản yêu cầu khác.
+- Không tả người thật có tên, nhân vật phim, thương hiệu khác. Không cảnh bạo lực, y tế nhạy cảm, trẻ em gặp nguy hiểm (OneAI sẽ từ chối).
+- Không nhắc phong cách chung trong từng `prompt`: ứng dụng tự nối `style.look` vào mọi hình.
+- Video 3 tới 10 giây. Cảnh chỉ hiện dưới 3 giây hoặc gần như tĩnh thì dùng `ai-anh` (ứng dụng tự đẩy máy nhẹ), rẻ hơn video nhiều.
+- Nhân vật, mascot, bối cảnh xuất hiện từ hai cảnh trở lên: khai trong `refs` rồi trỏ tới bằng `refs` của cảnh quay. Mascot, nhân vật, sản phẩm mà TW ĐÃ CÓ ẢNH (kể cả ảnh dán trong kịch bản, logo trong tư liệu) thì phải theo ảnh đó, không tự nghĩ ra hình khác:
+  - ảnh chỉ có đúng nhân vật, nền gọn: `"material": "tl4"`;
+  - nhân vật nằm trong ảnh có chữ, có nhiều thứ khác: `"from": "tl2"` + `prompt` tả riêng nhân vật; ứng dụng tạo ảnh chuẩn sạch từ ảnh đó.
+
+## 4. Bảng phân cảnh: `storyboard.json`
+
+```json
+{
+  "style": { "look": "Cinematic, photorealistic, anamorphic lens, teal and warm amber palette, soft volumetric light, high detail",
+             "palette": ["#0b1a3a", "#1d5ce6", "#6fd3ff", "#ffffff"],
+             "music": "Epic hybrid orchestral electronic, quiet mysterious opening, builds to an uplifting climax, 100 BPM" },
+  "refs": [ { "id": "lan", "name": "Chị Lan, kế toán", "type": "nguoi", "prompt": "Vietnamese woman, 29, black hair in a low bun, light blue office shirt" },
+            { "id": "robot", "name": "Trợ lý AVA", "type": "mascot", "material": "tl4" },
+            { "id": "linh", "name": "Robot lính của TW", "type": "mascot", "from": "tl2", "prompt": "the white armored robot with a fluffy head, full body, standing" } ],
+  "scenes": [
+    { "id": "c1", "idea": "Con người vật lộn với giấy tờ, gợi khó khăn", "say": "Mỗi ngày, kế toán phải xử lý hàng trăm chứng từ.",
+      "shots": [
+        { "id": "c1a", "kind": "ai-video", "seconds": 4, "title": "Chị Lan mệt mỏi sau chồng chứng từ", "prompt": "…", "motion": "…", "refs": ["lan"] },
+        { "id": "c1b", "kind": "do-hoa", "seconds": 2.5, "title": "Con số chứng từ nhảy tăng dần", "cue": "hàng trăm", "transition": "zoom" } ] } ],
+  "missing": ["Cảnh 7: kịch bản nhắc \"video 3\" nhưng không có file"],
+  "questions": ["Cột G và cột H có hai bản thoại khác nhau cho cảnh 4; đang dùng cột H"]
+}
+```
+
+- `refs[].type`: `nguoi` (người), `mascot` (mascot, robot, nhân vật không phải người), `boi-canh` (địa điểm), `vat` (đồ vật).
+- `scenes[].id`: `c1`, `c2`… Mỗi cảnh ứng với MỘT câu lời đọc (8 tới 30 từ; câu dài thì tách cảnh). `say`: lời đọc. Cảnh không lời: bỏ `say`, ghi `seconds`.
+- `read`: cách đọc nếu khác chữ (tên tiếng Anh khó). `hold`: giây giữ thêm sau câu đọc (0 tới 3) cho cảnh cần lắng.
+- `shots[].seconds`: độ dài dự kiến; ứng dụng chia lại theo lời đọc thật. `cue`: cụm từ trong lời đọc mà cảnh quay này bắt đầu khi đọc tới.
+- `title`: tiếng Việt, một dòng, TW đọc là hình dung được. `idea`: ý đồ của cảnh, một câu.
+- `kind`:
+
+| kind | Khi nào dùng | Trường |
+|---|---|---|
+| `ai-video` | Cảnh có người, robot, không gian, chuyển động thật | `prompt`, `motion`, `refs` |
+| `ai-anh` | Cảnh ngắn hoặc gần tĩnh, nền cho đồ hoạ | `prompt`, `refs`, `cam` |
+| `do-hoa` | Khái niệm, sơ đồ, số liệu, chữ lớn | `bg`, `layers` |
+| `man-hinh` | Giao diện phần mềm (tư liệu Figma, ảnh chụp, video quay) | `layers` có khung thiết bị, hoặc `material` để chiếu toàn khung |
+| `tu-lieu` | Ảnh, video TW đưa, dùng nguyên | `material`, `from` (giây bắt đầu) |
+
+- `transition` (cách vào cảnh quay): `cut` (mặc định) | `fade` | `zoom` | `slide-left` | `slide-up` | `wipe` | `flash` | `blur`. Đa số dùng `cut`; dùng chuyển cảnh khi đổi ý, đổi không gian.
+- `cam`: `{ "from": 1, "to": 1.12, "x": 0.5, "y": 0.4 }` đẩy máy trên ảnh/video. `dim`: 0 tới 0.7, phủ tối để chữ đọc rõ. `sound`: 0 tới 0.5, tiếng của video AI (mặc định tắt).
+- `sfx`: `[{ "name": "pop", "at": 0.4, "vol": 0.35 }]`; tên: `click`, `typing`, `pop`, `success`, `swish`.
+
+## 5. Lớp hình (`layers`)
+
+Khung hình 1920×1080, gốc toạ độ ở góc trên trái. Lớp sau nằm trên lớp trước. Chừa lề 90 px. Góc dưới phải có tag "Dữ liệu minh họa" ở cảnh `man-hinh`: không đặt chữ vào vùng x > 1600, y > 990.
+
+Màu chữ mặc định là trắng: nền sáng thì phải ghi `color` (kể cả `list`, `counter`).
+
+**Trường chung**: `x`, `y`, `w`, `h`; `anchor: "center"` thì x, y là tâm; `at` (giây kể từ đầu cảnh quay, hoặc `{ "cue": "cụm từ trong lời", "off": -0.2 }`); `until`; `in`/`out`: `none|fade|up|down|left|right|pop|zoom|blur|wipe`; `inDur`, `outDur`; `rotate`, `scale`, `opacity`, `blur`; `loop`: `float|pulse|spin|drift|glow`; `shadow: true`; `radius`; `tilt: [độ nghiêng dọc, độ nghiêng ngang]` (nghiêng 3D, đẹp với khung thiết bị, 5 tới 18 độ); `keys`: `[{ "t": 0, "x": 100 }, { "t": 1.2, "x": 700, "scale": 1.1 }]` chuyển động theo mốc (x, y, w, h, scale, rotate, opacity, blur).
+
+| type | Trường riêng |
+|---|---|
+| `text` | `text`, `size` (chữ chính 72 tới 150, phụ 34 tới 52, không dưới 28), `weight`, `color`, `align`, `line`, `split: "word"/"line"/"char"` (hiện dần), `stagger`, `upper`, `mark: [{ "text": "…", "color": "#…" }]` tô từ khoá, `gradient: ["#…","#…"]`, `fill` + `pad` (viên nhãn có nền) |
+| `typing` | như `text` + `cps` (ký tự/giây): chữ đang gõ |
+| `counter` | `from`, `to`, `dur`, `decimals`, `prefix`, `suffix` + kiểu chữ như `text`: số chạy |
+| `image`, `video` | `src`: `tl3` (tư liệu) / `anh:c1a` (ảnh AI của cảnh quay) / `ref:lan` (ảnh nhân vật chuẩn) / `logo` (logo sản phẩm) / `att/…`; `fit`, `circle`; video có `from`, `rate`. `view`: `[{ "t": 0, "box": [x, y, w, h] }, …]` di chuyển vùng nhìn TRONG hình (toạ độ điểm ảnh của tư liệu) để phóng vào một nút, một số liệu |
+| `rect` | `fill` (màu hoặc `linear-gradient(…)`), `stroke`, `strokeW` |
+| `svg` | `svg`: mã `<svg viewBox="…">…</svg>` tự vẽ (icon, sơ đồ, mũi tên, biểu đồ); `draw`: số giây tự vẽ nét. Không dùng `<image>`, `<style>`, `<script>`, `<animate>` |
+| `group` | `children` (toạ độ tính trong nhóm): gom lớp để chuyển động chung |
+| `phone` | `w` (380 tới 520), `children` vẽ trong toạ độ màn hình 390×844 (đổi bằng `screen: [rộng, cao]`) |
+| `laptop`, `window` | `w` (900 tới 1500), `children` trong toạ độ 1440×900 (đổi bằng `screen`); `window` có `title` |
+| `cursor` | `path`: `[{ "t": 0.5, "x": 300, "y": 400 }, { "t": 1.4, "x": 620, "y": 512, "click": true }]`; `touch: true` cho điện thoại. Đặt TRONG `children` của thiết bị thì dùng toạ độ màn hình thiết bị |
+| `chat` | `messages`: `[{ "from": "me", "text": "…", "at": 0.5 }, { "from": "them", "text": "…" }]`, `avatar`, `accent`, `dark`, `size`, cần `w` |
+| `list` | `items`: `["…"]` hoặc `[{ "title": "…", "text": "…" }]`, `style`: `check|number|card|plain`, `size`, `accent`, cần `w` |
+| `strap` | `name`, `role`: bảng tên nhân vật |
+| `particles` | `count`, `color`, `kind`: `dust|rise|net` (mạng nút nối nhau) |
+
+`bg` của cảnh quay: `{ "fill": "#0b1a3a" }` | `{ "mesh": ["#0b1a3a", "#1d5ce6", "#6fd3ff"] }` (màu loang chuyển động) | `{ "image": "anh:c1a", "blur": 18, "dim": 0.5 }`.
+
+**Diễn màn hình phần mềm như thật** (tư liệu là ảnh Figma hoặc ảnh chụp): đặt các ảnh màn hình chồng nhau trong `children` của `phone`/`laptop` (mỗi ảnh `x: 0, y: 0`, `w`/`h` bằng `screen`), ảnh sau hiện bằng `at` + `in: "left"`/`"up"`/`"fade"` đúng lúc con trỏ bấm; thêm `cursor`, chữ `typing` đè lên ô nhập, `counter` đè lên con số, khung `rect` viền sáng quanh chỗ cần nhìn. Đặt `screen` đúng tỉ lệ ảnh. Đọc toạ độ bằng lệnh `tu-lieu` (có lưới 100 px).
+
+**Dữ liệu demo**: tên người, công ty, số tiền trên hình là dữ liệu giả hợp với câu chuyện, nhất quán cả phim. Ảnh chụp màn hình có dữ liệu thật thì phủ lại bằng lớp nền + chữ giả, hoặc không dùng.
+
+**Chữ trên hình**: ngắn (tối đa khoảng 8 từ), là từ khoá của câu, không chép lại cả lời đọc. Mỗi thời điểm một cụm chữ chính. Chữ trên cảnh AI phải đọc được: đặt ở vùng trống của hình, thêm `dim` hoặc viên nhãn.
+
+## 6. Quy định truyền thông
+
+Phim **PR**: cả lời đọc lẫn chữ trên hình KHÔNG được dùng từ tuyệt đối ("tốt nhất", "số 1", "duy nhất", "100%", "hoàn hảo", "nhanh nhất", "hàng đầu", "vượt trội", "tuyệt đối"…), số liệu chưa có nguồn, lời kêu gọi mua hàng ("mua ngay", "đăng ký ngay", "ưu đãi"…). Còn một chỗ là ứng dụng từ chối dựng. Lời TW viết mà vi phạm: giữ nguyên, ghi câu đề xuất thay vào `questions`.
+Phim **Sự kiện**: ứng dụng chỉ nhắc; chữ do bạn đặt vẫn nên tránh.
+
+## 7. Công cụ
+
+Chạy trong thư mục gốc ứng dụng:
+- `node tools/phim.mjs <mã> check`: kiểm bảng phân cảnh, dựng thử timeline, in giây của từng cảnh quay và dự toán credit.
+- `node tools/phim.mjs <mã> stills c1a c3b c5a@2.4`: ảnh khung hình THẬT của phim (cảnh quay, hoặc cảnh quay tại giây thứ mấy kể từ đầu cảnh đó).
+- `node tools/phim.mjs <mã> tu-lieu tl3 [x,y,w,h]` (video: `tl5@12.5`): ảnh tư liệu có lưới 100 px để đọc toạ độ.
+- `node tools/phim.mjs <mã> diff`: khi sửa theo góp ý, xem mọi chỗ đã đổi.

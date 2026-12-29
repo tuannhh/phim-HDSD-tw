@@ -73,3 +73,10 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
 - `Settings.vue`: link "Mở Sheet danh sách TW (N TW)" hiện cả khi chưa kết nối Drive (`data-section="team-source"`). Icon phải có trong `iconRegistry.generated.js` (icon `table` không có → dùng `chart-bar`).
 - Trang phim tab Xuất bản: câu thư mục Drive chung, dòng trạng thái Sheet tổng hợp (đã ghi / lần đăng thứ N / lỗi + "Đẩy lại").
 - `Settings.vue` thẻ Google Drive: ô "TW của máy này" + nút Lưu (`PUT /api/settings { tw }`), link Sheet tổng hợp và thư mục chung, lỗi đọc Sheet.
+
+## Nhánh Beta 29/12 — phim Sự kiện, PR
+
+- `FilmForm.vue`: chọn loại Sự kiện/PR thì hiện mục "Phong cách phim" (phong cách, trần credit, mở OneAI đăng nhập) và "Tư liệu hình" (link Figma/Drive + các nguồn sẵn có). Ẩn mục chỉ dành cho phim bám bản quay.
+- `FilmDetail.vue`: thêm tab "Phân cảnh" (`?tab=scenes`), thẻ trạng thái "Chờ duyệt".
+- `components/SceneBoard.vue`: nút duyệt hai chốt, credit, tư liệu thiếu và câu hỏi của AI, nhân vật chuẩn, từng cảnh (sửa lời, góp ý riêng, ngăn sửa cảnh quay, làm lại ảnh/video). Lời đọc sửa chưa lưu thì khoá nút duyệt.
+- `Settings.vue` › Kết nối: thẻ Figma.

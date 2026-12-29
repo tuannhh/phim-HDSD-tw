@@ -14,22 +14,30 @@ import { dataDir, settings } from '../config.mjs';
 import { P, readJSON, writeJSON, mustRun, run, exists, safeName } from '../lib.mjs';
 import { brandDir } from '../assets.mjs';
 import { resolveRel } from '../attachments.mjs';
-import { kindOf } from '../kinds.mjs';
+import { kindOf, isScenes } from '../kinds.mjs';
+import { musicFile } from '../creative/generate.mjs';
+import { mapOf as materialsOf } from '../creative/materials.mjs';
 import { assertClean } from '../ad-gate.mjs';
 import { lane } from '../jobs.mjs';
 
+/** composition theo loại phim: Sự kiện, PR dựng theo cảnh (remotion/Scenes.tsx); còn lại theo video quay (Tutorial.tsx) */
+const compOf = (film) => (isScenes(film) ? 'Scenes' : 'Tutorial');
+const musicOf = (slug, film) => (isScenes(film) ? musicFile(slug, film) : kindOf(film).music && film.options?.music ? film.musicPath : null);
 const MIME = { '.mp4': 'video/mp4', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.webm': 'video/webm', '.mov': 'video/quicktime', '.ogg': 'audio/ogg' };
 
 /** máy chủ file tạm cho một phim: /screen.mp4, /voice/*, /brand/*, /tags/*, /sfx/*, /logo.png, /music.* */
 export function fileServer(slug) {
   const p = P(slug);
   const film = readJSON(p.film);
+  const scenes = isScenes(film), mats = scenes ? materialsOf(slug) : null, music = musicOf(slug, film);
   const map = (u) => {
     const rel = decodeURIComponent(u.split('?')[0]).replace(/^\/+/, '');
     if (rel.includes('..')) return null;
     if (rel === 'screen.mp4') return film.video?.path ?? null;
     if (rel === 'logo.png') return film.logoPath ?? null;
-    if (rel.startsWith('music')) return film.musicPath ?? null;
+    if (rel.startsWith('music')) return music ?? null;
+    if (scenes && rel.startsWith('mat/')) return mats.get(rel.slice(4))?.path ?? null; // tư liệu của phim Sự kiện, PR
+    if (scenes && rel.startsWith('gen/')) return path.join(p.dir, rel); // ảnh, video OneAI đã tạo
     if (rel.startsWith('voice/')) return path.join(p.voice, rel.slice(6));
     if (rel.startsWith('att/')) return resolveRel(slug, rel); // ảnh TW gửi kèm góp ý (thẻ callout/picture)
     if (rel.startsWith('brand/')) return path.join(brandDir(), rel.slice(6));
@@ -97,14 +105,14 @@ function inputProps(slug, base) {
   const p = P(slug);
   const film = readJSON(p.film);
   const tl = readJSON(p.timeline);
-  const script = readJSON(p.script, { lines: [] });
+  const script = readJSON(p.script, { lines: [] }), music = musicOf(slug, film);
   return {
     tl, base,
     film: {
       product: film.product, title: film.title, icon: film.logoPath ? 'logo.png' : null, dataTag: film.options?.dataTag !== false,
       // loại phim: tag dữ liệu (file + góc) và có intro hay không (tools/kinds.mjs)
       kind: kindOf(film).id, tag: kindOf(film).tag,
-      subtitles: film.options?.subtitles ?? 'none', backdrop: film.options?.backdrop ?? 'light', music: kindOf(film).music && film.options?.music && film.musicPath ? `music${path.extname(film.musicPath)}` : null,
+      subtitles: film.options?.subtitles ?? 'none', backdrop: film.options?.backdrop ?? 'light', music: music ? `music${path.extname(music)}` : null, aiLabel: film.creative?.aiLabel === true,
       musicVolume: film.options?.musicVolume ?? 0.08, captions: script.lines.map((l) => ({ id: l.id, text: l.text })),
     },
   };
@@ -120,20 +128,20 @@ async function withGlFallback(fn, log) {
 }
 
 /** render ảnh duyệt tại các giây; trả danh sách file jpg */
-export async function stills(slug, times, { log = console.log, scale = 0.5 } = {}) {
+export async function stills(slug, times, { log = console.log, scale = 0.5, dir = null, names = null } = {}) {
   const p = P(slug);
   const { renderStill, selectComposition } = await import('@remotion/renderer');
   const serveUrl = await getBundle(log);
   const fsrv = await fileServer(slug);
-  fs.mkdirSync(p.stills, { recursive: true });
+  fs.mkdirSync(dir ?? p.stills, { recursive: true });
   try {
     const props = inputProps(slug, fsrv.base);
     return await withGlFallback(async (gl) => {
-      const comp = await selectComposition({ serveUrl, id: 'Tutorial', inputProps: props, chromiumOptions: { gl }, logLevel: 'error', ...MEM });
+      const comp = await selectComposition({ serveUrl, id: compOf(readJSON(p.film)), inputProps: props, chromiumOptions: { gl }, logLevel: 'error', ...MEM });
       const out = [];
-      for (const s of times) {
+      for (const [i, s] of times.entries()) {
         const frame = Math.max(0, Math.min(comp.durationInFrames - 1, Math.round(s * comp.fps)));
-        const f = path.join(p.stills, `s_${(frame / comp.fps).toFixed(1)}.jpg`);
+        const f = path.join(dir ?? p.stills, names ? `${names[i]}.jpg` : `s_${(frame / comp.fps).toFixed(1)}.jpg`);
         await renderStill({ composition: comp, serveUrl, output: f, frame, scale, imageFormat: 'jpeg', jpegQuality: 85, inputProps: props, chromiumOptions: { gl }, logLevel: 'error', ...MEM });
         out.push(f);
       }
@@ -195,13 +203,13 @@ async function renderVideo(slug, { log = console.log, signal, audioOnly = false 
   try {
     const props = inputProps(slug, fsrv.base);
     // tỉ lệ đầu ra: 16:9 Full HD, hoặc theo kích thước quay gốc (2K/4K) nếu chọn
-    const scale = film.size === 'source' && tl.src.w > 1920 ? Math.round((tl.src.w / 1920) * 1000) / 1000 : 1;
+    const scale = film.size === 'source' && tl.src?.w > 1920 ? Math.round((tl.src.w / 1920) * 1000) / 1000 : 1;
     const t0 = Date.now();
     if (audioOnly && rendered?.video && exists(rendered.video)) {
       log('Chỉ sửa giọng: render phần tiếng mới…');
       const aac = path.join(p.out, '.audio.aac');
       await withGlFallback(async (gl) => {
-        const comp = await selectComposition({ serveUrl, id: 'Tutorial', inputProps: props, chromiumOptions: { gl }, logLevel: 'error', ...MEM });
+        const comp = await selectComposition({ serveUrl, id: compOf(readJSON(p.film)), inputProps: props, chromiumOptions: { gl }, logLevel: 'error', ...MEM });
         await renderMedia({ composition: comp, serveUrl, codec: 'aac', outputLocation: aac, inputProps: props, chromiumOptions: { gl }, logLevel: 'error', cancelSignal, ...MEM });
       }, log);
       await mustRun('ffmpeg', ['-v', 'error', '-y', '-i', rendered.video, '-i', aac, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-shortest', raw]);
@@ -210,7 +218,7 @@ async function renderVideo(slug, { log = console.log, signal, audioOnly = false 
       log(`Render ${tl.frames} khung hình (${(tl.total).toFixed(1)} giây phim) · ${pf.concurrency} luồng · GPU ${pf.gl === 'angle' ? 'bật' : 'tắt'}${scale !== 1 ? ` · xuất ${Math.round(1920 * scale)}×${Math.round(1080 * scale)}` : ''}`);
       let last = -1;
       await withGlFallback(async (gl) => {
-        const comp = await selectComposition({ serveUrl, id: 'Tutorial', inputProps: props, chromiumOptions: { gl }, logLevel: 'error', ...MEM });
+        const comp = await selectComposition({ serveUrl, id: compOf(readJSON(p.film)), inputProps: props, chromiumOptions: { gl }, logLevel: 'error', ...MEM });
         await renderMedia({
           composition: comp, serveUrl, codec: 'h264', outputLocation: raw, inputProps: props, chromiumOptions: { gl }, logLevel: 'error',
           concurrency: pf.concurrency, scale, crf: pf.x264[1], x264Preset: pf.x264[0], pixelFormat: 'yuv420p', timeoutInMilliseconds: 120000, cancelSignal, ...MEM,
@@ -241,6 +249,7 @@ async function renderVideo(slug, { log = console.log, signal, audioOnly = false 
 /** khoá phần HÌNH của phim (timeline + tuỳ chọn hiển thị trên form): giống nhau thì có thể chỉ thay tiếng */
 export function visualKey(tl, film) {
   const o = film?.options ?? {};
+  if (isScenes(film)) return crypto.createHash('sha1').update(JSON.stringify([tl.shots, tl.palette, tl.outro, film.options?.dataTag !== false, film.creative?.aiLabel === true, film.logoPath ?? null])).digest('hex').slice(0, 16);
   const v = { runs: tl.runs, camera: tl.camera, hl: tl.highlights, blur: tl.blur, cards: tl.cards, lines: tl.lines.map((l) => [l.start, l.end, l.chip, l.case, l.card]), intro: tl.intro, outro: tl.outro, stepLabel: tl.stepLabel ?? null,
     show: [o.dataTag !== false, o.backdrop ?? 'light', film?.size ?? 'fhd', film?.logoPath ?? null, ...(kindOf(film).id === 'hdsd' ? [] : [kindOf(film).id])] }; // phim HDSD giữ khoá cũ
   return crypto.createHash('sha1').update(JSON.stringify(v)).digest('hex').slice(0, 16);

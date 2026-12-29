@@ -59,7 +59,7 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | Trường | Kiểu | Ghi chú |
 |---|---|---|
 | slug | string | mã phim, tạo từ tên (`slugify`), không đổi |
-| kind | `hdsd` \| `tinh-nang` | loại phim (`tools/kinds.mjs`), chọn lúc tạo, **không đổi** (update đổi kind → lỗi 400). Thiếu = `hdsd` (`kindOf`) |
+| kind | `hdsd` \| `tinh-nang` \| `su-kien` \| `pr` | loại phim (`tools/kinds.mjs`), chọn lúc tạo, **không đổi** (update đổi kind → lỗi 400). Thiếu = `hdsd` (`kindOf`) |
 | featureNote | string ≤ 20 000 | release note / mô tả tính năng (chỉ phim `tinh-nang`; phim HDSD luôn '') |
 | product, title | string | title bắt buộc (≤ 150 ký tự); product không bắt buộc (≤ 80): trống thì intro chỉ hiện logo (nếu có) + tên phim, phim xuất vào thư mục "Khac" |
 | sourcePath | string | đường dẫn tuyệt đối hoặc link Google Drive |
@@ -82,7 +82,18 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | pronounce | { từ: cách đọc } | ≤ 200 mục. Ưu tiên khi đọc lời: cách đọc riêng của phim › từ điển chung `tu-dien.json` › từ điển có sẵn (`tools/tts/lexicon-tw.json`, `lexicon.json`) — `lexiconOf()` trong `tools/steps/script.mjs` |
 | publish | { drive, vimeo, youtube, vimeoTitle, vimeoDescription, vimeoPrivacy, youtubeTitle, youtubePrivacy, thumbMode, thumbAt, autoDescribe } | thumbMode = cách lấy thumbnail: `intro` (khung tiêu đề ở intro, mặc định) \| `frame` (giây `thumbAt`) \| `upload` \| `none`; '' ở phim cũ → `thumb.modeOf()` suy ra. intro/frame chụp lại sau mỗi lần render. autoDescribe (mặc định true): mô tả trống thì AI viết từ lời thoại trước khi tự đẩy |
 | replace | { <tên file quay cũ>: <đường dẫn file thay> } | 1.3.0: bản quay TW gửi thay khi góp ý; ingest lấy file thay cho file cùng tên. Đổi `sourcePath`/`sourceFile` trên form thì bỏ |
+| creative | { style, links, music, cap, aiLabel } | chỉ phim `su-kien`, `pr`: phong cách, link tư liệu (mỗi dòng một link), nguồn nhạc, trần credit OneAI (tối thiểu 20, mặc định 1000), ghi nhãn "Hình ảnh tạo bởi AI" |
 | musicPath, video, createdAt, updatedAt | | do hệ thống ghi |
+
+**File riêng của phim Sự kiện, PR** (trong `projects/<slug>/`):
+
+| File | Nội dung |
+|---|---|
+| storyboard.json | { style, refs[], scenes[{ id, idea, shots[] }], missing[], questions[] }; id cảnh = id câu ở script.json |
+| phan-canh.json | { storyboard, images: giờ TW duyệt hoặc null, compose, edited, composeNote, videoNotes } |
+| gen/assets.json | { items: khoá → { file, credit… }, spent, errors, music } |
+| gen/duyet/<cảnh quay>.jpg | ảnh để duyệt ở chốt 2, đã có chữ và đồ hoạ |
+| source/tu-lieu/index.json | tư liệu đã gom và link lỗi |
 
 ## Cấu hình và mã bí mật — `CONF_DIR` = `%USERPROFILE%\.config\phim-hdsd-tw` (hoặc `PHIM_CONFIG_DIR`)
 
@@ -92,6 +103,7 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | cap-nhat.json | kết quả lần tự cập nhật gần nhất { ok, error?, from, to, at, log } do `apply-update.mjs` ghi | |
 | telegram.json | token, botName, chatId, chatName, code, notify, offset | 600 |
 | drive.json | client {id, secret}, token {refresh_token…}, account | 600 |
+| figma.json | token, account | 600 |
 | vimeo.json | token, account, link, scopes, privacy, folder | 600 |
 | chay-nen.json | { root, log, env } cho `tools/boot-tw.mjs` khi chạy lúc bật máy | |
 

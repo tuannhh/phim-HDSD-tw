@@ -288,3 +288,11 @@ TW đồng ý cách làm và yêu cầu đóng gói thành ứng dụng cho ngư
 Máy bật "Chạy ngay khi bật máy" không thấy cửa sổ đăng nhập Claude và Chrome quay (bẫy #82). Thêm `tools/desktop.mjs` đưa cửa sổ sang phiên người đang đăng nhập Windows.
 
 Đã phát hành v2.1.4 (Latest, commit c00b8a0). Đã thử trong phiên ẩn thật: cửa sổ sang đúng màn hình, Chrome kẹt ngầm được mở lại, tự cập nhật 2.1.3 → 2.1.4 đạt. Chưa thử: bấm Yes ở hộp UAC khi tắt "Chạy khi bật máy".
+
+## 29/12/2026 — Beta: phim Sự kiện và phim PR dựng theo bảng phân cảnh (chưa phát hành)
+
+- Người dùng yêu cầu: hai loại phim này cần sáng tạo hơn phim HDSD, tạo ảnh/video/nhạc qua OneAI AI Studio, kết hợp màn hình phần mềm và Figma. Đã duyệt phương án: AI đọc kịch bản và tư liệu → bảng phân cảnh → TW duyệt → ảnh → TW duyệt → video → dựng.
+- Làm mới: `tools/creative/`, `tools/gen/oneai-media.mjs`, `tools/web/figma.mjs`, `remotion/Scenes.tsx`, `skill/SANG-TAO.md`, tab Phân cảnh. Chi tiết ở mục 19 của 05, bẫy #83 và #84.
+- Khi chạy hai phim mẫu của TW mới thấy và đã thêm: lấy ảnh dán trong ô Excel làm tư liệu; tạo nhân vật chuẩn từ ảnh TW (`refs[].from`); đưa logo trong kho của các sản phẩm được nhắc tên vào tư liệu ("Amis_mail" khớp "AMIS Mail").
+- Đã chạy thật: một phim thử 17,5 giây đi trọn quy trình (ảnh, video, nhạc OneAI, giọng VieNeu, hai chốt duyệt).
+- Chưa thử: link Figma thật (cần access token của TW; mới kiểm bằng máy chủ giả lập), AI quay phần mềm kết hợp trong phim Sự kiện/PR.

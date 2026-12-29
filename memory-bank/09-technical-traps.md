@@ -642,3 +642,19 @@ AMIS Mail: gõ địa chỉ ở ô Đến rồi bấm sang ô Tiêu đề, trang
 **Nguyên nhân:** tác vụ "Phim HDSD TW" kiểu S4U chạy máy chủ ở session 0, không có màn hình. Tiến trình con (cmd, Chrome, Explorer, hộp UAC) ở cùng session đó. `Win32_Process.Create` (WMI) cũng giữ nguyên session của người gọi, không dùng để thoát phiên được.
 
 **Cách xử lý (2.1.4):** `tools/desktop.mjs` tạo tác vụ tạm `LogonType Interactive` (không cần quyền quản trị), chạy một lần rồi xoá. Dấu hiệu phiên ẩn: `PHIM_BOOT=1`. **Thêm chỗ nào mở cửa sổ thì phải đi qua `openOnDesktop` khi `hidden()`.** Chưa ai đăng nhập Windows: Chrome vẫn mở ngầm (đọc giọng, quay lại theo kịch bản không cần người), chỗ cần người thì báo lỗi ngay. Chrome còn kẹt ở session 0 thì `launch()` đóng rồi mở lại. Tắt "Chạy khi bật máy" từ phiên ẩn: `quan-tri.ps1 -Elevate -Delay 3 -Vbs` (UAC trong phiên người dùng, máy chủ trả lời xong mới bị tắt, rồi mở lại kiểu khi đăng nhập). Số bẫy tiếp từ #83.
+
+## 83. Video OneAI đứng mãi ở "đang tạo" nếu không ai hỏi tiến độ
+
+**Triệu chứng:** gửi yêu cầu tạo video xong, đọc lại hội thoại bao nhiêu lần cũng chỉ thấy `OperationId`, `GenerationStatus` không đổi.
+
+**Nguyên nhân:** máy chủ OneAI chỉ đi lấy kết quả từ Google khi trang gọi `POST /chat/v1/chats/polling` với đủ ConversationId, MessageId, AnswerMessageId, OperationId.
+
+**Cách xử lý:** `generate()` trong `tools/gen/oneai-media.mjs` gặp `pending` thì gọi polling mỗi vòng chờ, rồi mới đọc lại hội thoại.
+
+## 84. Dùng hàm chưa import trong file .mjs: `node --check` và test vẫn qua
+
+**Triệu chứng:** danh sách phim trên Telegram sẽ lỗi `isScenes is not defined` (phát hiện khi rà lại, chưa ra máy TW).
+
+**Nguyên nhân:** `node --check` chỉ kiểm cú pháp; `npm run typecheck` không kiểm file `tools/*.mjs`.
+
+**Cách xử lý:** sau khi thêm hàm dùng chung vào nhiều file, chạy `npx tsc --noEmit --allowJs --checkJs --skipLibCheck --module nodenext --moduleResolution nodenext --target es2022 --types node <file…>` và lọc mã TS2304, TS2305, TS2552.

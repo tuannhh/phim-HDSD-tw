@@ -3,7 +3,7 @@
 //
 //   node tools/phim.mjs list
 //   node tools/phim.mjs new --product "AMIS Lịch" --title "Kết nối Zimbra" --source "D:\Quay\zimbra" [--source-file "a.mp4; b.mp4"]
-//                          [--kind hdsd|tinh-nang]   loại phim (mặc định hdsd; tinh-nang = Giới thiệu tính năng mới)
+//                          [--kind hdsd|tinh-nang|su-kien|pr]   loại phim (mặc định hdsd; tinh-nang = Giới thiệu tính năng mới)
 //        [--script "D:\Kich ban" [--script-file "zimbra.xlsx"]] [--script-sheet "Kịch bản"] [--help <url>] [--voice nu|nam|preset:Tên]
 //   node tools/phim.mjs <mã> make [--replan]     dựng cả phim (nhận nguồn → … → render → xuất bản)
 //   node tools/phim.mjs <mã> script [tw|help]    AI viết kịch bản (từ kịch bản TW hoặc trang help)
@@ -19,6 +19,9 @@
 //   node tools/phim.mjs <mã> check               kiểm tra storyboard.json + dựng thử timeline (in lỗi/cảnh báo)
 //   node tools/phim.mjs <mã> stills s3 s7 12.5   ảnh khung hình THẬT của phim (giữa câu s3, s7; hoặc giây phim)
 //   node tools/phim.mjs <mã> frame 63.2 [x,y,w,h] ảnh khung NGUỒN đúng độ phân giải, có lưới 100px
+//   Phim Sự kiện, PR (dựng theo bảng phân cảnh, tools/creative/):
+//   node tools/phim.mjs <mã> duyet              duyệt chốt đang chờ (phân cảnh / ảnh từng cảnh); xong chạy "make" để làm tiếp
+//   node tools/phim.mjs <mã> tu-lieu tl3 [x,y,w,h] | tl5@12.5   ảnh tư liệu có lưới 100px
 //   Công cụ cho AI khi quay màn hình tự động (phim nguồn "Quay tự động", tools/quay/do-duong.mjs):
 //   node tools/phim.mjs <mã> quay xem | bam text="…" | re … | go "chữ" | phim Enter | thay … | doc … | chup | dau | kiem
 import { isMain } from './platform.mjs';
@@ -36,7 +39,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as versions from './versions.mjs';
 import * as attach from './attachments.mjs';
-import { brandFor } from './kinds.mjs';
+import { brandFor, isScenes } from './kinds.mjs';
+import * as director from './creative/director.mjs';
+import * as materials from './creative/materials.mjs';
 import * as quayStep from './steps/quay.mjs';
 import * as fixScope from './fix-scope.mjs';
 
@@ -54,6 +59,16 @@ function args(argv) {
 
 async function stillsCmd(slug, picks) {
   const p = P(slug);
+  if (isScenes(films.get(slug))) { // bảng phân cảnh vừa sửa → dựng timeline tạm rồi chụp
+    const c = await director.check(slug);
+    if (!c.ok) throw new Error(c.errors.join('\n'));
+    if (!picks.length) throw new Error('Cho biết cảnh quay (c1a), cảnh quay tại giây (c1a@2.4) hoặc giây phim (12.5) cần xem.');
+    const t = await director.draftTimeline(slug);
+    const at = picks.map((x) => director.stillTime(t, x));
+    const out = await render.stills(slug, at, { log: () => {}, names: picks.map((x) => `c_${x.replace(/[^\w.-]/g, '_')}`) });
+    for (const [i, f] of out.entries()) log(`${picks[i]} (giây ${at[i]}): ${f}`);
+    return;
+  }
   if (!exists(p.timeline)) { const c = await check(slug, { log }); if (!c.ok) throw new Error(c.errors.join('\n')); }
   const tl = readJSON(p.timeline);
   const times = picks.map((x) => {
@@ -70,7 +85,7 @@ async function stillsCmd(slug, picks) {
 export async function main(argv = process.argv.slice(2)) {
   const a = args(argv);
   const [first, cmd, ...rest] = a._;
-  if (!first || first === 'help' || first === '-h') { log((await import('node:fs')).readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 23).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); return; }
+  if (!first || first === 'help' || first === '-h') { log((await import('node:fs')).readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 26).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); return; }
   if (first === 'list') { for (const f of films.list()) log(`${f.slug.padEnd(40)} ${f.state.padEnd(8)} ${f.product ? `${f.product} — ` : ''}${f.title}`); return; }
   if (first === 'new') {
     const f = films.create({ kind: a.kind, product: a.product, title: a.title, sourcePath: a.source, sourceFile: a['source-file'], scriptPath: a.script, scriptFile: a['script-file'], scriptSheet: a['script-sheet'], helpUrl: a.help, voice: a.voice });
@@ -134,10 +149,21 @@ export async function main(argv = process.argv.slice(2)) {
       if (!c.ok) { log('LỖI — sửa storyboard.json rồi chạy lại check:'); for (const e of c.errors) log(`- ${e}`); process.exitCode = 1; }
       else {
         log(`ĐẠT. Phim dài ${c.total}s${c.estimated ? ' (độ dài lời đọc còn là ước lượng)' : ''}.`);
-        for (const L of c.lines) log(`  ${L.id.padEnd(6)} ${String(L.start).padStart(7)}–${String(L.end).padEnd(7)} lời ${L.vdur}s · nguồn ${L.src}s · tốc độ ${L.rate}×`);
+        if (c.shots) { // Sự kiện, PR
+          for (const x of c.shots) log(`  ${x.id.padEnd(8)} ${String(x.start).padStart(7)}–${String(x.end).padEnd(7)} ${(x.end - x.start).toFixed(1)}s · ${x.kind}`);
+          log(`Credit OneAI cần thêm: ${c.credit.total} (ảnh ${c.credit.images}, video ${c.credit.videos}, nhạc ${c.credit.music}); đã dùng ${c.credit.spent}/${c.credit.cap}.`);
+        } else for (const L of c.lines) log(`  ${L.id.padEnd(6)} ${String(L.start).padStart(7)}–${String(L.end).padEnd(7)} lời ${L.vdur}s · nguồn ${L.src}s · tốc độ ${L.rate}×`);
       }
       for (const w of c.warnings) log(`! ${w}`);
       return;
+    }
+    case 'duyet': return void log(JSON.stringify(director.approve(slug, rest[0])));
+    case 'tu-lieu': {
+      const [id, t] = String(rest[0] ?? '').split('@');
+      const crop = rest[1] ? rest[1].split(',').map(Number) : null;
+      if (crop && (crop.length !== 4 || crop.some((v) => !Number.isFinite(v) || v < 0))) throw new Error('Vùng cắt dạng x,y,w,h (số, điểm ảnh của tư liệu).');
+      if (!/^[\w-]+$/.test(id)) throw new Error('Cho biết mã tư liệu, ví dụ tl3.');
+      return void log(await materials.look(slug, id, { t: +t || 0, crop }));
     }
     case 'quay': return void log(await quayStep.cli(slug, rest[0], rest.slice(1)));
     case 'stills': return stillsCmd(slug, rest);

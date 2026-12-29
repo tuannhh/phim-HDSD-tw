@@ -79,6 +79,10 @@ async function connectDrive(read = false) {
 // ───── Vimeo
 const vm = computed(() => s.value?.vimeo ?? {});
 const vimeoToken = ref('');
+// Beta 29/12: Figma — lấy màn hình thiết kế cho phim Sự kiện, PR (tools/web/figma.mjs)
+const fg = computed(() => s.value?.figma ?? {});
+const figmaToken = ref('');
+const saveFigma = () => act('fg', () => post('/api/figma/token', { token: figmaToken.value }), 'Đã kết nối Figma.').then((r) => r && (figmaToken.value = ''));
 const vimeoDef = reactive({ privacy: 'anybody', folder: '' });
 const privacyOptions = computed(() => Object.entries(store.meta?.privacy ?? {}).map(([value, label]) => ({ value, label })));
 const saveVimeo = () => act('vt', () => post('/api/vimeo/token', { token: vimeoToken.value }), 'Đã kết nối Vimeo.').then((r) => r && (vimeoToken.value = ''));
@@ -284,6 +288,30 @@ const recommend = computed(() => {
                 <MButton v-else variant="secondary" :loading="busy === 'df'" @click="act('df', () => post('/api/drive/forget'))">Đổi OAuth client</MButton>
                 <MButton v-if="!dv.connected" variant="primary" :loading="busy === 'dconn'" @click="connectDrive(true)">Kết nối Google Drive</MButton>
               </div>
+            </div>
+          </section>
+
+          <section class="mds-card p-6" data-section="figma">
+            <div class="mb-1 flex items-center gap-2">
+              <MIcon name="layout-grid" :size="20" class="text-[var(--mds-brand-600)]" />
+              <h2 class="text-[16px] font-semibold">Figma</h2>
+              <MTag v-if="fg.connected" size="sm" color="success">Đã kết nối</MTag>
+            </div>
+            <p class="mb-4 text-[var(--mds-text-secondary)]">Lấy màn hình thiết kế từ link Figma trong kịch bản cho phim Sự kiện và phim PR.</p>
+            <div v-if="!fg.connected" class="flex flex-col gap-3">
+              <ol class="list-decimal pl-5 text-[var(--mds-text-secondary)]">
+                <li>Mở Figma bằng tài khoản xem được file thiết kế, vào Settings › Security › Personal access tokens.</li>
+                <li>Bấm Generate new token, chọn quyền File content: Read-only.</li>
+                <li>Dán token vào ô dưới.</li>
+              </ol>
+              <div class="flex gap-2">
+                <div class="flex-1"><MInput v-model="figmaToken" type="password" placeholder="Access token Figma (figd_…)" /></div>
+                <MButton variant="primary" :loading="busy === 'fg'" :disabled="!figmaToken.trim()" @click="saveFigma">Kết nối</MButton>
+              </div>
+            </div>
+            <div v-else class="flex items-center justify-between gap-3">
+              <div>Tài khoản: <span class="font-medium">{{ fg.account || 'Figma' }}</span></div>
+              <MButton variant="secondary" :loading="busy === 'fgx'" @click="act('fgx', () => post('/api/figma/disconnect'), 'Đã ngắt kết nối Figma.')">Ngắt kết nối</MButton>
             </div>
           </section>
 

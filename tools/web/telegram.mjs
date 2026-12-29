@@ -18,7 +18,7 @@ import * as voices from '../voices.mjs';
 import * as script from '../steps/script.mjs';
 import * as assets from '../assets.mjs';
 import * as pipeline from '../pipeline.mjs';
-import { KINDS, kindOf } from '../kinds.mjs';
+import { KINDS, isScenes, kindOf } from '../kinds.mjs';
 import { scan as adScan, TYPE_LABEL as AD_LABEL } from '../ad-rules.mjs';
 
 const FILE = path.join(CONF_DIR, 'telegram.json');
@@ -172,7 +172,7 @@ async function filmView(chatId, slug) {
 async function listView(chatId) {
   const list = films.list().slice(0, 12);
   if (!list.length) return say(chatId, 'Chưa có phim nào. Gõ /moi để tạo phim mới.');
-  await say(chatId, 'Phim gần đây (bấm để mở):', list.map((f) => [btn(`${f.state === 'done' ? '✓' : f.state === 'error' ? '✗' : '•'} ${f.kind === 'tinh-nang' ? '[Tính năng] ' : ''}${f.title}${f.product ? ` — ${f.product}` : ''}`.slice(0, 60), `f:${sk(f.slug)}:view`)]));
+  await say(chatId, 'Phim gần đây (bấm để mở):', list.map((f) => [btn(`${f.state === 'done' ? '✓' : f.state === 'error' ? '✗' : '•'} ${f.kind === 'tinh-nang' ? '[Tính năng] ' : isScenes(f) ? `[${kindOf(f).label}] ` : ''}${f.title}${f.product ? ` — ${f.product}` : ''}`.slice(0, 60), `f:${sk(f.slug)}:view`)]));
 }
 function statusText() {
   const s = jobs.snapshot(Number.MAX_SAFE_INTEGER);
@@ -203,7 +203,8 @@ const DEFAULTS_TEXT = {
   'tinh-nang': 'Mặc định: 16:9 Full HD, không intro (chỉ outro MISA), tag Dữ liệu minh họa, che mọi thông tin định danh, không nhạc nền. Lời đọc theo quy tắc phim tính năng mới (không dùng từ ngữ quảng cáo).',
 };
 const SUBS = { none: 'Không có phụ đề', burn: 'In phụ đề lên hình', srt: 'Kèm file phụ đề .srt' };
-const typeButtons = () => [Object.values(KINDS).map((k) => btn(k.label, `n:type:${k.id}`))];
+// phim Sự kiện, PR cần duyệt bảng phân cảnh trên trang web nên không tạo từ Telegram
+const typeButtons = () => [Object.values(KINDS).filter((k) => !k.scenes).map((k) => btn(k.label, `n:type:${k.id}`))];
 
 async function newStep(chatId, w, input) {
   const v = String(input ?? '').trim();
@@ -415,6 +416,9 @@ export function bootNotice() { notify('boot', `🟢 ${APP_NAME} đã chạy trê
 export function jobFinished(j, log = []) {
   const dur = j.startedAt && j.endedAt ? Math.round((Date.parse(j.endedAt) - Date.parse(j.startedAt)) / 1000) : 0;
   const took = dur ? ` (${dur < 60 ? `${dur} giây` : `${Math.floor(dur / 60)} phút ${dur % 60} giây`})` : '';
+  if (j.state === 'done' && j.result?.gate) { // phim Sự kiện, PR: chờ TW duyệt phân cảnh / ảnh
+    return notify('done', `⏸ ${j.result.gate === 'images' ? 'Đã có ảnh từng cảnh' : 'Đã có bảng phân cảnh'}: ${j.title}${took}\nMời xem và duyệt ở tab Phân cảnh: http://localhost:${PORT}/#/phim/${encodeURIComponent(j.slug)}`, j.slug ? [[btn('Mở phim', `f:${sk(j.slug)}:view`)]] : null);
+  }
   if (j.state === 'done' && j.result?.review) { // quay tự động: máy quay xong, chờ TW xem + duyệt trên trang phim
     return notify('done', `⏸ Đã quay xong: ${j.title}${took}
 Mời xem bản quay của AI và duyệt (chọn tốc độ thao tác) trên trang phim: http://localhost:${PORT}/#/phim/${encodeURIComponent(j.slug)}`, j.slug ? [[btn('Mở phim', `f:${sk(j.slug)}:view`)]] : null);
