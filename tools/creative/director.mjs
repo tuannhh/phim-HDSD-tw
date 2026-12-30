@@ -86,6 +86,7 @@ export async function check(slug, { log = () => {}, compose = false } = {}) {
     else if (d > 9 && x.kind !== 'man-hinh') warnings.push(`${x.id}: đứng một hình ${d.toFixed(1)} giây — nên chia thành nhiều cảnh quay.`);
     else if (d < 1.2) warnings.push(`${x.id}: chỉ hiện ${d.toFixed(1)} giây — dễ không kịp nhìn.`);
   }
+  if (!String(sb.style?.concept ?? '').trim()) warnings.push('"style.concept" trống: ghi ý tưởng lớn của phim cho TW duyệt.');
   const live = S.liveShare(r.tl.shots), need = styleOf(film)?.live ?? 0;
   if (live < need) warnings.push(`Phim mới có ${Math.round(live * 100)}% thời lượng là video chuyển động, phong cách này cần ít nhất ${Math.round(need * 100)}%: đổi "ai-anh", "do-hoa" thành "ai-video", đặt chữ và khung điện thoại lên trên video.`);
   const [min, max] = K.seconds ?? [0, 1e9];
@@ -112,6 +113,15 @@ export function absorb(slug, { source } = {}) {
 }
 
 // ───────── lời dặn AI
+/** ý tưởng các phim Sự kiện, PR gần đây trên máy: để phim mới không lặp lại */
+function pastIdeas(slug) {
+  const root = path.dirname(P(slug).dir);
+  const rows = fs.readdirSync(root).filter((d) => d !== slug && exists(path.join(root, d, 'storyboard.json'))).flatMap((d) => {
+    try { const st = readJSON(path.join(root, d, 'storyboard.json')).style; return st?.look ? [{ at: fs.statSync(path.join(root, d, 'storyboard.json')).mtimeMs, text: one(st.concept || st.look, 300) }] : []; } catch { return []; }
+  });
+  return rows.sort((a, b) => b.at - a.at).slice(0, 8).map((x) => `- ${x.text}`).join('\n');
+}
+const one = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 function context(slug) {
   const p = P(slug), film = readJSON(p.film), K = kindOf(film), st = styleOf(film), m = mats.load(slug);
   const scripts = [...fs.existsSync(path.join(p.source, 'kich-ban')) ? fs.readdirSync(path.join(p.source, 'kich-ban')).map((f) => path.join(p.source, 'kich-ban', f)) : [], ...(film.sourceFiles ?? []).filter((f) => /\.pdf$/i.test(f)), ...m.docs.map((d) => d.path)];
@@ -137,15 +147,16 @@ export async function storyboard(slug, { log = console.log, signal } = {}) {
   const p = P(slug), film = readJSON(p.film);
   const old = exists(p.storyboard) ? path.join(p.dir, 'storyboard.cu.json') : null;
   if (old) fs.copyFileSync(p.storyboard, old);
-  const keep = exists(p.script) && readJSON(p.script, {}).source === 'tw-sua';
+  const keep = exists(p.script) && readJSON(p.script, {}).source === 'tw-sua', past = pastIdeas(slug);
   const prompt = [
     head(film), context(slug),
     `Nhiệm vụ: lập bảng phân cảnh cho cả phim, ghi vào ${rel(p.storyboard)} (ghi đè nếu đã có).
 1) Đọc hết kịch bản, xem các tư liệu hình liên quan. ${keep ? `Lời đọc TW đã sửa ở ${rel(p.script)}: giữ nguyên từng câu.` : 'Chọn đúng bản lời đọc mới nhất, giữ nguyên câu chữ của TW, tách thành cảnh.'}
-2) Nghĩ mạch hình cho cả phim trước (nhân vật, ẩn dụ xuyên suốt, bảng màu, nhịp), rồi mới viết từng cảnh. Phim này cần SÁNG TẠO: mỗi cảnh phải có ý hình riêng, cụ thể, bất ngờ mà vẫn dễ hiểu.
+2) Làm mục 2 của quy chuẩn thật nghiêm túc: nghĩ ba ý tưởng lớn khác hẳn nhau, chọn ý táo bạo nhất mà vẫn làm được, ghi "style.concept" và "style.alts", rồi mới viết từng cảnh theo ý đó. KHÔNG làm theo khuôn mẫu phim doanh nghiệp. Viết xong, đọc lại cả bảng như người xem khó tính: cảnh nào đoán trước được, cảnh nào trông như ảnh kho thì nghĩ lại.${past ? `\nÝ tưởng đã dùng ở các phim trước, KHÔNG lặp lại (chỉ để tránh, không lấy nội dung):\n${past}` : ''}
+   Không đọc storyboard.cu.json và bản dựng cũ: TW đã bỏ bản đó, làm mới từ đầu.
 3) Ở bước này chỉ cần "idea", "say", "shots" với "title", "kind", "seconds", "prompt", "motion", "refs", "material", "cue", "transition". CHƯA viết "layers" (bước sau, khi đã có ảnh và lời đọc thật); cảnh "do-hoa"/"man-hinh" tả rõ trong "title" sẽ thấy gì.
 4) Chạy "node tools/phim.mjs ${slug} check" tới khi hết lỗi; đọc cảnh báo về độ dài, credit; cảnh báo về tỷ lệ video thì PHẢI sửa cho đạt.
-Trả lời cuối cho TW đọc (tiếng Việt, dưới 120 từ): ý tưởng hình của phim, độ dài, số cảnh; không nhắc tên file hay lệnh.`,
+Trả lời cuối cho TW đọc (tiếng Việt, dưới 120 từ): ý tưởng lớn của phim, vì sao chọn, độ dài, số cảnh; không nhắc tên file hay lệnh.`,
   ].join('\n\n');
   if (!keep) fs.rmSync(p.script, { force: true });
   fs.rmSync(p.storyboard, { force: true });
@@ -383,7 +394,7 @@ export async function info(slug) {
   const say = new Map(S.linesOf(sb, readJSON(P(slug).script, { lines: [] }).lines).map((l) => [l.id, l.text]));
   const still = (id) => { const f = path.join(S.genDir(slug), 'duyet', `${id}.jpg`); return exists(f) ? `duyet/${id}.jpg?v=${Math.round(fs.statSync(f).mtimeMs)}` : null; };
   const at = new Map((c.shots ?? []).map((x) => [x.id, x]));
-  return { ...base, look: sb.style?.look ?? '', missing: sb.missing ?? [], questions: sb.questions ?? [], errors: c.errors, warnings: c.warnings, total: c.total ?? null, credit: c.credit ?? null, edited: st.edited === true, composeNote: st.composeNote ?? '', musicError: L.store.errors.music ?? null,
+  return { ...base, look: sb.style?.look ?? '', concept: one(sb.style?.concept, 1500), alts: (Array.isArray(sb.style?.alts) ? sb.style.alts : []).map((v) => one(v, 1000)).filter(Boolean).slice(0, 4), missing: sb.missing ?? [], questions: sb.questions ?? [], errors: c.errors, warnings: c.warnings, total: c.total ?? null, credit: c.credit ?? null, edited: st.edited === true, composeNote: st.composeNote ?? '', musicError: L.store.errors.music ?? null,
     refs: (sb.refs ?? []).map((r) => ({ id: r.id, name: r.name, type: r.type, image: r.material ? null : url(L.refOf(r.id)), material: r.material ?? null, error: L.store.errors[r.id] ?? null })),
     scenes: sb.scenes.map((s) => ({ id: s.id, idea: s.idea ?? '', say: say.get(s.id) ?? '', seconds: s.seconds ?? null, start: at.get(s.shots[0]?.id)?.start ?? null,
       shots: s.shots.map((x) => { const a = L.assetOf(x), q = at.get(x.id); return { id: x.id, kind: x.kind, title: x.title, prompt: x.prompt ?? '', motion: x.motion ?? '', refs: x.refs ?? [], material: x.material ?? null, seconds: x.seconds, length: q ? +(q.end - q.start).toFixed(1) : null, start: q?.start ?? null,

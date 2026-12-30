@@ -142,6 +142,17 @@ defineExpose({ dirty });
       <ul v-if="b.errors?.length" class="mt-3 list-disc pl-5 text-[var(--mds-text-danger)]" role="alert"><li v-for="e in b.errors" :key="e">{{ e }}</li></ul>
     </section>
 
+    <!-- ý tưởng lớn: thứ TW nên duyệt trước khi xem từng cảnh -->
+    <section v-if="b.concept" class="mds-card p-4" data-section="concept">
+      <h2 class="text-[16px] font-semibold">Ý tưởng của phim</h2>
+      <p class="mt-2">{{ b.concept }}</p>
+      <template v-if="b.alts?.length">
+        <h3 class="mt-3 font-semibold">Ý tưởng khác AI đã nghĩ</h3>
+        <ol class="mt-1 list-decimal pl-5 text-[var(--mds-text-secondary)]"><li v-for="a in b.alts" :key="a">{{ a }}</li></ol>
+        <p v-if="b.gate === 'storyboard'" class="field-hint">Thích ý khác hơn? Ghi vào "Yêu cầu, góp ý cho AI" ở Sửa thông tin phim rồi chọn "AI lập lại bảng phân cảnh".</p>
+      </template>
+    </section>
+
     <!-- điều TW cần xử lý -->
     <section v-if="b.missing?.length || b.questions?.length || badLinks.length || b.musicError || b.composeNote" class="mds-card flex flex-col gap-3 p-4" data-section="scene-notes">
       <div v-if="b.missing?.length || badLinks.length">

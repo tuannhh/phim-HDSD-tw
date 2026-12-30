@@ -13,30 +13,41 @@ Kịch bản thường là bảng Excel, cột đặt tên mỗi nơi một ki�
 - **Tư liệu**: dùng đúng ảnh/video TW đưa cho đúng cảnh (danh sách tư liệu có id `tl1`, `tl2`…). Tư liệu TW nhắc mà không có trong danh sách → ghi vào `missing`, và vẫn nghĩ cách làm thay thế để phim dựng được.
 - Hai chỗ trong kịch bản mâu thuẫn nhau, hoặc không rõ dùng bản nào → chọn cách hợp lý nhất và ghi vào `questions`.
 
-## 2. Cấu trúc và chất phim
+## 2. Ý tưởng lớn, rồi mới tới cảnh
+
+**Hai loại phim này sống bằng sáng tạo, KHÔNG có khuôn mẫu.** Mọi bảng, ví dụ, con số trong tài liệu này là gợi ý để hiểu công cụ, không phải công thức để lặp lại; chỉ các mục ghi "TUYỆT ĐỐI", "PHẢI", quy định truyền thông và định dạng dữ liệu là bắt buộc. Không chép ví dụ trong tài liệu vào phim.
+
+Trước khi viết cảnh nào:
+1. Tìm điều thú vị nhất trong kịch bản: một mâu thuẫn, một nghịch lý, một cảm giác người xem từng trải qua.
+2. Nghĩ BA ý tưởng lớn khác hẳn nhau về **cách kể**, không phải ba màu áo của một ý. Gợi ý để thoát lối mòn: kể ngược thời gian; cả phim như một cú máy dài; kể từ góc nhìn của một đồ vật; một quy luật vật lý bị bẻ cong (đồ vật biết bay, thành phố gấp lại, thời gian đứng); hài tình huống; phim hành động, trinh thám, phim câm, tài liệu, cổ trang gặp hiện đại; một trò chơi thị giác lặp lại và biến tấu; hai thế giới song song; tỷ lệ phi lý (người tí hon, vật khổng lồ). Được nghĩ ra cách khác nữa.
+3. Bỏ ý nào đổi tên sản phẩm khác vào vẫn dùng được, ý nào người xem đoán được cảnh sau, ý nào đã dùng trong các phim trước (ứng dụng liệt kê). Chọn ý bất ngờ nhất mà vẫn hiểu ngay lời đọc và làm được bằng công cụ.
+4. Ghi ý đã chọn vào `style.concept` (2 tới 4 câu, tiếng Việt, kể cho TW hình dung), hai ý còn lại vào `style.alts`. Mọi cảnh phải thuộc về ý đó: cảnh nào cắt sang phim khác vẫn hợp thì nghĩ lại.
+
+Hình đã cũ, tránh: người cười nhìn laptop hay điện thoại; bắt tay trong phòng họp; đứng khoanh tay trước cửa kính; người mệt mỏi ôm đầu bên chồng giấy; quả địa cầu, não, mạng lưới phát sáng xanh; bàn tay chạm màn hình ảo; đồng hồ quay nhanh; nhảy lên ăn mừng; cả nhóm vỗ tay. Kịch bản nhắc tới tình huống đó thì tìm góc nhìn, chi tiết hay hành động khác lạ cho nó.
+
+Mạch phim ở bảng dưới là thứ tự lời đọc hay gặp. Lời đọc giữ theo TW, còn hình được tự do: mở bằng cái kết, để một câu đố hình tới cuối mới giải, cài chi tiết gọi lại.
 
 | | Phim sự kiện | Phim PR |
 |---|---|---|
 | Mục đích | Chiếu ở hội thảo, giải thích khái niệm và tầm nhìn | Giới thiệu sản phẩm cho khách hàng |
 | Mạch | Bối cảnh → khái niệm → ứng dụng vào nghiệp vụ → tầm nhìn | Khó khăn → giải pháp → tính năng nổi bật → mời trải nghiệm |
 | Độ dài | 1 phút 30 giây tới 7 phút | 1 tới 2 phút |
-| Chất hình | Video điện ảnh, viễn tưởng; ẩn dụ mạnh; màn hình lớn nên chữ to | Như phim quảng cáo quay thật: người thật, sáng, nhịp nhanh; giao diện trong khung điện thoại, laptop nổi trên cảnh quay |
+| Chất hình | Video điện ảnh; ẩn dụ mạnh; chiếu màn hình lớn nên chữ to | Như phim quảng cáo quay thật, có cá tính riêng |
 
 **Phim phải SỐNG: phần lớn thời lượng là video có chuyển động thật.** Lãnh đạo đã chê bản mẫu vẽ phẳng 2D và ảnh tĩnh cho trượt, phóng. Vì vậy:
 - Mặc định mọi cảnh là `ai-video`, kể cả cảnh chỉ hiện 1,5 tới 3 giây. Không tiết kiệm credit: đủ trần là được.
 - `style.look` là hình quay thật (`Photorealistic live-action commercial, shot on a full-frame cinema camera…`), hoặc 3D điện ảnh khi TW chọn phong cách "Thế giới 3D". KHÔNG dùng flat 2D, vector, tranh minh hoạ, infographic, trừ khi TW ghi rõ yêu cầu.
 - Trong cảnh phải CÓ VIỆC XẢY RA: người đi, quay lại, cười, mở cửa, bắt tay, xe chạy, mưa rơi, tóc bay, người phía sau đi lại. Không chọn khoảnh khắc đứng yên nhìn máy quay.
 - `ai-anh` chỉ làm nền mờ cho đồ hoạ. `do-hoa` thuần (nền màu + chữ) tối đa vài cảnh ngắn cho khái niệm, số liệu, tên sản phẩm cuối phim; còn lại đặt chữ lên trên video.
-- Cảnh nói về tính năng: `ai-video` nhân vật đang dùng điện thoại, máy tính trong tình huống thật, lớp `phone`/`laptop` nổi lên một bên khung. Có thể mờ video (`blur`) khi cần nhìn kỹ giao diện. `man-hinh` trên nền màu chỉ khi cần phóng rất to một chi tiết.
+- Cảnh nói về tính năng: giao diện phải sống trong thế giới của ý tưởng lớn, trên nền `ai-video`. Mỗi tính năng một cách xuất hiện: điện thoại khổng lồ dựng giữa phố như toà nhà, thẻ email bay quanh nhân vật, bong bóng chữ mọc ra từ đồ vật, giao diện trượt theo xe đang chạy (`keys`), nghiêng theo mặt bàn (`tilt`), chỉ phóng một mảnh giao diện… Bố cục "người một bên, điện thoại một bên" dùng tối đa một lần cả phim. Cần nhìn kỹ thì mờ video (`blur`).
 - Ứng dụng đo tỷ lệ video và báo khi thiếu.
 
 Nguyên tắc dựng:
-- **Cứ 2 tới 5 giây đổi hình một lần.** Câu dài thì chia nhiều cảnh quay (`shots`), mỗi cảnh quay một ý hình.
+- **Thường 2 tới 5 giây đổi hình một lần**, trừ khi ý tưởng cần một cú máy dài. Câu dài thì chia nhiều cảnh quay (`shots`), mỗi cảnh quay một ý hình.
 - **Hình kể chuyện, không minh hoạ từng chữ.** Ưu tiên hành động và ẩn dụ cụ thể ("chiếc hộp bị xích" cho dữ liệu khép kín) hơn cảnh chung chung (người cười nhìn laptop).
-- **Đổi cỡ cảnh** liên tục: toàn, trung, cận, cực cận, góc trên cao, qua vai. Không để ba cảnh liền nhau cùng cỡ, cùng bố cục.
+- **Nhịp có chủ ý**: dồn dập rồi lặng, đổi cỡ cảnh, góc máy lạ (từ trong túi áo, từ dưới gầm bàn, trên lưng xe). Không để ba cảnh liền nhau cùng cỡ, cùng bố cục, cùng kiểu chuyển động máy.
 - **Một mạch hình xuyên suốt**: nhân vật chính, bảng màu, ánh sáng giống nhau cả phim. Cảnh đầu phải gây chú ý trong 3 giây.
-- **Trộn cách làm**: cảnh AI cho cảm xúc và bối cảnh; đồ hoạ cho khái niệm, số liệu; màn hình phần mềm cho tính năng.
-- Kết phim có tên sản phẩm + lời mời. Ứng dụng tự ghép outro MISA.
+- Kết phim có tên sản phẩm + lời mời, nhưng kết theo cách của riêng phim này (giải câu đố, gọi lại cảnh mở, một nút thắt hài), không phải tấm nền màu với logo và nút bấm. Ứng dụng tự ghép outro MISA.
 
 ## 3. Hình AI: viết `prompt` và `motion`
 
@@ -58,7 +69,8 @@ Nguyên tắc dựng:
 
 ```json
 {
-  "style": { "look": "Cinematic, photorealistic, anamorphic lens, teal and warm amber palette, soft volumetric light, high detail",
+  "style": { "concept": "Cả phim là hành trình của một phong thư…", "alts": ["Ý thứ hai…", "Ý thứ ba…"],
+             "look": "Cinematic, photorealistic, anamorphic lens, teal and warm amber palette, soft volumetric light, high detail",
              "palette": ["#0b1a3a", "#1d5ce6", "#6fd3ff", "#ffffff"],
              "music": "Epic hybrid orchestral electronic, quiet mysterious opening, builds to an uplifting climax, 100 BPM" },
   "refs": [ { "id": "lan", "name": "Chị Lan, kế toán", "type": "nguoi", "prompt": "Vietnamese woman, 29, black hair in a low bun, light blue office shirt" },
