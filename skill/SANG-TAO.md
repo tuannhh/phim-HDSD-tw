@@ -57,6 +57,7 @@ Nguyên tắc dựng:
 - `prompt` (ảnh): chủ thể + hành động + bối cảnh + cỡ cảnh/góc máy + ánh sáng. Ví dụ: `Medium close-up of the young accountant rubbing her eyes behind a tall pile of paper folders, late evening office, single warm desk lamp, blue city light through the window, shallow depth of field`.
 - `motion` (video): MỘT hành động rõ, bắt đầu ngay từ khung đầu + một chuyển động máy có chủ ý (đi theo nhân vật, lướt ngang, vòng quanh, đẩy nhanh, cầm tay) + hậu cảnh sống. Ví dụ: `He strides briskly through the lobby, glances at his phone and smiles, colleagues walk past behind him, smooth tracking shot moving backwards in front of him`. Không cắt cảnh, không biến hình phức tạp, không quá hai hành động.
 - Người trong phim là người Việt Nam, trang phục công sở Việt Nam hiện đại, trừ khi kịch bản yêu cầu khác.
+- An toàn, đúng luật: ai ngồi trên xe máy cũng đội mũ bảo hiểm, ai ở công trường cũng đội mũ bảo hộ; ghi rõ trong `prompt` từng cảnh vì máy vẽ hay quên. Người lái xe không cầm điện thoại.
 - Không tả người thật có tên, nhân vật phim, thương hiệu khác. Không cảnh bạo lực, y tế nhạy cảm, trẻ em gặp nguy hiểm (OneAI sẽ từ chối).
 - Không nhắc phong cách chung trong từng `prompt`: ứng dụng tự nối `style.look` vào mọi hình.
 - Video 3 tới 10 giây; cảnh hiện ngắn hơn 3 giây vẫn dùng `ai-video` (ứng dụng tạo 3 giây rồi cắt), hành động phải thấy ngay trong giây đầu.
