@@ -135,7 +135,7 @@ Màu chữ mặc định là trắng: nền sáng thì phải ghi `color` (kể 
 
 **Diễn màn hình phần mềm như thật** (tư liệu là ảnh Figma hoặc ảnh chụp): đặt các ảnh màn hình chồng nhau trong `children` của `phone`/`laptop` (mỗi ảnh `x: 0, y: 0`, `w`/`h` bằng `screen`), ảnh sau hiện bằng `at` + `in: "left"`/`"up"`/`"fade"` đúng lúc con trỏ bấm; thêm `cursor`, chữ `typing` đè lên ô nhập, `counter` đè lên con số, khung `rect` viền sáng quanh chỗ cần nhìn. Đặt `screen` đúng tỉ lệ ảnh. Đọc toạ độ bằng lệnh `tu-lieu` (có lưới 100 px).
 
-**Dữ liệu demo**: tên người, công ty, số tiền trên hình là dữ liệu giả hợp với câu chuyện, nhất quán cả phim. Ảnh chụp màn hình có dữ liệu thật thì phủ lại bằng lớp nền + chữ giả, hoặc không dùng.
+**Dữ liệu demo**: tên người, công ty, số tiền trên hình là dữ liệu giả hợp với câu chuyện, nhất quán cả phim. Email, số điện thoại, tên miền giả có thể trùng người thật: viết che bớt (`ha•••@congty.vn`, `09•• ••• 123`). Ảnh chụp màn hình có dữ liệu thật thì phủ lại bằng lớp nền + chữ giả, hoặc không dùng.
 
 **Chữ trên hình**: ngắn (tối đa khoảng 8 từ), là từ khoá của câu, không chép lại cả lời đọc. Mỗi thời điểm một cụm chữ chính. Chữ trên cảnh AI phải đọc được: đặt ở vùng trống của hình, thêm `dim` hoặc viên nhãn.
 
