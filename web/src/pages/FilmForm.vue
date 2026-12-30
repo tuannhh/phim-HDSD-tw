@@ -266,7 +266,7 @@ const pendingMusic = ref(null);
 const uploads = computed(() => detail.value?.uploads ?? []);
 const isScriptFile = (n) => /\.(xlsx|docx|txt|md|csv|srt|pdf)$/i.test(n);
 // phim tính năng mới: nguồn hình nhận cả ảnh chụp màn hình (kể cả ảnh xuất từ Figma), ghép thành đoạn hình tĩnh
-const sourceAccept = computed(() => (K.value.images ? 'video/*,.mp4,.mov,.mkv,.webm,.png,.jpg,.jpeg,.webp' : 'video/*,.mp4,.mov,.mkv,.webm'));
+const sourceAccept = computed(() => (K.value.images ? `video/*,.mp4,.mov,.mkv,.webm,.png,.jpg,.jpeg,.webp${scenes.value ? ',.zip' : ''}` : 'video/*,.mp4,.mov,.mkv,.webm'));
 const uploadedScripts = computed(() => uploads.value.filter(isScriptFile));
 const uploadedVideos = computed(() => uploads.value.filter((n) => !isScriptFile(n)));
 const scriptItems = computed(() => [
@@ -731,7 +731,7 @@ function leaveSave() { leaveTarget = leaveTo.value; leaveTo.value = null; save('
         <section class="mds-card p-6">
           <h2 class="mb-1 text-[16px] font-semibold leading-[22px]">{{ scenes ? 'Tư liệu hình (tuỳ chọn)' : feature ? 'Nguồn hình' : 'Bản quay màn hình' }}</h2>
           <p class="mb-4 text-[var(--mds-text-secondary)]">
-            <template v-if="scenes">Ảnh, video, màn hình phần mềm, mascot, phim cũ cần dùng. Không có thì AI tự tạo hình theo kịch bản.</template>
+            <template v-if="scenes">Ảnh, video, màn hình phần mềm, mascot, phim cũ cần dùng. Giao diện phần mềm trong phim luôn lấy từ đây, AI không tự vẽ; thiếu màn hình nào ứng dụng sẽ báo để bạn gửi thêm.</template>
             <template v-else-if="feature">Video quay màn hình và/hoặc ảnh chụp màn hình (png, jpg, kể cả ảnh xuất từ Figma; mỗi ảnh thành một đoạn hình tĩnh 5 giây).</template>
             <template v-else>Video quay màn hình, có thể kèm file kịch bản trong cùng thư mục.</template>
             <template v-if="!scenes">Phim lấy được từ nhiều nguồn: bấm "Thêm nguồn phim", các nguồn ghép theo thứ tự từ trên xuống.</template>
@@ -788,7 +788,7 @@ https://drive.google.com/drive/folders/…" />
               </template>
 
               <div v-else-if="c.tab === 'upload'">
-                <MUpload :model-value="videoItems" :accept="sourceAccept" :maxSizeMB="8192" :label="scenes ? 'Kéo thả ảnh, video tư liệu (png, jpg, mp4, mov…)' : feature ? 'Kéo thả video quay màn hình hoặc ảnh chụp màn hình (mp4, mov, png, jpg…)' : 'Kéo thả video quay màn hình (mp4, mov, mkv…)'" @select-files="(fs) => pendingSources.push(...fs)" @oversized="(f) => tooBig(f, 8192)" @remove="(id) => removeUploaded(videoItems.find((x) => x.id === id), 'source')" />
+                <MUpload :model-value="videoItems" :accept="sourceAccept" :maxSizeMB="8192" :label="scenes ? 'Kéo thả ảnh, video, giao diện phần mềm (png, jpg, mp4, mov… hoặc cả file zip)' : feature ? 'Kéo thả video quay màn hình hoặc ảnh chụp màn hình (mp4, mov, png, jpg…)' : 'Kéo thả video quay màn hình (mp4, mov, mkv…)'" @select-files="(fs) => pendingSources.push(...fs)" @oversized="(f) => tooBig(f, 8192)" @remove="(id) => removeUploaded(videoItems.find((x) => x.id === id), 'source')" />
                 <p v-if="sourceErrors[c.id]?.upload" class="text-[var(--mds-text-danger)]" role="alert">{{ sourceErrors[c.id].upload }}</p>
               </div>
 

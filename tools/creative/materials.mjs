@@ -15,12 +15,14 @@ import { paths as quayPaths } from '../steps/quay.mjs';
 import { autoSource } from '../sources.mjs';
 import { xlsxImages } from '../xlsx.mjs';
 import { products } from '../assets.mjs';
+import { ZIP, unzip } from '../unzip.mjs';
 
 const IMAGE = /\.(png|jpe?g|webp)$/i;
 const VIDEO = /\.(mp4|mov|mkv|webm|avi|m4v)$/i;
 const DOC = /\.(docx|xlsx|pptx|txt|md|csv|pdf)$/i;
 export const MAX_LINKS = 40;
 const MAX_ITEMS = 200;
+const usable = (n) => IMAGE.test(n) || VIDEO.test(n) || DOC.test(n);
 const sha = (s) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 12);
 export const dirOf = (slug) => path.join(P(slug).source, 'tu-lieu');
 const indexFile = (slug) => path.join(dirOf(slug), 'index.json');
@@ -104,7 +106,26 @@ export async function collect(slug, { log = console.log, signal } = {}) {
       items.push({ id, key, stamp, kind: 'video', name, path: use, width: v.width, height: v.height, duration: +v.duration.toFixed(2), from, sheet: exists(sh) ? sh : null });
     }
   };
-  const addAll = async (files, from) => { for (const f of files) { if (signal?.aborted) throw Object.assign(new Error('Đã dừng'), { aborted: true }); if (IMAGE.test(f) || VIDEO.test(f)) await add(f, { from }); else if (DOC.test(f)) docs.push(f); } };
+  /** file .zip TW đưa → các file bên trong (giải một lần, zip đổi thì giải lại) */
+  const openZip = async (f) => {
+    const st = fs.statSync(f), to = path.join(dir, 'zip', sha(`${path.resolve(f)}|${st.size}|${Math.round(st.mtimeMs)}`)), mark = path.join(to, 'xong.json');
+    let got = readJSON(mark, null);
+    if (!got?.every((x) => exists(x.file))) {
+      log(`Giải nén ${path.basename(f)}…`);
+      try { got = await unzip(f, to, { accept: usable, signal, log }); } catch (e) { if (signal?.aborted) throw Object.assign(new Error('Đã dừng'), { aborted: true }); log(`  ! Không mở được "${path.basename(f)}": ${e.message}`); return []; }
+      writeJSON(mark, got);
+      log(got.length ? `  ${got.length} file tư liệu trong zip.` : '  ! Trong zip không có ảnh, video hay tài liệu nào dùng được.');
+    }
+    return got;
+  };
+  /** thêm một file bất kỳ: ảnh, video thành tư liệu; tài liệu để AI đọc; zip thì mở ra thêm từng file */
+  const take = async (f, o) => {
+    if (signal?.aborted) throw Object.assign(new Error('Đã dừng'), { aborted: true });
+    if (ZIP.test(f)) { for (const x of await openZip(f)) if (!ZIP.test(x.file)) await take(x.file, { from: `${path.basename(f)}`, name: x.name }); }
+    else if (IMAGE.test(f) || VIDEO.test(f)) await add(f, o);
+    else if (DOC.test(f)) docs.push(f);
+  };
+  const addAll = async (files, from) => { for (const f of files) await take(f, { from }); };
 
   // 1) thư mục / link Drive ở mục Nguồn tư liệu + file tải lên
   const own = await pathSourceFiles(slug, { log, signal });
@@ -144,7 +165,7 @@ export async function collect(slug, { log = console.log, signal } = {}) {
         log(`Tải tư liệu ${i + 1}/${Math.min(all.length, MAX_LINKS)} từ ${kind === 'figma' ? 'Figma' : 'Google Drive'}…`);
         if (kind === 'figma') got = { files: await figma.fetchFrames(url, cache, { log, signal }) };
         else {
-          const files = await drive.fetchMaterial(url, cache, { log, signal, maxBytes: 2 * 1024 ** 3, accept: (n) => IMAGE.test(n) || VIDEO.test(n) || DOC.test(n) });
+          const files = await drive.fetchMaterial(url, cache, { log, signal, maxBytes: 2 * 1024 ** 3, accept: (n) => usable(n) || ZIP.test(n) });
           const flat = (f) => (fs.statSync(f).isDirectory() ? fs.readdirSync(f).flatMap((x) => flat(path.join(f, x))) : [f]);
           got = { files: files.flatMap(flat).filter((f) => f !== mark).map((file) => ({ file, name: path.basename(file) })) };
         }
@@ -152,10 +173,7 @@ export async function collect(slug, { log = console.log, signal } = {}) {
         writeJSON(mark, got);
       }
       const n0 = items.length;
-      for (const f of got.files) {
-        if (IMAGE.test(f.file) || VIDEO.test(f.file)) await add(f.file, { from: url, name: f.name, key: sha(`${url}|${f.node ?? f.name}`) });
-        else if (DOC.test(f.file)) docs.push(f.file);
-      }
+      for (const f of got.files) await take(f.file, { from: url, name: f.name, key: sha(`${url}|${f.node ?? f.name}`) });
       rec.ok = true; rec.ids = items.slice(n0).map((x) => x.id);
     } catch (e) { if (signal?.aborted) throw e; rec.error = String(e.message).slice(0, 300); log(`  ! ${rec.error}`); }
   }

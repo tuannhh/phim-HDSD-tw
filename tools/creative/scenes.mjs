@@ -15,7 +15,7 @@ export const FPS = 30;
 export const KINDS = {
   'ai-video': 'Video AI', 'ai-anh': 'Ảnh AI', 'do-hoa': 'Đồ hoạ chuyển động', 'man-hinh': 'Màn hình phần mềm', 'tu-lieu': 'Tư liệu có sẵn',
 };
-export const LAYERS = ['text', 'image', 'video', 'rect', 'svg', 'group', 'phone', 'laptop', 'window', 'counter', 'typing', 'cursor', 'chat', 'list', 'strap', 'particles'];
+export const LAYERS = ['text', 'image', 'video', 'rect', 'svg', 'group', 'phone', 'tablet', 'laptop', 'window', 'callout', 'focus', 'counter', 'typing', 'cursor', 'chat', 'list', 'strap', 'particles'];
 export const ANIMS = ['none', 'fade', 'up', 'down', 'left', 'right', 'pop', 'zoom', 'blur', 'wipe'];
 export const LOOPS = ['float', 'pulse', 'spin', 'drift', 'glow'];
 export const TRANSITIONS = ['cut', 'fade', 'zoom', 'slide-left', 'slide-up', 'wipe', 'flash', 'blur'];
@@ -41,6 +41,25 @@ export function cleanSvg(s) {
 
 /** CSS trong dữ liệu (màu, nền): không cho nạp file ngoài */
 const badCss = (v) => typeof v === 'string' && /url\(|expression|@import|javascript:/i.test(v);
+
+export const DEVICES = ['phone', 'tablet', 'laptop', 'window'];
+/** hình lấy từ tư liệu thật (TW đưa hoặc bản quay phần mềm), không phải ảnh AI hay logo */
+const realSrc = (v) => { const s = String(v ?? ''); return !!s && s !== 'logo' && !/^(anh|ref):/.test(s); };
+/** Giao diện phần mềm phải là hình THẬT: khung thiết bị phải chiếu tư liệu, lớp vẽ thêm bên trong chỉ để chỉ dẫn hoặc che dữ liệu. */
+function deviceErrors(d, at) {
+  const errors = [], [sw, sh] = Array.isArray(d.screen) ? d.screen : d.type === 'phone' ? [390, 844] : d.type === 'tablet' ? [1180, 820] : [1440, 900];
+  let real = false;
+  eachLayer(d.children, (l, n) => {
+    const b = `${at}.children[${n}]`;
+    if (['image', 'video'].includes(l?.type)) {
+      if (realSrc(l.src)) { if ((l.w ?? 0) >= sw * 0.9 && (l.h ?? 0) >= sh * 0.5) real = true; } else if (!l.mask) errors.push(`${b}: "${l.src}" không phải giao diện thật; trong khung thiết bị chỉ chiếu tư liệu của TW (tl…) hoặc bản quay.`);
+    } else if (['text', 'typing', 'counter'].includes(l?.type) || (l?.type === 'rect' && l.fill)) {
+      if (!l.mask) errors.push(`${b}: không vẽ thêm vào giao diện. Chỉ được phủ khi thay dữ liệu thật bằng dữ liệu giả hoặc gõ chữ vào ô nhập có thật: ghi "mask": true. Chữ minh hoạ thì đặt NGOÀI khung thiết bị ("callout", "text").`);
+    } else if (!['cursor', 'group', 'focus', 'rect'].includes(l?.type)) errors.push(`${b}: lớp "${l?.type}" không được đặt trong khung thiết bị; giao diện phải là hình thật.`);
+  });
+  if (!real) errors.push(`${at}: khung thiết bị chưa chiếu giao diện thật. Đặt ảnh hoặc video tư liệu (tl…, quay) phủ màn hình; phim không có tư liệu đó thì bỏ khung thiết bị, ghi vào "missing" và kể bằng hình khác.`);
+  return errors;
+}
 
 /** kiểm bảng phân cảnh. materials: Map(id → tư liệu); scriptIds: id các câu có lời. Trả { errors, warnings } */
 export function validate(sb, { materials = new Map(), scriptIds = new Set(), att = () => false, compose = false } = {}) {
@@ -103,6 +122,9 @@ export function validate(sb, { materials = new Map(), scriptIds = new Set(), att
       for (const r of x.refs ?? []) if (!refs.has(r)) errors.push(`${a}: không có nhân vật/bối cảnh "${r}" trong "refs".`);
       if (x.kind === 'tu-lieu') { if (!x.material) errors.push(`${a}: cảnh tư liệu cần "material".`); else src(x.material, a); }
       if (x.kind === 'man-hinh' && x.material) src(x.material, a);
+      if (x.screens != null && !Array.isArray(x.screens)) errors.push(`${a}: "screens" là mảng id tư liệu giao diện thật, ví dụ ["tl3"].`);
+      else for (const m of x.screens ?? []) if (!realSrc(m)) errors.push(`${a}: "screens" chỉ nhận tư liệu giao diện thật, không nhận "${m}".`); else src(m, a);
+      if (x.kind === 'man-hinh' && !x.material && !x.screens?.length && !(x.layers ?? []).length) errors.push(`${a}: cảnh màn hình phần mềm phải có giao diện thật: ghi "material" hoặc "screens" (id tư liệu). Không có tư liệu thì đổi sang "ai-video" kể bằng hành động, ghi màn hình cần có vào "missing".`);
       if (x.blur != null && !(num(x.blur) && x.blur >= 0 && x.blur <= 40)) errors.push(`${a}: "blur" từ 0 tới 40.`);
       if (x.from != null && !(num(x.from) && x.from >= 0)) errors.push(`${a}: "from" là giây bắt đầu trong tư liệu.`);
       if (x.transition != null && !TRANSITIONS.includes(x.transition)) errors.push(`${a}: "transition" phải là ${TRANSITIONS.join(' | ')}.`);
@@ -119,10 +141,13 @@ export function validate(sb, { materials = new Map(), scriptIds = new Set(), att
         if (l.loop != null && !LOOPS.includes(l.loop)) errors.push(`${b}: "loop" phải là ${LOOPS.join(' | ')}.`);
         for (const f of ['at', 'until']) if (l[f] != null && !num(l[f]) && !(isObj(l[f]) && typeof l[f].cue === 'string')) errors.push(`${b}: "${f}" là số giây hoặc { "cue": "cụm từ trong lời đọc" }.`);
         if (l.keys != null && (!Array.isArray(l.keys) || l.keys.some((q) => !num(q?.t)))) errors.push(`${b}: "keys" là mảng { "t": giây, x|y|scale|rotate|opacity… }.`);
-        if (l.type === 'image' || l.type === 'video') src(l.src, b, l.type);
+        if (l.type === 'image' || l.type === 'video') { src(l.src, b, l.type); if (l.fit != null && !['cover', 'contain'].includes(l.fit)) errors.push(`${b}: "fit" phải là cover | contain.`); }
+        if (DEVICES.includes(l.type)) errors.push(...deviceErrors(l, b));
+        if (l.type === 'callout' && !(Array.isArray(l.to) && l.to.length === 2 && l.to.every(num))) errors.push(`${b}: "to" là điểm cần chỉ vào: [x, y].`);
+        if (l.type === 'focus' && !(num(l.w) && num(l.h))) errors.push(`${b}: cần "w", "h" của vùng làm nổi.`);
         if (l.avatar) src(l.avatar, b, 'image');
         if (l.type === 'svg' && !/<svg[\s>]/i.test(String(l.svg ?? ''))) errors.push(`${b}: "svg" phải là mã <svg>…</svg>.`);
-        if (['text', 'typing'].includes(l.type) && !String(l.text ?? '').trim()) errors.push(`${b}: "text" trống.`);
+        if (['text', 'typing', 'callout'].includes(l.type) && !String(l.text ?? '').trim()) errors.push(`${b}: "text" trống.`);
         if (l.type === 'counter' && !num(l.to)) errors.push(`${b}: "to" phải là số.`);
         if (l.type === 'chat' && !(Array.isArray(l.messages) && l.messages.length)) errors.push(`${b}: "messages" trống.`);
         if (l.type === 'list' && !(Array.isArray(l.items) && l.items.length)) errors.push(`${b}: "items" trống.`);

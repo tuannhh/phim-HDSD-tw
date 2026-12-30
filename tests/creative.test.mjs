@@ -95,7 +95,7 @@ test('dự toán credit: trừ cái đã tạo; video dài hơn cần thì dùng
 
 test('form: phong cách, trần credit, nhạc được làm sạch; loại phim khác không có các mục này', () => {
   const f = make('pr', { creative: { style: 'la', cap: '5', music: 'zzz', links: ' https://figma.com/design/a \r\n', aiLabel: 1 } });
-  assert.deepEqual([f.creative.style, f.creative.cap, f.creative.music, f.creative.links], ['nguoi-that', 20, 'oneai', 'https://figma.com/design/a']);
+  assert.deepEqual([f.creative.style, f.creative.cap, f.creative.music, f.creative.links], ['ai', 20, 'oneai', 'https://figma.com/design/a']);
   assert.equal(films.create({ title: 'HDSD x', tw: 'A', creative: { cap: 10 } }).creative ?? null, null);
 });
 
@@ -160,7 +160,7 @@ test('phim phải sống: đo tỷ lệ video, nhắc khi còn nhiều ảnh tĩ
   const share = (list) => S.liveShare(list.map(([kind, d, type]) => ({ kind, start: 0, end: d, media: type ? { type } : null })));
   assert.equal(share([['ai-video', 6, 'image'], ['do-hoa', 2], ['tu-lieu', 2, 'video']]), 0.8);
   assert.equal(S.liveShare([]), 0);
-  const f = make('pr'), sb = board();
+  const f = make('pr', { creative: { style: 'nguoi-that', cap: 100 } }), sb = board();
   S.save(f.slug, sb);
   lib.writeJSON(lib.P(f.slug).script, { lines: [{ id: 'c1', text: 'Mỗi ngày, kế toán phải xử lý hàng trăm chứng từ.' }] });
   const c = await director.check(f.slug);
@@ -191,4 +191,52 @@ test('video AI dài hơn cảnh: phát từ "from", không vượt quá cuối v
   assert.equal(start(1.5).from, 1.5);
   const end = start(99);
   assert.ok(Math.abs(end.from - end.max) < 0.01, `${end.from} / ${end.max}`);
+});
+
+test('giao diện phần mềm phải là hình thật: khung thiết bị chỉ chiếu tư liệu, không vẽ thêm bên trong', () => {
+  const mat = new Map([['tl1', { id: 'tl1', kind: 'image', width: 780, height: 1688 }]]);
+  const errs = (shot) => { const b = board(); Object.assign(b.scenes[0].shots[1], shot); return S.validate(b, { materials: mat, scriptIds: new Set(['c1']), att: () => false }).errors; };
+  const ui = { type: 'image', src: 'tl1', x: 0, y: 0, w: 390, h: 844 };
+  const phone = (...children) => ({ layers: [{ type: 'phone', children }] });
+  assert.deepEqual(errs(phone(ui, { type: 'cursor', path: [] }, { type: 'focus', x: 1, y: 1, w: 9, h: 9 }, { type: 'rect', stroke: '#fff' }, { type: 'text', text: 'ha•••@congty.vn', mask: true })), []);
+  assert.match(errs(phone({ type: 'text', text: 'Hộp thư' })).join(), /không vẽ thêm vào giao diện[\s\S]*chưa chiếu giao diện thật/);
+  assert.match(errs(phone(ui, { type: 'chat', messages: [{ text: 'a' }] })).join(), /"chat" không được đặt trong khung/);
+  assert.match(errs(phone({ ...ui, src: 'anh:c1a' })).join(), /không phải giao diện thật/);
+  assert.match(errs(phone({ ...ui, w: 60, h: 60 })).join(), /chưa chiếu giao diện thật/);
+  assert.match(errs({ kind: 'man-hinh', layers: undefined }).join(), /phải có giao diện thật/);
+  assert.deepEqual(errs({ kind: 'man-hinh', layers: undefined, screens: ['tl1'] }), []);
+  assert.match(errs({ screens: ['anh:c1a', 'tl9'] }).join(), /không nhận "anh:c1a"[\s\S]*không có tư liệu "tl9"/);
+  assert.match(errs({ layers: [{ type: 'callout', text: 'Bấm vào đây' }, { type: 'focus' }] }).join(), /"to" là điểm[\s\S]*cần "w", "h"/);
+});
+
+test('phong cách: AI chọn thì theo style.id trong bảng, bỏ kiểu của ba phim gần nhất; TW chọn thì giữ', async () => {
+  const kinds = await import('../tools/kinds.mjs');
+  assert.ok(kinds.KINDS.pr.styles === kinds.KINDS['su-kien'].styles && kinds.STYLES.length >= 10);
+  for (const x of kinds.STYLES.slice(1)) assert.ok(x.look && x.how && x.live <= 0.7, x.id);
+  assert.equal(kinds.styleUsed({ kind: 'pr', creative: { style: 'ai' } }, { style: { id: 'cat-dan' } }).id, 'cat-dan');
+  assert.equal(kinds.styleUsed({ kind: 'pr', creative: { style: 'ai' } }, null).id, 'ai');
+  assert.equal(kinds.styleUsed({ kind: 'pr', creative: { style: '3d' } }, { style: { id: 'cat-dan' } }).id, '3d');
+  const ids = director.stylesFor([{ style: '3d' }, { style: '3d' }, { style: undefined }, { style: 'mo-hinh' }, { style: 'dien-anh' }]).map((x) => x.id);
+  assert.ok(!ids.includes('ai') && !ids.includes('3d') && !ids.includes('mo-hinh') && ids.includes('dien-anh'));
+  const f = make('pr'), sb = board();
+  S.save(f.slug, sb);
+  assert.ok((await director.check(f.slug)).warnings.some((w) => /"style.id" trống/.test(w)));
+  sb.style.id = 'san-pham'; S.save(f.slug, sb);
+  const c = await director.check(f.slug);
+  assert.ok(c.needLive === 0.2 && !c.warnings.some((w) => /"style.id"/.test(w)));
+  assert.equal((await director.info(f.slug)).styleName, 'Ra mắt sản phẩm');
+});
+
+test('file zip tư liệu: lấy ảnh, video, tài liệu; bỏ file lạ; tên trong zip không ghi được ra ngoài thư mục', async () => {
+  const { zipSync } = await import('fflate');
+  const { unzip } = await import('../tools/unzip.mjs');
+  const dir = path.join(tmp, 'zip'); fs.mkdirSync(dir, { recursive: true });
+  const zip = path.join(dir, 'giao dien.zip'), out = path.join(dir, 'ra'), big = new Uint8Array(200000).fill(7);
+  fs.writeFileSync(zip, zipSync({ 'Màn hình/Soạn thư.png': big, '../../thoat.png': [new Uint8Array([1, 2]), { level: 0 }], 'chay.exe': new Uint8Array([1]), '__MACOSX/._a.png': new Uint8Array([1]), 'kich-ban.docx': new Uint8Array([3]) }));
+  const got = await unzip(zip, out, { accept: (n) => /\.(png|docx)$/i.test(n) });
+  assert.deepEqual(got.map((x) => x.name), ['Màn hình/Soạn thư.png', 'kich-ban.docx']);
+  assert.ok(got.every((x) => path.dirname(x.file) === out) && fs.statSync(got[0].file).size === 200000 && !fs.existsSync(path.join(tmp, 'thoat.png')));
+  await assert.rejects(unzip(zip, path.join(dir, 'ra2'), { accept: () => true, maxBytes: 1000 }), /giải ra quá/);
+  fs.writeFileSync(path.join(dir, 'hong.zip'), 'abc');
+  await assert.rejects(unzip(path.join(dir, 'hong.zip'), out, { accept: () => true }), /hỏng/);
 });

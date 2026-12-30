@@ -34,13 +34,25 @@ Mạch phim ở bảng dưới là thứ tự lời đọc hay gặp. Lời đ�
 | Độ dài | 1 phút 30 giây tới 7 phút | 1 tới 2 phút |
 | Chất hình | Video điện ảnh; ẩn dụ mạnh; chiếu màn hình lớn nên chữ to | Như phim quảng cáo quay thật, có cá tính riêng |
 
-**Phim phải SỐNG: phần lớn thời lượng là video có chuyển động thật.** Lãnh đạo đã chê bản mẫu vẽ phẳng 2D và ảnh tĩnh cho trượt, phóng. Vì vậy:
-- Mặc định mọi cảnh là `ai-video`, kể cả cảnh chỉ hiện 1,5 tới 3 giây. Không tiết kiệm credit: đủ trần là được.
-- `style.look` là hình quay thật (`Photorealistic live-action commercial, shot on a full-frame cinema camera…`), hoặc 3D điện ảnh khi TW chọn phong cách "Thế giới 3D". KHÔNG dùng flat 2D, vector, tranh minh hoạ, infographic, trừ khi TW ghi rõ yêu cầu.
+**Mỗi phim một phong cách.** Lời dặn của ứng dụng ghi phong cách TW chọn, hoặc danh sách để bạn chọn MỘT kiểu (ghi `style.id`). Phong cách là cả một ngôn ngữ: chất liệu hình, ánh sáng, nhịp cắt, kiểu chữ, màu, cách giao diện xuất hiện. Đi tới cùng với nó, đừng quay về kiểu "người thật cầm điện thoại, chữ trắng, khung điện thoại bên cạnh" cho mọi phim. Chữ và đồ hoạ cũng phải theo phong cách (cắt dán thì chữ lệch, màu mảng; ra mắt sản phẩm thì một từ rất lớn; tài liệu thì bảng tên nhỏ gọn).
+
+**Phim phải SỐNG: hình luôn có chuyển động thật, có chiều sâu.** Lãnh đạo đã chê bản mẫu vẽ phẳng 2D và ảnh tĩnh cho trượt, phóng. Vì vậy:
+- Cảnh kể chuyện mặc định là `ai-video`, kể cả cảnh chỉ hiện 1,5 tới 3 giây. Không tiết kiệm credit: đủ trần là được.
+- `style.look` viết theo phong cách của phim. KHÔNG dùng người vẽ phẳng 2D, vector, tranh minh hoạ, infographic có sẵn, trừ khi TW ghi rõ yêu cầu.
 - Trong cảnh phải CÓ VIỆC XẢY RA: người đi, quay lại, cười, mở cửa, bắt tay, xe chạy, mưa rơi, tóc bay, người phía sau đi lại. Không chọn khoảnh khắc đứng yên nhìn máy quay.
 - `ai-anh` chỉ làm nền mờ cho đồ hoạ. `do-hoa` thuần (nền màu + chữ) tối đa vài cảnh ngắn cho khái niệm, số liệu, tên sản phẩm cuối phim; còn lại đặt chữ lên trên video.
-- Cảnh nói về tính năng: giao diện phải sống trong thế giới của ý tưởng lớn, trên nền `ai-video`. Mỗi tính năng một cách xuất hiện: điện thoại khổng lồ dựng giữa phố như toà nhà, thẻ email bay quanh nhân vật, bong bóng chữ mọc ra từ đồ vật, giao diện trượt theo xe đang chạy (`keys`), nghiêng theo mặt bàn (`tilt`), chỉ phóng một mảnh giao diện… Bố cục "người một bên, điện thoại một bên" dùng tối đa một lần cả phim. Cần nhìn kỹ thì mờ video (`blur`).
+- Cảnh nói về tính năng: giao diện THẬT (mục 2a) phải sống trong thế giới của ý tưởng lớn, trên nền `ai-video`. Mỗi tính năng một cách xuất hiện: điện thoại khổng lồ dựng giữa phố như toà nhà, giao diện trượt theo xe đang chạy (`keys`), nghiêng theo mặt bàn (`tilt`), chỉ phóng một mảnh giao diện… Bố cục "người một bên, điện thoại một bên" dùng tối đa một lần cả phim. Cần nhìn kỹ thì mờ video (`blur`).
 - Ứng dụng đo tỷ lệ video và báo khi thiếu.
+
+### 2a. Giao diện phần mềm: PHẢI THẬT
+
+Lãnh đạo yêu cầu: **giao diện phần mềm phải giữ đúng**. TUYỆT ĐỐI không vẽ lại, không bịa màn hình, không "làm cho đẹp hơn".
+- Chỉ dùng ảnh, video giao diện trong danh sách tư liệu (TW gửi, Figma, file zip) hoặc bản quay phần mềm (`quay`). Mở xem từng ảnh, chọn đúng màn hình của đúng tính năng đang nói, đúng thứ tự thao tác thật.
+- Ở bảng phân cảnh, cảnh nào hiện giao diện thì ghi `screens`: `["tl3", "tl5"]` để TW duyệt trước màn hình nào sẽ hiện.
+- ĐƯỢC làm: lồng vào khung điện thoại, máy tính bảng, máy tính; nghiêng, xoay, phóng vào một vùng (`view`); chuyển từ màn thật này sang màn thật khác; con trỏ, chấm chạm; làm nổi một vùng (`focus`); cắt một mảng giao diện thật cho nổi ra ngoài (lớp `image` + `view`); thêm nhãn chỉ dẫn (`callout`), chữ, đồ hoạ, vật thể BÊN NGOÀI giao diện.
+- KHÔNG được: thêm nút, thẻ, biểu tượng, chữ, bong bóng chat vào trong giao diện; đổi màu, đổi bố cục; dựng thẻ email, bảng số liệu giả bên ngoài trông như màn hình phần mềm.
+- Ngoại lệ duy nhất: che dữ liệu thật (tên, email, số điện thoại) bằng dữ liệu giả cùng cỡ chữ, cùng màu, đúng chỗ; hoặc gõ chữ vào ô nhập có thật. Lớp đó ghi `"mask": true`.
+- Tính năng chưa có màn hình thật: kể bằng hành động, ẩn dụ, và ghi vào `missing` đúng màn hình cần TW gửi. Ứng dụng từ chối khung thiết bị không chiếu tư liệu thật.
 
 Nguyên tắc dựng:
 - **Thường 2 tới 5 giây đổi hình một lần**, trừ khi ý tưởng cần một cú máy dài. Câu dài thì chia nhiều cảnh quay (`shots`), mỗi cảnh quay một ý hình.
@@ -70,7 +82,7 @@ Nguyên tắc dựng:
 
 ```json
 {
-  "style": { "concept": "Cả phim là hành trình của một phong thư…", "alts": ["Ý thứ hai…", "Ý thứ ba…"],
+  "style": { "id": "mo-hinh", "concept": "Cả phim là hành trình của một phong thư…", "alts": ["Ý thứ hai…", "Ý thứ ba…"],
              "look": "Cinematic, photorealistic, anamorphic lens, teal and warm amber palette, soft volumetric light, high detail",
              "palette": ["#0b1a3a", "#1d5ce6", "#6fd3ff", "#ffffff"],
              "music": "Epic hybrid orchestral electronic, quiet mysterious opening, builds to an uplifting climax, 100 BPM" },
@@ -99,7 +111,7 @@ Nguyên tắc dựng:
 | `ai-video` | MẶC ĐỊNH: người, robot, không gian, sản phẩm trong đời thực; cả khi có chữ, khung điện thoại đặt lên trên | `prompt`, `motion`, `refs`, `blur`, `layers` |
 | `ai-anh` | Hiếm: nền mờ cho đồ hoạ | `prompt`, `refs`, `cam` |
 | `do-hoa` | Ít và ngắn: sơ đồ, số liệu, tên sản phẩm | `bg`, `layers` |
-| `man-hinh` | Giao diện phần mềm (tư liệu Figma, ảnh chụp, video quay) | `layers` có khung thiết bị, hoặc `material` để chiếu toàn khung |
+| `man-hinh` | Giao diện phần mềm THẬT (tư liệu Figma, ảnh chụp, video quay) | `screens` + `layers` có khung thiết bị, hoặc `material` để chiếu toàn khung |
 | `tu-lieu` | Ảnh, video TW đưa, dùng nguyên | `material`, `from` (giây bắt đầu) |
 
 - Cảnh `ai-video` cũng nhận `from`: video OneAI dài tối thiểu 3 giây, cảnh ngắn hơn thì chọn đoạn có hành động chính (AI soát tự điền sau khi có video).
@@ -113,7 +125,7 @@ Khung hình 1920×1080, gốc toạ độ ở góc trên trái. Lớp sau nằm 
 
 Màu chữ mặc định là trắng: nền sáng thì phải ghi `color` (kể cả `list`, `counter`).
 
-**Trường chung**: `x`, `y`, `w`, `h`; `anchor: "center"` thì x, y là tâm; `at` (giây kể từ đầu cảnh quay, hoặc `{ "cue": "cụm từ trong lời", "off": -0.2 }`); `until`; `in`/`out`: `none|fade|up|down|left|right|pop|zoom|blur|wipe`; `inDur`, `outDur`; `rotate`, `scale`, `opacity`, `blur`; `loop`: `float|pulse|spin|drift|glow`; `shadow: true`; `radius`; `tilt: [độ nghiêng dọc, độ nghiêng ngang]` (nghiêng 3D, đẹp với khung thiết bị, 5 tới 18 độ); `keys`: `[{ "t": 0, "x": 100 }, { "t": 1.2, "x": 700, "scale": 1.1 }]` chuyển động theo mốc (x, y, w, h, scale, rotate, opacity, blur).
+**Trường chung**: `x`, `y`, `w`, `h`; `anchor: "center"` thì x, y là tâm; `at` (giây kể từ đầu cảnh quay, hoặc `{ "cue": "cụm từ trong lời", "off": -0.2 }`); `until`; `in`/`out`: `none|fade|up|down|left|right|pop|zoom|blur|wipe`; `inDur`, `outDur`; `rotate`, `scale`, `opacity`, `blur`; `loop`: `float|pulse|spin|drift|glow`; `shadow: true`; `radius`; `tilt: [độ nghiêng dọc, độ nghiêng ngang]` (nghiêng 3D, đẹp với khung thiết bị, 5 tới 18 độ; xoay dần bằng `rx`, `ry` trong `keys`); `keys`: `[{ "t": 0, "x": 100 }, { "t": 1.2, "x": 700, "scale": 1.1 }]` chuyển động theo mốc (x, y, w, h, scale, rotate, opacity, blur, rx, ry).
 
 | type | Trường riêng |
 |---|---|
@@ -124,7 +136,10 @@ Màu chữ mặc định là trắng: nền sáng thì phải ghi `color` (kể 
 | `rect` | `fill` (màu hoặc `linear-gradient(…)`), `stroke`, `strokeW` |
 | `svg` | `svg`: mã `<svg viewBox="…">…</svg>` tự vẽ (icon, sơ đồ, mũi tên, biểu đồ); `draw`: số giây tự vẽ nét. Không dùng `<image>`, `<style>`, `<script>`, `<animate>` |
 | `group` | `children` (toạ độ tính trong nhóm): gom lớp để chuyển động chung |
-| `phone` | `w` (380 tới 520), `children` vẽ trong toạ độ màn hình 390×844 (đổi bằng `screen: [rộng, cao]`) |
+| `phone` | `w` (380 tới 520), `children` vẽ trong toạ độ màn hình 390×844 (đổi bằng `screen: [rộng, cao]`); ảnh giao diện đã có sẵn khoang camera đen ở đỉnh thì ghi `notch: false` |
+| `tablet` | `w` (800 tới 1400), `children` trong toạ độ 1180×820 (đổi bằng `screen`) |
+| `callout` | nhãn chú thích có đường nối: `x`, `y` (góc nhãn), `to: [x, y]` (điểm chỉ vào), `text`, `size`, `fill` (nền nhãn), `color`, `accent` (màu đường nối). Đặt NGOÀI khung thiết bị |
+| `focus` | `x`, `y`, `w`, `h`: vùng giữ sáng, xung quanh tối đi (`dim` 0 tới 0.8), `stroke`, `radius`; đặt trong khung thiết bị thì chỉ tối trong màn hình |
 | `laptop`, `window` | `w` (900 tới 1500), `children` trong toạ độ 1440×900 (đổi bằng `screen`); `window` có `title` |
 | `cursor` | `path`: `[{ "t": 0.5, "x": 300, "y": 400 }, { "t": 1.4, "x": 620, "y": 512, "click": true }]`; `touch: true` cho điện thoại. Đặt TRONG `children` của thiết bị thì dùng toạ độ màn hình thiết bị |
 | `chat` | `messages`: `[{ "from": "me", "text": "…", "at": 0.5 }, { "from": "them", "text": "…" }]`, `avatar`, `accent`, `dark`, `size`, cần `w` |
@@ -134,9 +149,9 @@ Màu chữ mặc định là trắng: nền sáng thì phải ghi `color` (kể 
 
 `bg` của cảnh quay: `{ "fill": "#0b1a3a" }` | `{ "mesh": ["#0b1a3a", "#1d5ce6", "#6fd3ff"] }` (màu loang chuyển động) | `{ "image": "anh:c1a", "blur": 18, "dim": 0.5 }`.
 
-**Diễn màn hình phần mềm như thật** (tư liệu là ảnh Figma hoặc ảnh chụp): đặt các ảnh màn hình chồng nhau trong `children` của `phone`/`laptop` (mỗi ảnh `x: 0, y: 0`, `w`/`h` bằng `screen`), ảnh sau hiện bằng `at` + `in: "left"`/`"up"`/`"fade"` đúng lúc con trỏ bấm; thêm `cursor`, chữ `typing` đè lên ô nhập, `counter` đè lên con số, khung `rect` viền sáng quanh chỗ cần nhìn. Đặt `screen` đúng tỉ lệ ảnh. Đọc toạ độ bằng lệnh `tu-lieu` (có lưới 100 px).
+**Diễn màn hình phần mềm như thật** (tư liệu là ảnh Figma hoặc ảnh chụp): đặt các ảnh màn hình chồng nhau trong `children` của `phone`/`laptop` (mỗi ảnh `x: 0, y: 0`, `w`/`h` bằng `screen`), ảnh sau hiện bằng `at` + `in: "left"`/`"up"`/`"fade"` đúng lúc con trỏ bấm; thêm `cursor`, chữ `typing` gõ vào đúng ô nhập có thật (`"mask": true`), `focus` hoặc khung `rect` chỉ có viền quanh chỗ cần nhìn. Đặt `screen` đúng tỉ lệ ảnh. Đọc toạ độ bằng lệnh `tu-lieu` (có lưới 100 px).
 
-**Dữ liệu demo**: tên người, công ty, số tiền trên hình là dữ liệu giả hợp với câu chuyện, nhất quán cả phim. Email, số điện thoại, tên miền giả có thể trùng người thật: viết che bớt (`ha•••@congty.vn`, `09•• ••• 123`). Ảnh chụp màn hình có dữ liệu thật thì phủ lại bằng lớp nền + chữ giả, hoặc không dùng.
+**Dữ liệu demo**: tên người, công ty, số tiền trên hình là dữ liệu giả hợp với câu chuyện, nhất quán cả phim. Email, số điện thoại, tên miền giả có thể trùng người thật: viết che bớt (`ha•••@congty.vn`, `09•• ••• 123`). Ảnh chụp màn hình có dữ liệu thật thì phủ lại bằng lớp nền + chữ giả (`"mask": true`), hoặc không dùng.
 
 **Chữ trên hình**: ngắn (tối đa khoảng 8 từ), là từ khoá của câu, không chép lại cả lời đọc. Mỗi thời điểm một cụm chữ chính. Chữ trên cảnh AI phải đọc được: đặt ở vùng trống của hình, thêm `dim` hoặc viên nhãn.
 

@@ -275,6 +275,7 @@ const EXPORT = {
 };
 // nguồn phim: video quay màn hình + kịch bản/tư liệu
 const READABLE = /\.(mp4|mov|mkv|webm|avi|m4v|pdf|docx?|pptx|xlsx|xls|csv|txt|md|srt|jpe?g|png|webp)$/i;
+const ASKED = /\.zip$/i; // chỉ tải khi nơi gọi nhận zip (phim Sự kiện, PR)
 const MAX_FILES = 200;
 
 // Nhận các dạng link: /file/d/<id>, /drive/folders/<id>, open?id=<id>, docs.google.com/<loại>/d/<id>
@@ -326,7 +327,7 @@ async function fetchByApi(ref, dir, { log, signal, maxBytes, accept }) {
   for (const f of files) {
     const ex = EXPORT[f.mimeType];
     const name = safe(f.name) + (ex && !f.name.endsWith(ex[1]) ? ex[1] : '');
-    if (!ex && (f.mimeType.startsWith('application/vnd.google-apps') || !READABLE.test(name))) { log(`  bỏ qua ${f.name} (loại file chưa đọc được)`); continue; }
+    if (!ex && (f.mimeType.startsWith('application/vnd.google-apps') || !(READABLE.test(name) || (accept && ASKED.test(name) && accept(name))))) { log(`  bỏ qua ${f.name} (loại file chưa đọc được)`); continue; }
     if (accept && !accept(name)) continue; // chỉ cần một loại file (vd. đọc tên sheet: chỉ tải file kịch bản, không tải video)
     if (+f.size > maxBytes) { log(`  bỏ qua ${f.name} (quá ${Math.round(maxBytes / 2 ** 30)} GB)`); continue; }
     const dest = root.mimeType === FOLDER ? path.join(base, f.rel, name) : path.join(dir, name);

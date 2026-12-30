@@ -11,15 +11,15 @@ import { useFonts } from './fonts';
 //   Dạng dữ liệu từng lớp: skill/SANG-TAO.md mục "Lớp hình" — sửa ở đây thì sửa cả tài liệu và tools/creative/scenes.mjs (LAYERS).
 
 type Num = number;
-type Key = { t: Num; x?: Num; y?: Num; scale?: Num; rotate?: Num; opacity?: Num; blur?: Num; w?: Num; h?: Num };
+type Key = { t: Num; x?: Num; y?: Num; scale?: Num; rotate?: Num; opacity?: Num; blur?: Num; w?: Num; h?: Num; rx?: Num; ry?: Num };
 export type Layer = {
   type: string; x?: Num; y?: Num; w?: Num; h?: Num; anchor?: 'center'; at?: Num; until?: Num; in?: string; out?: string; inDur?: Num; outDur?: Num;
   rotate?: Num; scale?: Num; opacity?: Num; blur?: Num; loop?: string; keys?: Key[]; radius?: Num; shadow?: boolean | string; tilt?: [Num, Num];
   text?: string; size?: Num; weight?: Num; color?: string; align?: 'left' | 'center' | 'right'; line?: Num; split?: 'word' | 'line' | 'char'; stagger?: Num; upper?: boolean;
   mark?: { text: string; color?: string; bg?: string }[]; gradient?: string[]; fill?: string; stroke?: string; strokeW?: Num; pad?: Num; spacing?: Num;
   src?: string; fit?: 'cover' | 'contain'; view?: { t: Num; box: [Num, Num, Num, Num] }[]; from?: Num; rate?: Num; dur?: Num; circle?: boolean;
-  svg?: string; draw?: Num; children?: Layer[]; screen?: [Num, Num]; body?: string; title?: string; url?: string;
-  to?: Num; decimals?: Num; prefix?: string; suffix?: string; cps?: Num; caret?: boolean;
+  svg?: string; draw?: Num; mask?: boolean; dim?: Num; notch?: boolean; children?: Layer[]; screen?: [Num, Num]; body?: string; title?: string; url?: string;
+  to?: Num | [Num, Num]; decimals?: Num; prefix?: string; suffix?: string; cps?: Num; caret?: boolean;
   path?: { t: Num; x: Num; y: Num; click?: boolean }[]; touch?: boolean;
   messages?: { from?: 'me' | 'them'; name?: string; text: string; at?: Num; typing?: boolean }[]; avatar?: string; accent?: string; dark?: boolean;
   items?: ({ title?: string; text?: string; icon?: string; at?: Num } | string)[]; style?: string; gap?: Num;
@@ -93,7 +93,8 @@ const useMotion = (l: Layer, len: number) => {
   const r = kf(l.keys, 'rotate', t, l.rotate ?? 0) + lr;
   const b = kf(l.keys, 'blur', t, l.blur ?? 0) + a.b + z.b;
   const o = kf(l.keys, 'opacity', t, l.opacity ?? 1) * a.o * z.o * lo;
-  const tilt = l.tilt ? `perspective(2200px) rotateX(${l.tilt[0]}deg) rotateY(${l.tilt[1]}deg) ` : '';
+  const rx = kf(l.keys, 'rx', t, l.tilt?.[0] ?? 0), ry = kf(l.keys, 'ry', t, l.tilt?.[1] ?? 0); // nghiêng 3D, xoay được theo mốc
+  const tilt = rx || ry ? `perspective(2200px) rotateX(${rx}deg) rotateY(${ry}deg) ` : '';
   const style: React.CSSProperties = {
     position: 'absolute', left: x, top: y, width: w, height: h, opacity: o,
     transform: `${l.anchor === 'center' ? 'translate(-50%,-50%) ' : ''}translate(${a.x + z.x + lx}px,${a.y - z.y + ly}px) ${tilt}scale(${s}) rotate(${r}deg)`,
@@ -137,6 +138,28 @@ const TextLayer: React.FC<{ l: Layer; t: number }> = ({ l, t }) => {
         n++;
         return <span key={`${i}-${j}`} style={{ display: 'inline-block', whiteSpace: 'pre', opacity: k, transform: `translateY(${(1 - k) * size * 0.45}px)`, color: p.m?.color, background: p.m?.bg, borderRadius: p.m?.bg ? size * 0.16 : undefined, padding: p.m?.bg ? `0 ${size * 0.14}px` : undefined }}>{w}</span>;
       }))}
+    </div>
+  );
+};
+
+// ───────────── nhãn chú thích có đường nối tới một điểm (nằm ngoài giao diện, chỉ vào giao diện)
+const Callout: React.FC<{ l: Layer; t: number; x: number; y: number }> = ({ l, t, x, y }) => {
+  const s = l.size ?? 36, pad = s * 0.6, c = l.accent ?? l.stroke ?? '#ffffff', at = l.at ?? 0;
+  const text = String(l.text ?? ''), rows = text.split('\n');
+  const w = l.w ?? Math.ceil(Math.max(...rows.map((r) => r.length)) * s * 0.56 + pad * 2), h = rows.length * s * 1.3 + pad * 1.2;
+  const [px, py] = Array.isArray(l.to) ? l.to : [x, y];
+  const tx = px - x, ty = py - y; // điểm chỉ, tính từ góc nhãn
+  const sx = tx < 0 ? 0 : tx > w ? w : w / 2, sy = tx < 0 || tx > w ? h / 2 : ty < 0 ? 0 : h;
+  const mx = tx < 0 || tx > w ? (sx + tx) / 2 : sx;
+  const k = interpolate(t, [at + 0.15, at + 0.65], [0, 1], { ...clamp, easing: INOUT });
+  const d = `M${sx} ${sy} L${mx} ${sy} L${tx} ${ty}`, len = Math.abs(mx - sx) + Math.hypot(tx - mx, ty - sy);
+  return (
+    <div style={{ position: 'relative', width: w, height: h }}>
+      <svg style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }} width={1} height={1}>
+        <path d={d} fill="none" stroke={c} strokeWidth={l.strokeW ?? 4} strokeLinejoin="round" strokeDasharray={len} strokeDashoffset={len * (1 - k)} />
+        <circle cx={tx} cy={ty} r={9 * k} fill={c} /><circle cx={tx} cy={ty} r={9 + 14 * k} fill="none" stroke={c} strokeWidth={2.5} opacity={k * (0.35 + 0.35 * Math.sin(t * 4))} />
+      </svg>
+      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', textAlign: 'center', whiteSpace: 'pre-wrap', background: l.fill ?? '#ffffff', color: l.color ?? '#0f172a', borderRadius: l.radius ?? s * 0.5, fontFamily: FONT_BODY, fontWeight: l.weight ?? 700, fontSize: s, lineHeight: 1.3, boxShadow: '0 16px 44px rgba(8,15,40,.28)' }}>{text}</div>
     </div>
   );
 };
@@ -198,24 +221,25 @@ const SvgLayer: React.FC<{ l: Layer; t: number }> = ({ l, t }) => {
 
 // ───────────── khung thiết bị: lớp con vẽ trong toạ độ màn hình của thiết bị (screen: [rộng, cao])
 const Device: React.FC<{ l: Layer; len: number }> = ({ l, len }) => {
-  const phone = l.type === 'phone', laptop = l.type === 'laptop';
-  const [sw, sh] = l.screen ?? (phone ? [390, 844] : [1440, 900]);
+  const phone = l.type === 'phone', laptop = l.type === 'laptop', tablet = l.type === 'tablet';
+  const [sw, sh] = l.screen ?? (phone ? [390, 844] : tablet ? [1180, 820] : [1440, 900]);
   const w = l.w ?? (phone ? 420 : 1200);
-  const edge = phone ? w * 0.028 : laptop ? w * 0.018 : 0;
+  const edge = phone ? w * 0.028 : tablet ? w * 0.022 : laptop ? w * 0.018 : 0;
   const bar = l.type === 'window' ? Math.max(34, w * 0.032) : 0;
   const k = (w - edge * 2) / sw, sch = sh * k;
   const body = l.body ?? (phone ? '#0b1020' : '#11151f');
   const inner = (
-    <div style={{ position: 'relative', width: sw * k, height: sch, overflow: 'hidden', borderRadius: phone ? w * 0.105 : laptop ? w * 0.007 : 0, background: '#fff' }}>
+    <div style={{ position: 'relative', width: sw * k, height: sch, overflow: 'hidden', borderRadius: phone ? w * 0.105 : tablet ? w * 0.018 : laptop ? w * 0.007 : 0, background: '#fff' }}>
       <div style={{ position: 'absolute', left: 0, top: 0, width: sw, height: sh, transform: `scale(${k})`, transformOrigin: '0 0' }}><Layers list={l.children} len={len} /></div>
     </div>
   );
   if (phone) return (
     <div style={{ width: w, padding: edge, borderRadius: w * 0.13, background: `linear-gradient(145deg,#3a4256,${body} 30%,${body} 70%,#2a3142)`, boxShadow: `${shadowOf(l.shadow, SHADOW) ?? 'none'}, inset 0 0 0 ${Math.max(1, w * 0.004)}px rgba(255,255,255,.18)`, position: 'relative' }}>
       {inner}
-      <div style={{ position: 'absolute', left: '50%', top: edge + w * 0.022, width: w * 0.27, height: w * 0.068, marginLeft: -w * 0.135, borderRadius: w, background: '#05070d' }} />
+      {l.notch === false ? null : <div style={{ position: 'absolute', left: '50%', top: edge + w * 0.022, width: w * 0.27, height: w * 0.068, marginLeft: -w * 0.135, borderRadius: w, background: '#05070d' }} />}
     </div>
   );
+  if (tablet) return <div style={{ width: w, padding: edge, borderRadius: w * 0.036, background: `linear-gradient(145deg,#3a4256,${body} 30%,${body} 70%,#2a3142)`, boxShadow: `${shadowOf(l.shadow, SHADOW) ?? 'none'}, inset 0 0 0 2px rgba(255,255,255,.16)` }}>{inner}</div>;
   if (laptop) return (
     <div style={{ width: w, position: 'relative' }}>
       <div style={{ padding: edge, borderRadius: `${w * 0.018}px ${w * 0.018}px 0 0`, background: body, boxShadow: shadowOf(l.shadow, SHADOW) }}>{inner}</div>
@@ -318,15 +342,18 @@ const One: React.FC<{ l: Layer; len: number }> = ({ l, len }) => {
       return <div style={m.style}><TextLayer l={{ ...l, split: undefined, text: s.slice(0, n) + (l.caret === false ? '' : (n < s.length || Math.floor(t * 2) % 2 === 0 ? '▏' : ' ')) }} t={t} /></div>;
     }
     case 'counter': {
-      const v = interpolate(t, [m.at, m.at + (l.dur ?? 1.6)], [l.from ?? 0, l.to ?? 0], { ...clamp, easing: Easing.out(Easing.cubic) });
+      const v = interpolate(t, [m.at, m.at + (l.dur ?? 1.6)], [l.from ?? 0, typeof l.to === 'number' ? l.to : 0], { ...clamp, easing: Easing.out(Easing.cubic) });
       return <div style={m.style}><TextLayer l={{ ...l, text: `${l.prefix ?? ''}${v.toLocaleString('vi-VN', { minimumFractionDigits: l.decimals ?? 0, maximumFractionDigits: l.decimals ?? 0 })}${l.suffix ?? ''}` }} t={t} /></div>;
     }
     case 'image': case 'video':
-      return <div style={{ ...m.style, borderRadius: l.circle ? 9999 : l.radius, overflow: l.radius || l.circle || l.view ? 'hidden' : undefined, boxShadow: shadowOf(l.shadow) }}><Visual l={l} t={t} w={w} h={h} /></div>;
+      return <div style={{ ...m.style, borderRadius: l.circle ? 9999 : l.radius, overflow: l.radius || l.circle || l.view ? 'hidden' : undefined, boxShadow: shadowOf(l.shadow), outline: l.stroke ? `${l.strokeW ?? 4}px solid ${l.stroke}` : undefined }}><Visual l={l} t={t} w={w} h={h} /></div>;
     case 'rect': return <div style={{ ...m.style, background: l.fill, border: l.stroke ? `${l.strokeW ?? 3}px solid ${l.stroke}` : undefined, borderRadius: l.radius, boxShadow: shadowOf(l.shadow) }} />;
+    // làm nổi một vùng: tối phần còn lại, viền sáng quanh vùng (đặt trong khung thiết bị thì chỉ tối trong màn hình)
+    case 'focus': return <div style={{ ...m.style, borderRadius: l.radius ?? 12, boxShadow: `0 0 0 6000px rgba(5,10,24,${l.dim ?? 0.5})`, outline: l.stroke ? `${l.strokeW ?? 4}px solid ${l.stroke}` : undefined }} />;
+    case 'callout': return <div style={m.style}><Callout l={l} t={t} x={m.style.left as number} y={m.style.top as number} /></div>;
     case 'svg': return <div style={m.style}><SvgLayer l={l} t={t} /></div>;
     case 'group': return <div style={m.style}><Layers list={l.children} len={len} /></div>;
-    case 'phone': case 'laptop': case 'window': return <div style={m.style}><Device l={l} len={len} /></div>;
+    case 'phone': case 'tablet': case 'laptop': case 'window': return <div style={m.style}><Device l={l} len={len} /></div>;
     case 'cursor': return <div style={{ ...m.style, left: 0, top: 0 }}><Cursor l={l} t={t} /></div>;
     case 'chat': return <div style={m.style}><Chat l={l} t={t} /></div>;
     case 'list': return <div style={m.style}><List l={l} t={t} /></div>;
@@ -385,7 +412,7 @@ const ShotView: React.FC<{ s: Shot }> = ({ s }) => {
 };
 
 /** cảnh có khung điện thoại, máy tính (kể cả đặt trên video AI) → hiện nhãn dữ liệu minh hoạ */
-const hasDevice = (list?: Layer[]): boolean => (list ?? []).some((l) => ['phone', 'laptop', 'window'].includes(l.type) || hasDevice(l.children));
+const hasDevice = (list?: Layer[]): boolean => (list ?? []).some((l) => ['phone', 'tablet', 'laptop', 'window'].includes(l.type) || hasDevice(l.children));
 
 const SFX_FILES: Record<string, string> = { click: 'click.m4a', typing: 'typing.m4a', pop: 'pop.m4a', success: 'success.m4a', swish: 'swish.m4a' };
 

@@ -38,6 +38,7 @@ import * as versions from '../versions.mjs';
 import * as feedback from '../feedback.mjs';
 import * as attach from '../attachments.mjs';
 import { kindOf, isScenes } from '../kinds.mjs';
+import { ZIP } from '../unzip.mjs';
 import * as adGate from '../ad-gate.mjs';
 import * as voiceSample from '../voice-sample.mjs';
 import * as dictionary from '../dictionary.mjs';
@@ -389,7 +390,8 @@ on('POST', '/api/films/:slug/upload', async (req, q, m) => {
   const f0 = films.get(m.slug);
   // phim giới thiệu tính năng mới: nguồn nhận cả ảnh chụp màn hình (steps/ingest.mjs ghép thành đoạn hình tĩnh)
   const img = kind === 'source' && kindOf(f0).images;
-  if (!UPLOAD_EXT[kind].test(name) && !(img && ingest.IMAGE.test(name))) throw new HttpError(400, `File không đúng loại cho mục này (${UPLOAD_EXT[kind].source.replace(/\\\.|\(|\)|\$|\/|i$/g, '').replace(/\|/g, ', ')}${img ? ', png, jpg, webp' : ''}).`);
+  const zip = kind === 'source' && isScenes(f0) && ZIP.test(name); // Beta 30/12: TW gửi cả gói giao diện phần mềm
+  if (!UPLOAD_EXT[kind].test(name) && !zip && !(img && ingest.IMAGE.test(name))) throw new HttpError(400, `File không đúng loại cho mục này (${UPLOAD_EXT[kind].source.replace(/\\\.|\(|\)|\$|\/|i$/g, '').replace(/\|/g, ', ')}${img ? ', png, jpg, webp' : ''}${isScenes(f0) ? ', zip' : ''}).`);
   if (kind === 'script' || kind === 'source') {
     const dest = path.join(p.source, 'upload', name);
     await receive(req, dest, LIMIT[kind]);

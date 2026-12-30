@@ -272,7 +272,7 @@ Hai loại phim `su-kien` và `pr` không bám bản quay màn hình mà dựng 
 
 **Các bước của `pipeline.make`:**
 
-1. `creative/materials.mjs` gom tư liệu: ảnh/video tải lên, link Drive/Figma trong form và trong kịch bản, ảnh dán trong ô Excel (`xlsxImages`), link ẩn dưới chữ (`xlsxLinks`). Mỗi tư liệu có mã `tl1`, `tl2`…, ghi ở `source/tu-lieu/index.json`. Link không tải được thì ghi lỗi để TW thấy.
+1. `creative/materials.mjs` gom tư liệu: ảnh/video tải lên, link Drive/Figma trong form và trong kịch bản, ảnh dán trong ô Excel (`xlsxImages`), link ẩn dưới chữ (`xlsxLinks`). Mỗi tư liệu có mã `tl1`, `tl2`…, ghi ở `source/tu-lieu/index.json`. Link không tải được thì ghi lỗi để TW thấy. File `.zip` (tải lên, đường dẫn hoặc link Drive) được giải nén bằng `tools/unzip.mjs`, từng ảnh/video bên trong thành một tư liệu; zip có mật khẩu hoặc hỏng thì báo lỗi.
 2. AI (vai trò `canh`) đọc kịch bản và tư liệu, viết `storyboard.json`: cảnh, cảnh quay, nhân vật chuẩn, phần còn thiếu, câu hỏi cho TW.
 3. **Chốt 1 — duyệt bảng phân cảnh.** Phim ở trạng thái `review`. Chưa tốn credit OneAI.
 4. Đọc voice và tạo ảnh nhân vật chuẩn, ảnh từng cảnh. AI xem ảnh thật rồi đặt chữ, khung điện thoại, số liệu lên trên.
@@ -283,6 +283,8 @@ Hai loại phim `su-kien` và `pr` không bám bản quay màn hình mà dựng 
 **Quy tắc:**
 
 - Chữ, số, logo, màn hình phần mềm KHÔNG do AI tạo ảnh vẽ. Ứng dụng đặt lên trên bằng lớp hình (`remotion/Scenes.tsx`), vì AI vẽ chữ tiếng Việt sai.
+- **Giao diện phần mềm phải là giao diện THẬT** (yêu cầu của người dùng 30/12). Khung `phone`/`laptop`/`browser`/`tablet` chỉ chứa ảnh hoặc video tư liệu của TW, phủ ít nhất 90% bề ngang và 50% bề cao; bên trong chỉ thêm được con trỏ, viền khoanh, làm nổi (`focus`) và mảng che `"mask": true`. Chữ, chat, danh sách tự vẽ trong khung bị chặn (`scenes.deviceErrors`). Phần sáng tạo nằm bên ngoài: nhãn chỉ dẫn (`callout`), chữ, khung máy nghiêng (`rx`, `ry`), mảng giao diện cắt ra. Cảnh cần giao diện mà TW chưa đưa ảnh thì AI ghi vào phần còn thiếu, không tự bịa. Cảnh quay khai màn dùng ở `screens`.
+- **Mỗi phim một phong cách.** `kinds.STYLES` có 11 phong cách và "AI đề xuất" (mặc định). Khi để AI đề xuất, `director.stylesFor` bỏ phong cách của 3 phim gần nhất; AI ghi lựa chọn ở `storyboard.style.id`, đọc bằng `kinds.styleUsed`.
 - Mỗi ảnh/video có khoá = băm của mô tả + nhân vật chuẩn + độ phân giải + lần làm lại. Sửa một cảnh thì chỉ cảnh đó tạo lại; sửa nhân vật chuẩn thì mọi cảnh dùng nhân vật đó tạo lại.
 - `film.creative.cap` là trần credit của phim. Trước mỗi lượt tạo, ứng dụng cộng số đã dùng với số sắp dùng; vượt thì dừng với mã `credit-cap`, cảnh đã tạo vẫn giữ.
 - Quy định quảng cáo: PR chặn dựng, Sự kiện chỉ nhắc (`KINDS[kind].adRules`). Quét cả chữ trong khung điện thoại, danh sách, tin nhắn.

@@ -172,7 +172,7 @@ export async function pathSourceFiles(slug, { log = console.log, signal } = {}) 
   let n = 0;
   for (const s of sourcesOf(readJSON(p.film))) {
     if (s.type !== 'path' || !String(s.path ?? '').trim()) continue;
-    out.push(...await collect(s.path, driveCache(p, s.path, n++ === 0), { log, signal, what: 'nguồn quay màn hình' }));
+    out.push(...await collect(s.path, driveCache(p, s.path, n++ === 0), { log, signal, what: 'nguồn quay màn hình', ...(kindOf(readJSON(p.film)).scenes ? { accept: () => true } : {}) }));
   }
   return out;
 }

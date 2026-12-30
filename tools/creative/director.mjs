@@ -12,7 +12,7 @@ import * as assets from '../assets.mjs';
 import * as script from '../steps/script.mjs';
 import { estimate as voiceEstimate } from '../steps/voice.mjs';
 import { resolveRel } from '../attachments.mjs';
-import { kindOf, brandFor, styleOf } from '../kinds.mjs';
+import { kindOf, brandFor, styleOf, styleUsed, STYLES } from '../kinds.mjs';
 import { maskOf, maskRules } from '../mask.mjs';
 import * as feedback from '../feedback.mjs';
 import * as fixScope from '../fix-scope.mjs';
@@ -87,7 +87,8 @@ export async function check(slug, { log = () => {}, compose = false } = {}) {
     else if (d < 1.2) warnings.push(`${x.id}: chỉ hiện ${d.toFixed(1)} giây — dễ không kịp nhìn.`);
   }
   if (!String(sb.style?.concept ?? '').trim()) warnings.push('"style.concept" trống: ghi ý tưởng lớn của phim cho TW duyệt.');
-  const live = S.liveShare(r.tl.shots), need = styleOf(film)?.live ?? 0;
+  const live = S.liveShare(r.tl.shots), used = styleUsed(film, sb), need = used?.live ?? 0;
+  if (used?.id === 'ai') warnings.push(`"style.id" trống hoặc sai: ghi phong cách đã chọn (${STYLES.filter((x) => x.id !== 'ai').map((x) => x.id).join(' | ')}).`);
   if (live < need) warnings.push(`Phim mới có ${Math.round(live * 100)}% thời lượng là video chuyển động, phong cách này cần ít nhất ${Math.round(need * 100)}%: đổi "ai-anh", "do-hoa" thành "ai-video", đặt chữ và khung điện thoại lên trên video.`);
   const [min, max] = K.seconds ?? [0, 1e9];
   if (r.tl.total > max * 1.1 || r.tl.total < min * 0.75) warnings.push(`Phim dài ${r.tl.total.toFixed(0)} giây; ${K.label} thường ${min} tới ${max} giây.`);
@@ -113,21 +114,29 @@ export function absorb(slug, { source } = {}) {
 }
 
 // ───────── lời dặn AI
-/** ý tưởng các phim Sự kiện, PR gần đây trên máy: để phim mới không lặp lại */
-function pastIdeas(slug) {
+/** các phim Sự kiện, PR gần đây trên máy (mới nhất trước): ý tưởng + phong cách, để phim mới không lặp lại */
+export function pastFilms(slug) {
   const root = path.dirname(P(slug).dir);
   const rows = fs.readdirSync(root).filter((d) => d !== slug && exists(path.join(root, d, 'storyboard.json'))).flatMap((d) => {
-    try { const st = readJSON(path.join(root, d, 'storyboard.json')).style; return st?.look ? [{ at: fs.statSync(path.join(root, d, 'storyboard.json')).mtimeMs, text: one(st.concept || st.look, 300) }] : []; } catch { return []; }
+    try { const st = readJSON(path.join(root, d, 'storyboard.json')).style; return st?.look ? [{ at: fs.statSync(path.join(root, d, 'storyboard.json')).mtimeMs, text: one(st.concept || st.look, 300), style: styleUsed(readJSON(path.join(root, d, 'film.json'), {}), { style: st })?.id }] : []; } catch { return []; }
   });
-  return rows.sort((a, b) => b.at - a.at).slice(0, 8).map((x) => `- ${x.text}`).join('\n');
+  return rows.sort((a, b) => b.at - a.at).slice(0, 8);
 }
+/** phong cách AI được chọn khi TW để "AI đề xuất": bỏ các kiểu của ba phim gần nhất */
+export const stylesFor = (past) => { const used = new Set(past.map((x) => x.style).filter(Boolean).slice(0, 3)); return STYLES.filter((x) => x.id !== 'ai' && !used.has(x.id)); };
+const styleText = (film, sb, past = []) => {
+  const st = styleUsed(film, sb), row = (x) => `${x.id}: ${x.label}. ${x.desc} ${x.how} Gợi ý "style.look": ${x.look}.`;
+  if (st.id !== 'ai') return `Phong cách của phim: ${row(st)} Video chuyển động chiếm ít nhất ${Math.round(st.live * 100)}% thời lượng.`;
+  return `TW để AI chọn phong cách. Chọn MỘT kiểu hợp kịch bản này nhất, ghi id vào "style.id" (chỉ trong danh sách; các kiểu vừa dùng ở phim gần đây đã bỏ ra):\n${stylesFor(past).map((x) => `- ${row(x)} Video ít nhất ${Math.round(x.live * 100)}%.`).join('\n')}`;
+};
 const one = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-function context(slug) {
-  const p = P(slug), film = readJSON(p.film), K = kindOf(film), st = styleOf(film), m = mats.load(slug);
+function context(slug, { fresh = false } = {}) {
+  const p = P(slug), film = readJSON(p.film), K = kindOf(film), m = mats.load(slug);
   const scripts = [...fs.existsSync(path.join(p.source, 'kich-ban')) ? fs.readdirSync(path.join(p.source, 'kich-ban')).map((f) => path.join(p.source, 'kich-ban', f)) : [], ...(film.sourceFiles ?? []).filter((f) => /\.pdf$/i.test(f)), ...m.docs.map((d) => d.path)];
   const items = [...mats.mapOf(slug).values()];
   return [
-    `Phim: "${film.title}"${film.product ? ` — sản phẩm ${film.product}` : ''}. Mã phim: ${slug}. Loại phim: ${K.label}. Phong cách TW chọn: ${st.label} (${st.desc})`,
+    `Phim: "${film.title}"${film.product ? ` — sản phẩm ${film.product}` : ''}. Mã phim: ${slug}. Loại phim: ${K.label}.`,
+    styleText(film, fresh ? null : S.load(slug), pastFilms(slug)), // lập lại từ đầu thì được chọn kiểu khác
     scripts.length ? `Kịch bản, tài liệu của TW (đọc hết): ${scripts.map(rel).join(', ')}.` : 'TW không đưa file kịch bản: viết lời đọc theo cấu trúc ở mục 2 của quy chuẩn, từ tên phim và yêu cầu của TW; điều chưa chắc ghi vào "questions".',
     film.helpUrl ? `Trang tham khảo về sản phẩm (đọc bằng WebFetch): ${film.helpUrl}` : '',
     items.length ? `Tư liệu hình (dùng id trong "material"/"src"; mở ảnh bằng Read, video xem ảnh tổng hợp 12 khung):\n${items.map((x) => `- ${x.id}: ${x.kind === 'video' ? `video ${x.duration}s` : 'ảnh'} ${x.width}×${x.height} "${x.name}"${x.from ? ` (từ ${x.from})` : ''} → ${x.pending ? 'AI sẽ quay màn hình phần mềm sau khi TW duyệt phân cảnh; dùng cho cảnh "man-hinh"' : rel(x.kind === 'video' ? (x.id === 'quay' ? path.join(mats.dirOf(slug), 'quay-tong-hop.jpg') : x.sheet ?? x.path) : x.path)}`).join('\n')}` : 'Phim không có tư liệu hình nào của TW.',
@@ -147,14 +156,15 @@ export async function storyboard(slug, { log = console.log, signal } = {}) {
   const p = P(slug), film = readJSON(p.film);
   const old = exists(p.storyboard) ? path.join(p.dir, 'storyboard.cu.json') : null;
   if (old) fs.copyFileSync(p.storyboard, old);
-  const keep = exists(p.script) && readJSON(p.script, {}).source === 'tw-sua', past = pastIdeas(slug);
+  const keep = exists(p.script) && readJSON(p.script, {}).source === 'tw-sua', past = pastFilms(slug).map((x) => `- ${x.text}`).join('\n');
   const prompt = [
-    head(film), context(slug),
+    head(film), context(slug, { fresh: true }),
     `Nhiệm vụ: lập bảng phân cảnh cho cả phim, ghi vào ${rel(p.storyboard)} (ghi đè nếu đã có).
 1) Đọc hết kịch bản, xem các tư liệu hình liên quan. ${keep ? `Lời đọc TW đã sửa ở ${rel(p.script)}: giữ nguyên từng câu.` : 'Chọn đúng bản lời đọc mới nhất, giữ nguyên câu chữ của TW, tách thành cảnh.'}
 2) Làm mục 2 của quy chuẩn thật nghiêm túc: nghĩ ba ý tưởng lớn khác hẳn nhau, chọn ý táo bạo nhất mà vẫn làm được, ghi "style.concept" và "style.alts", rồi mới viết từng cảnh theo ý đó. KHÔNG làm theo khuôn mẫu phim doanh nghiệp. Viết xong, đọc lại cả bảng như người xem khó tính: cảnh nào đoán trước được, cảnh nào trông như ảnh kho thì nghĩ lại.${past ? `\nÝ tưởng đã dùng ở các phim trước, KHÔNG lặp lại (chỉ để tránh, không lấy nội dung):\n${past}` : ''}
    Không đọc storyboard.cu.json và bản dựng cũ: TW đã bỏ bản đó, làm mới từ đầu.
-3) Ở bước này chỉ cần "idea", "say", "shots" với "title", "kind", "seconds", "prompt", "motion", "refs", "material", "cue", "transition". CHƯA viết "layers" (bước sau, khi đã có ảnh và lời đọc thật); cảnh "do-hoa"/"man-hinh" tả rõ trong "title" sẽ thấy gì.
+3) Ở bước này chỉ cần "idea", "say", "shots" với "title", "kind", "seconds", "prompt", "motion", "refs", "material", "screens" (id giao diện thật sẽ hiện trong cảnh, kể cả cảnh video có đặt điện thoại lên trên), "cue", "transition". CHƯA viết "layers" (bước sau, khi đã có ảnh và lời đọc thật); cảnh "do-hoa"/"man-hinh" tả rõ trong "title" sẽ thấy gì.
+   GIAO DIỆN PHẦN MỀM PHẢI THẬT: chỉ dùng ảnh, video giao diện có trong danh sách tư liệu, đúng màn hình cho đúng tính năng đang nói (mở ra xem trước khi chọn). KHÔNG vẽ lại, không bịa màn hình. Tính năng nào chưa có màn hình thật: kể bằng hành động, ẩn dụ và ghi vào "missing" đúng màn hình TW cần gửi.
 4) Chạy "node tools/phim.mjs ${slug} check" tới khi hết lỗi; đọc cảnh báo về độ dài, credit; cảnh báo về tỷ lệ video thì PHẢI sửa cho đạt.
 Trả lời cuối cho TW đọc (tiếng Việt, dưới 120 từ): ý tưởng lớn của phim, vì sao chọn, độ dài, số cảnh; không nhắc tên file hay lệnh.`,
   ].join('\n\n');
@@ -167,7 +177,7 @@ Trả lời cuối cho TW đọc (tiếng Việt, dưới 120 từ): ý tưởng
   let c = await check(slug);
   if (c.ok && c.live < c.needLive) { // còn nhiều ảnh tĩnh, đồ hoạ: nhắc AI sửa một lần trước khi đưa TW duyệt
     log(`Mới có ${Math.round(c.live * 100)}% thời lượng là video: nhờ AI đổi thêm cảnh sang video…`);
-    await runClaude([head(film), context(slug), `Bảng phân cảnh ở ${rel(p.storyboard)} mới có ${Math.round(c.live * 100)}% thời lượng là video chuyển động; phong cách TW chọn cần ít nhất ${Math.round(c.needLive * 100)}%. Đổi các cảnh "ai-anh", "do-hoa", "man-hinh" phù hợp thành "ai-video" với "prompt" và "motion" cụ thể (chữ, khung điện thoại đặt lên trên video ở bước sau). Giữ nguyên lời đọc, mã cảnh, thứ tự cảnh. Chạy "node tools/phim.mjs ${slug} check" tới khi hết lỗi và hết cảnh báo về tỷ lệ video.`].join('\n\n'), 'canh', opts);
+    await runClaude([head(film), context(slug), `Bảng phân cảnh ở ${rel(p.storyboard)} mới có ${Math.round(c.live * 100)}% thời lượng là video chuyển động; phong cách của phim cần ít nhất ${Math.round(c.needLive * 100)}%. Đổi các cảnh "ai-anh", "do-hoa" phù hợp thành "ai-video" với "prompt" và "motion" cụ thể (chữ, khung điện thoại đặt lên trên video ở bước sau). Giữ nguyên lời đọc, mã cảnh, thứ tự cảnh. Chạy "node tools/phim.mjs ${slug} check" tới khi hết lỗi và hết cảnh báo về tỷ lệ video.`].join('\n\n'), 'canh', opts);
     c = await check(slug);
   }
   if (!c.ok) throw new Error(`Bảng phân cảnh còn lỗi:\n- ${c.errors.slice(0, 12).join('\n- ')}`);
@@ -198,8 +208,8 @@ export async function compose(slug, { log = console.log, signal } = {}) {
     `Bảng phân cảnh đã được TW duyệt; lời đọc và ảnh AI đã có. Các cảnh quay với độ dài thật:\n${rows.join('\n')}${refs.length ? `\nẢnh nhân vật, bối cảnh chuẩn:\n${refs.join('\n')}` : ''}`,
     `Nhiệm vụ: ${ids ? `dựng lớp hình cho các cảnh quay: ${ids.join(', ')}. KHÔNG đổi các cảnh khác.` : 'dựng lớp hình cho cả phim.'}
 1) XEM từng ảnh AI. Ảnh hỏng (tay, mặt méo; có chữ, logo, giao diện máy vẽ; sai nhân vật; không đúng ý cảnh) hoặc chưa tạo được → viết lại "prompt" (đơn giản, an toàn hơn), ứng dụng sẽ tạo lại. Ảnh đạt thì giữ nguyên "prompt", "refs": đổi một chữ là phải tạo lại, tốn credit.
-2) Cảnh "do-hoa" và "man-hinh": viết "bg", "layers", "sfx" cho đẹp như phim quảng cáo thật: bố cục rõ, chữ to, có chiều sâu, chuyển động liên tục khớp lời đọc (dùng "cue"). Màn hình phần mềm: diễn như thao tác thật (con trỏ, gõ chữ, chuyển màn, số chạy).
-3) Cảnh AI: "ai-video" có giao diện phần mềm thì đặt "phone"/"laptop" lên trên video (dùng "blur" 6 tới 14 hoặc "dim" để giao diện nổi rõ). Thêm chữ từ khoá hoặc đồ hoạ phủ khi giúp hiểu câu nói (khoảng một phần ba số cảnh, không phải cảnh nào cũng có); tránh che mặt nhân vật; đặt "cam", "dim", "transition" cho hợp nhịp.
+2) Cảnh "do-hoa" và "man-hinh": viết "bg", "layers", "sfx" cho đẹp như phim quảng cáo thật: bố cục rõ, chữ to, có chiều sâu, chuyển động liên tục khớp lời đọc (dùng "cue"). Màn hình phần mềm: chiếu đúng ảnh, video giao diện thật ở "screens"/"material", diễn bằng con trỏ, chuyển từ màn thật này sang màn thật khác, phóng vùng ("view"), "focus"; KHÔNG vẽ lại, không thêm nút, chữ, thẻ vào trong giao diện. Muốn giải thích thì đặt "callout", chữ, đồ hoạ ở ngoài khung thiết bị.
+3) Cảnh AI: "ai-video" có giao diện phần mềm thì đặt "phone"/"laptop" chiếu giao diện thật lên trên video (dùng "blur" 6 tới 14 hoặc "dim" để giao diện nổi rõ). Thêm chữ từ khoá hoặc đồ hoạ phủ khi giúp hiểu câu nói (khoảng một phần ba số cảnh, không phải cảnh nào cũng có); tránh che mặt nhân vật; đặt "cam", "dim", "transition" cho hợp nhịp.
 4) Giữ nguyên lời đọc, "kind", thứ tự cảnh, "title" mà TW đã duyệt.
 5) Chạy "node tools/phim.mjs ${slug} check" tới khi hết lỗi, rồi "stills" cho MỌI cảnh quay có lớp hình (mỗi lần 4 tới 8 ảnh, xem cả đầu và cuối cảnh nhiều chuyển động) và XEM ảnh: chữ không tràn, không đè lên nhau, không lệch khung thiết bị, đọc được trên nền. Sai thì sửa rồi xem lại.
 Trả lời cuối cho TW (dưới 80 từ): điểm nào cần TW xem kỹ khi duyệt ảnh; không nhắc tên file hay lệnh.`,
@@ -418,7 +428,7 @@ export async function info(slug) {
   const say = new Map(S.linesOf(sb, readJSON(P(slug).script, { lines: [] }).lines).map((l) => [l.id, l.text]));
   const still = (id) => { const f = path.join(S.genDir(slug), 'duyet', `${id}.jpg`); return exists(f) ? `duyet/${id}.jpg?v=${Math.round(fs.statSync(f).mtimeMs)}` : null; };
   const at = new Map((c.shots ?? []).map((x) => [x.id, x]));
-  return { ...base, look: sb.style?.look ?? '', concept: one(sb.style?.concept, 1500), alts: (Array.isArray(sb.style?.alts) ? sb.style.alts : []).map((v) => one(v, 1000)).filter(Boolean).slice(0, 4), missing: sb.missing ?? [], questions: sb.questions ?? [], errors: c.errors, warnings: c.warnings, total: c.total ?? null, credit: c.credit ?? null, edited: st.edited === true, composeNote: st.composeNote ?? '', musicError: L.store.errors.music ?? null,
+  return { ...base, look: sb.style?.look ?? '', concept: one(sb.style?.concept, 1500), styleName: (({ id, label }) => (id === 'ai' ? '' : label))(styleUsed(film, sb) ?? { id: 'ai' }), alts: (Array.isArray(sb.style?.alts) ? sb.style.alts : []).map((v) => one(v, 1000)).filter(Boolean).slice(0, 4), missing: sb.missing ?? [], questions: sb.questions ?? [], errors: c.errors, warnings: c.warnings, total: c.total ?? null, credit: c.credit ?? null, edited: st.edited === true, composeNote: st.composeNote ?? '', musicError: L.store.errors.music ?? null,
     refs: (sb.refs ?? []).map((r) => ({ id: r.id, name: r.name, type: r.type, image: r.material ? null : url(L.refOf(r.id)), material: r.material ?? null, error: L.store.errors[r.id] ?? null })),
     scenes: sb.scenes.map((s) => ({ id: s.id, idea: s.idea ?? '', say: say.get(s.id) ?? '', seconds: s.seconds ?? null, start: at.get(s.shots[0]?.id)?.start ?? null,
       shots: s.shots.map((x) => { const a = L.assetOf(x), q = at.get(x.id); return { id: x.id, kind: x.kind, title: x.title, prompt: x.prompt ?? '', motion: x.motion ?? '', refs: x.refs ?? [], material: x.material ?? null, seconds: x.seconds, length: q ? +(q.end - q.start).toFixed(1) : null, start: q?.start ?? null,

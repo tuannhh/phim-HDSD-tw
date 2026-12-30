@@ -78,5 +78,5 @@ Vue 3 SPA build bằng Vite (`npm run build:web` → `web/dist`). Máy chủ ph�
 
 - `FilmForm.vue`: chọn loại Sự kiện/PR thì hiện mục "Phong cách phim" (phong cách, trần credit, mở OneAI đăng nhập) và "Tư liệu hình" (link Figma/Drive + các nguồn sẵn có). Ẩn mục chỉ dành cho phim bám bản quay.
 - `FilmDetail.vue`: thêm tab "Phân cảnh" (`?tab=scenes`), thẻ trạng thái "Chờ duyệt".
-- `components/SceneBoard.vue`: nút duyệt hai chốt, credit, tư liệu thiếu và câu hỏi của AI, nhân vật chuẩn, từng cảnh (sửa lời, góp ý riêng, ngăn sửa cảnh quay, làm lại ảnh/video). Lời đọc sửa chưa lưu thì khoá nút duyệt.
+- `components/SceneBoard.vue`: nhãn phong cách cạnh ý tưởng của phim, nút duyệt hai chốt, credit, tư liệu thiếu và câu hỏi của AI, nhân vật chuẩn, từng cảnh (sửa lời, góp ý riêng, ngăn sửa cảnh quay, làm lại ảnh/video). Lời đọc sửa chưa lưu thì khoá nút duyệt.
 - `Settings.vue` › Kết nối: thẻ Figma.

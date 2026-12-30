@@ -144,7 +144,7 @@ defineExpose({ dirty });
 
     <!-- ý tưởng lớn: thứ TW nên duyệt trước khi xem từng cảnh -->
     <section v-if="b.concept" class="mds-card p-4" data-section="concept">
-      <h2 class="text-[16px] font-semibold">Ý tưởng của phim</h2>
+      <div class="flex items-center gap-2"><h2 class="text-[16px] font-semibold">Ý tưởng của phim</h2><MTag v-if="b.styleName" size="sm" color="info">{{ b.styleName }}</MTag></div>
       <p class="mt-2">{{ b.concept }}</p>
       <template v-if="b.alts?.length">
         <h3 class="mt-3 font-semibold">Ý tưởng khác AI đã nghĩ</h3>
