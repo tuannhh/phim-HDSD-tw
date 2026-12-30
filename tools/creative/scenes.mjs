@@ -218,7 +218,7 @@ export function layout(sb, { voiceOf, textOf, outro = 0, assetOf = () => ({}), r
       const m = x.material ? materials.get(x.material) : null;
       const as = assetOf(x);
       const media = x.kind.startsWith('ai-')
-        ? (x.kind === 'ai-video' && as.video ? { type: 'video', src: as.video.src, dur: as.video.duration, from: 0 } : as.image ? { type: 'image', src: as.image.src } : null)
+        ? (x.kind === 'ai-video' && as.video ? { type: 'video', src: as.video.src, dur: as.video.duration, from: Math.max(0, Math.min(num(x.from) ? x.from : 0, as.video.duration - dur)) } : as.image ? { type: 'image', src: as.image.src } : null)
         : m ? { type: m.kind, src: x.material, dur: m.duration, from: x.from ?? 0, w: m.width, h: m.height, fit: x.kind === 'man-hinh' ? 'contain' : 'cover' } : null;
       if (media?.type === 'video' && media.dur) {
         const have = media.dur - media.from;

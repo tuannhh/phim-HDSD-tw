@@ -102,6 +102,7 @@ Nguyên tắc dựng:
 | `man-hinh` | Giao diện phần mềm (tư liệu Figma, ảnh chụp, video quay) | `layers` có khung thiết bị, hoặc `material` để chiếu toàn khung |
 | `tu-lieu` | Ảnh, video TW đưa, dùng nguyên | `material`, `from` (giây bắt đầu) |
 
+- Cảnh `ai-video` cũng nhận `from`: video OneAI dài tối thiểu 3 giây, cảnh ngắn hơn thì chọn đoạn có hành động chính (AI soát tự điền sau khi có video).
 - `transition` (cách vào cảnh quay): `cut` (mặc định) | `fade` | `zoom` | `slide-left` | `slide-up` | `wipe` | `flash` | `blur`. Đa số dùng `cut`; dùng chuyển cảnh khi đổi ý, đổi không gian.
 - `cam`: `{ "from": 1, "to": 1.12, "x": 0.5, "y": 0.4 }` đẩy máy trên ảnh/video. `dim`: 0 tới 0.7, phủ tối để chữ đọc rõ. `blur`: 0 tới 40, làm mờ hình/video nền để giao diện nổi lên. `sound`: 0 tới 0.5, tiếng động thật của cảnh trong video AI (mặc định tắt); đặt 0.15 tới 0.3 cho cảnh có tiếng đáng nghe (phố, công trường, mưa, quán cà phê), chốt ngay từ bảng phân cảnh vì đổi từ tắt sang bật phải tạo lại video.
 - `sfx`: `[{ "name": "pop", "at": 0.4, "vol": 0.35 }]`; tên: `click`, `typing`, `pop`, `success`, `swish`.

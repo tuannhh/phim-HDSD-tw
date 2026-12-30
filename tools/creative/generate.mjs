@@ -183,7 +183,7 @@ export async function videos(slug, { log = console.log, signal, lengths = {}, id
       const sh = path.join(S.genDir(slug), `${x.id}-${key}-tong-hop.jpg`);
       await mats.sheet(r.file, v.duration, sh, { n: 6, cols: 3, w: 640 });
       ses.put(key, { kind: 'video', of: x.id, file: r.file, sheet: sh, credits: r.credits, duration: +v.duration.toFixed(2), width: v.width, height: v.height });
-      made.push({ id: x.id, key, sheet: sh });
+      made.push({ id: x.id, key, sheet: sh, duration: +v.duration.toFixed(2) });
       log(`  ✓ (${++n}/${todo.length}) ${x.id} · ${x.title}: ${v.duration.toFixed(0)} giây`);
     }, { signal, onError: (x, e) => { failed.push(x.id); ses.fail(x.id, e); log(`  ! ${x.id} · ${x.title}: ${e.message}`); } });
   } finally { ses.close(); }

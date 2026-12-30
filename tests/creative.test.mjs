@@ -179,3 +179,16 @@ test('sinh ảnh, video: lỗi mạng tự thử lại một lần; bị từ ch
   assert.deepEqual(await run({ a: ['oneai-error'], b: ['oneai-safety'], c: ['oneai-error', 'oneai-error'], d: [] }), { calls: { a: 2, b: 1, c: 2, d: 1 }, bad: ['b', 'c'] });
   await assert.rejects(run({ a: ['oneai-login'] }), /oneai-login/);
 });
+
+test('video AI dài hơn cảnh: phát từ "from", không vượt quá cuối video; không có "from" thì từ đầu', () => {
+  const start = (from) => {
+    const sb = board();
+    if (from !== undefined) sb.scenes[0].shots[0].from = from;
+    const { tl } = S.layout(sb, { voiceOf: { c1: { file: 'final/c1.wav', duration: 5 } }, textOf: { c1: sb.scenes[0].say }, outro: 2, assetOf: (x) => (x.id === 'c1a' ? { video: { src: 'gen/a.mp4', duration: 10 } } : {}) });
+    return { from: tl.shots[0].media.from, max: 10 - (tl.shots[0].end - tl.shots[0].start) };
+  };
+  assert.equal(start().from, 0);
+  assert.equal(start(1.5).from, 1.5);
+  const end = start(99);
+  assert.ok(Math.abs(end.from - end.max) < 0.01, `${end.from} / ${end.max}`);
+});

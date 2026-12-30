@@ -224,11 +224,12 @@ async function inspect(slug, made, failed, { log, signal, apply = true }) {
   const p = P(slug), film = readJSON(p.film), sb = S.load(slug);
   const out = path.join(S.genDir(slug), 'soat.json');
   fs.rmSync(out, { force: true });
-  const by = new Map(S.allShots(sb).map((x) => [x.id, x]));
+  const by = new Map(S.allShots(sb).map((x) => [x.id, x])), len = await lengthsOf(slug);
   const prompt = `Bạn soát video do AI tạo cho ${kindOf(film).role} "${film.title}". Mở (Read) TỪNG ảnh tổng hợp dưới đây; mỗi ảnh là 6 khung theo thứ tự thời gian của một video.
-${made.map((m) => `- ${m.id}: ${rel(m.sheet)} | ý cảnh: ${by.get(m.id)?.title} | chuyển động yêu cầu: ${by.get(m.id)?.motion}`).join('\n')}
+${made.map((m) => `- ${m.id}: ${rel(m.sheet)} | ý cảnh: ${by.get(m.id)?.title} | chuyển động yêu cầu: ${by.get(m.id)?.motion} | video ${m.duration}s, phim chỉ dùng ${len[m.id].toFixed(1)}s`).join('\n')}
+Phim chỉ dùng một đoạn của mỗi video: chọn "from" (giây bắt đầu, từ 0 tới độ dài video trừ phần dùng) để đoạn được dùng chứa đúng hành động chính; hành động rõ ngay từ đầu thì 0.
 ${failed.length ? `Các cảnh OneAI KHÔNG tạo được video (coi là hỏng, viết lại "motion" an toàn, đơn giản hơn):\n${failed.map((id) => `- ${id}: ${gen.store(slug).errors[id] ?? 'lỗi không rõ'} | ý cảnh: ${by.get(id)?.title} | chuyển động yêu cầu: ${by.get(id)?.motion}`).join('\n')}\n` : ''}HỎNG khi: hành động chính của cảnh KHÔNG xảy ra (đứng yên, sáu khung gần như giống nhau trong khi ý cảnh cần đi, chạy, bay, rơi…); mặt, tay, chân méo hoặc thừa; vật biến hình, tan vào nhau; nhân vật đổi mặt, đổi áo giữa chừng; có chữ, số, logo vô nghĩa nhìn thấy rõ; hình không còn đúng ý cảnh. Lỗi nhỏ khó nhận ra khi xem phim thì vẫn ĐẠT.
-Ghi ${rel(out)}: {"items":[{"id":"…","ok":true|false,"why":"lý do ngắn, tiếng Việt","motion":"nếu hỏng: mô tả chuyển động viết lại bằng tiếng Anh, chỉ MỘT hành động, tả thật cụ thể tư thế và hướng di chuyển; ảnh gốc không diễn được hành động đó thì thêm \"prompt\": mô tả ảnh viết lại"}]}. Không sửa file nào khác.`;
+Ghi ${rel(out)}: {"items":[{"id":"…","ok":true|false,"from":0,"why":"lý do ngắn, tiếng Việt","motion":"nếu hỏng: mô tả chuyển động viết lại bằng tiếng Anh, chỉ MỘT hành động, tả thật cụ thể tư thế và hướng di chuyển; ảnh gốc không diễn được hành động đó thì thêm \"prompt\": mô tả ảnh viết lại"}]}. Không sửa file nào khác.`;
   log(`AI soát ${made.length} video vừa tạo…`);
   await runClaude(prompt, 'soat', { log, signal, addDirs: addDirs(), film: slug });
   let items = [];
@@ -242,7 +243,8 @@ Ghi ${rel(out)}: {"items":[{"id":"…","ok":true|false,"why":"lý do ngắn, ti�
     if (String(x.prompt ?? '').trim()) s.prompt = String(x.prompt).slice(0, 2000);
     s.vtake = (s.vtake ?? 0) + 1;
   }
-  if (apply && redo.length) S.save(slug, sb);
+  for (const x of items) { const m = made.find((q) => q.id === x?.id), s = m && by.get(m.id); if (s && Number.isFinite(+x.from)) s.from = +Math.max(0, Math.min(+x.from, m.duration - len[m.id])).toFixed(2); }
+  S.save(slug, sb);
   return redo.map((x) => ({ id: x.id, why: String(x.why ?? '').slice(0, 200) }));
 }
 
