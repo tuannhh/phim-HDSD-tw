@@ -169,3 +169,13 @@ test('phim phải sống: đo tỷ lệ video, nhắc khi còn nhiều ảnh tĩ
   assert.ok(!/ambient sound/.test(gen.videoPrompt(sb, x)) && /ambient sound/.test(gen.videoPrompt(sb, { ...x, sound: 0.2 })));
   assert.match(S.validate({ ...sb, scenes: [{ ...sb.scenes[1], shots: [{ ...sb.scenes[1].shots[0], blur: 99 }] }] }).errors.join(), /blur/);
 });
+
+test('sinh ảnh, video: lỗi mạng tự thử lại một lần; bị từ chối nội dung thì không; hết phiên thì dừng hẳn', async () => {
+  const run = async (errors) => {
+    const calls = {}, bad = [];
+    await gen.pool(Object.keys(errors), async (id) => { calls[id] = (calls[id] ?? 0) + 1; const e = errors[id][calls[id] - 1]; if (e) throw Object.assign(new Error(e), { code: e }); }, { onError: (id) => bad.push(id), retryMs: 1 });
+    return { calls, bad };
+  };
+  assert.deepEqual(await run({ a: ['oneai-error'], b: ['oneai-safety'], c: ['oneai-error', 'oneai-error'], d: [] }), { calls: { a: 2, b: 1, c: 2, d: 1 }, bad: ['b', 'c'] });
+  await assert.rejects(run({ a: ['oneai-login'] }), /oneai-login/);
+});

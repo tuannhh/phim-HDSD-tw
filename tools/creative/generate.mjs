@@ -11,6 +11,7 @@ import * as S from './scenes.mjs';
 import * as mats from './materials.mjs';
 
 export const PARALLEL = 3;
+const RETRY_MS = 5000;
 export const CAP_DEFAULT = 2000;
 const IMAGE_RES = '2K', VIDEO_RES = '1080p';
 const storeFile = (slug) => path.join(S.genDir(slug), 'assets.json');
@@ -74,14 +75,18 @@ export function remaining(slug, sb, film, lengths = {}) {
 }
 
 const FATAL = new Set(['oneai-login', 'oneai-quota', 'credit-cap']);
+/** lỗi nhất thời (mạng, máy chủ OneAI): thử lại một lần. Bị từ chối nội dung thì không, phải viết lại mô tả */
+export const transient = (e) => !e?.aborted && !FATAL.has(e?.code) && e?.code !== 'oneai-safety' && !e?.status;
 /** chạy nhiều việc cùng lúc (tối đa PARALLEL). Lỗi của riêng một cảnh → ghi lại, làm tiếp cảnh khác; hết credit/phiên → dừng hẳn */
-async function pool(list, fn, { signal, onError }) {
+export async function pool(list, fn, { signal, onError, retryMs = RETRY_MS }) {
   let i = 0, fatal = null;
   await Promise.all(Array.from({ length: Math.min(PARALLEL, list.length) }, async () => {
     while (i < list.length && !fatal) {
       const it = list[i++];
       if (signal?.aborted) throw Object.assign(new Error('Đã dừng'), { aborted: true });
-      try { await fn(it); } catch (e) {
+      try {
+        try { await fn(it); } catch (e) { if (signal?.aborted || !transient(e)) throw e; await new Promise((r) => setTimeout(r, retryMs)); await fn(it); }
+      } catch (e) {
         if (e.aborted || signal?.aborted) throw e;
         if (FATAL.has(e.code)) { fatal = e; return; }
         onError(it, e);

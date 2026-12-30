@@ -220,50 +220,72 @@ Trả lời cuối cho TW (dưới 80 từ): điểm nào cần TW xem kỹ khi 
 }
 
 /** AI xem ảnh tổng hợp của video vừa tạo: đạt / hỏng + mô tả chuyển động viết lại. Trả mã cảnh cần làm lại. */
-async function inspect(slug, made, { log, signal }) {
+async function inspect(slug, made, failed, { log, signal, apply = true }) {
   const p = P(slug), film = readJSON(p.film), sb = S.load(slug);
   const out = path.join(S.genDir(slug), 'soat.json');
   fs.rmSync(out, { force: true });
   const by = new Map(S.allShots(sb).map((x) => [x.id, x]));
   const prompt = `Bạn soát video do AI tạo cho ${kindOf(film).role} "${film.title}". Mở (Read) TỪNG ảnh tổng hợp dưới đây; mỗi ảnh là 6 khung theo thứ tự thời gian của một video.
 ${made.map((m) => `- ${m.id}: ${rel(m.sheet)} | ý cảnh: ${by.get(m.id)?.title} | chuyển động yêu cầu: ${by.get(m.id)?.motion}`).join('\n')}
-HỎNG khi: mặt, tay, chân méo hoặc thừa; vật biến hình, tan vào nhau; nhân vật đổi mặt, đổi áo giữa chừng; có chữ, số, logo vô nghĩa nhìn thấy rõ; hình không còn đúng ý cảnh. Lỗi nhỏ khó nhận ra khi xem phim thì vẫn ĐẠT.
-Ghi ${rel(out)}: {"items":[{"id":"…","ok":true|false,"why":"lý do ngắn, tiếng Việt","motion":"nếu hỏng: mô tả chuyển động viết lại bằng tiếng Anh, đơn giản hơn"}]}. Không sửa file nào khác.`;
+${failed.length ? `Các cảnh OneAI KHÔNG tạo được video (coi là hỏng, viết lại "motion" an toàn, đơn giản hơn):\n${failed.map((id) => `- ${id}: ${gen.store(slug).errors[id] ?? 'lỗi không rõ'} | ý cảnh: ${by.get(id)?.title} | chuyển động yêu cầu: ${by.get(id)?.motion}`).join('\n')}\n` : ''}HỎNG khi: hành động chính của cảnh KHÔNG xảy ra (đứng yên, sáu khung gần như giống nhau trong khi ý cảnh cần đi, chạy, bay, rơi…); mặt, tay, chân méo hoặc thừa; vật biến hình, tan vào nhau; nhân vật đổi mặt, đổi áo giữa chừng; có chữ, số, logo vô nghĩa nhìn thấy rõ; hình không còn đúng ý cảnh. Lỗi nhỏ khó nhận ra khi xem phim thì vẫn ĐẠT.
+Ghi ${rel(out)}: {"items":[{"id":"…","ok":true|false,"why":"lý do ngắn, tiếng Việt","motion":"nếu hỏng: mô tả chuyển động viết lại bằng tiếng Anh, chỉ MỘT hành động, tả thật cụ thể tư thế và hướng di chuyển; ảnh gốc không diễn được hành động đó thì thêm \"prompt\": mô tả ảnh viết lại"}]}. Không sửa file nào khác.`;
   log(`AI soát ${made.length} video vừa tạo…`);
   await runClaude(prompt, 'soat', { log, signal, addDirs: addDirs(), film: slug });
   let items = [];
   try { items = JSON.parse(fs.readFileSync(out, 'utf8')).items ?? []; } catch { log('  ! Không đọc được kết quả soát — giữ nguyên video.'); }
-  const redo = items.filter((x) => x?.ok === false && made.some((m) => m.id === x.id));
-  for (const x of redo) {
+  const redo = items.filter((x) => x?.ok === false && (made.some((m) => m.id === x.id) || failed.includes(x.id)));
+  for (const id of failed) if (!redo.some((x) => x.id === id)) redo.push({ id, why: gen.store(slug).errors[id] ?? 'OneAI chưa tạo được video.' });
+  if (apply) for (const x of redo) { // lượt cuối không viết lại nữa: đổi mô tả là mất luôn bản video vừa tạo
     const s = sb.scenes.flatMap((q) => q.shots).find((q) => q.id === x.id);
     log(`  ↻ ${x.id}: ${x.why}`);
     if (String(x.motion ?? '').trim()) s.motion = String(x.motion).slice(0, 1200);
+    if (String(x.prompt ?? '').trim()) s.prompt = String(x.prompt).slice(0, 2000);
     s.vtake = (s.vtake ?? 0) + 1;
   }
-  if (redo.length) S.save(slug, sb);
+  if (apply && redo.length) S.save(slug, sb);
   return redo.map((x) => ({ id: x.id, why: String(x.why ?? '').slice(0, 200) }));
+}
+
+/** chữ, đồ hoạ được đặt theo ẢNH duyệt; video chạy thì người, vật dời chỗ → AI xem khung hình thật và căn lại lớp hình.
+ *  Chỉ nhận thay đổi ở layers, dim, blur của đúng các cảnh quay được giao. */
+export async function align(slug, ids, { log = console.log, signal } = {}) {
+  const sb0 = S.load(slug), list = S.allShots(sb0).filter((x) => ids.includes(x.id) && x.kind === 'ai-video' && (x.layers ?? []).length);
+  if (!list.length) return false;
+  const film = readJSON(P(slug).film), len = await lengthsOf(slug);
+  const picks = list.flatMap((x) => [0.2, 0.55, 0.92].map((k) => `${x.id}@${(len[x.id] * k).toFixed(1)}`));
+  log(`AI căn lại chữ, đồ hoạ theo video thật (${list.length} cảnh quay)…`);
+  await runClaude([head(film), context(slug),
+    `Video của các cảnh quay đã có: ${list.map((x) => `${x.id} (${len[x.id].toFixed(1)}s, ${x.title})`).join('; ')}.
+Lớp hình của các cảnh này được đặt theo ảnh tĩnh, nay người và vật trong video đã di chuyển. Nhiệm vụ: chạy "stills" với các mốc ${picks.join(' ')} (mỗi lần 6 tới 9 ảnh), XEM từng ảnh và sửa "layers", "dim", "blur" trong ${rel(P(slug).storyboard)} khi: chữ hay giao diện che mặt, che hành động chính; nhãn gắn vào vật mà vật đã đi chỗ khác (dùng "keys" cho nhãn đi theo vật, hoặc bỏ gắn, đặt ở vùng trống); chữ khó đọc trên nền mới; đồ hoạ đè lên nhau. Ổn rồi thì giữ nguyên. KHÔNG đổi "prompt", "motion", "refs", "kind", lời đọc và cảnh khác. Sửa xong chạy check, chụp lại cảnh đã sửa để xác nhận.
+Trả lời cuối: một câu tiếng Việt, đã chỉnh những cảnh nào.`].join('\n\n'), 'canh', { log, signal, addDirs: addDirs(), film: slug });
+  const now = new Map(S.allShots(S.load(slug) ?? sb0).map((x) => [x.id, x]));
+  for (const x of list) { const n = now.get(x.id); if (!n) continue; for (const f of ['layers', 'dim', 'blur']) if (n[f] === undefined) delete x[f]; else x[f] = n[f]; }
+  const before = fs.readFileSync(P(slug).storyboard, 'utf8');
+  S.save(slug, sb0);
+  const c = await check(slug, { compose: true });
+  if (!c.ok) { fs.writeFileSync(P(slug).storyboard, before); throw new Error(`Căn lại chữ theo video còn lỗi:\n- ${c.errors.slice(0, 8).join('\n- ')}`); }
+  return true;
 }
 
 /** tạo video còn thiếu, AI soát, làm lại cảnh hỏng (tối đa 2 lần); vẫn hỏng thì giữ bản cuối và ghi chú cho TW */
 export async function videos(slug, { log = console.log, signal } = {}) {
   let ids = null;
-  const notes = {};
+  const notes = {}, fresh = new Set();
   for (let round = 0; round <= 2; round++) {
     const r = await gen.videos(slug, { log, signal, lengths: await lengthsOf(slug), ids });
-    if (!r.made.length) break;
-    const redo = await inspect(slug, r.made, { log, signal });
-    for (const m of r.made) delete notes[m.id];
+    if (!r.made.length && !r.failed.length) break;
+    const redo = await inspect(slug, r.made, r.failed, { log, signal, apply: round < 2 });
+    for (const m of r.made) { delete notes[m.id]; fresh.add(m.id); }
     for (const x of redo) notes[x.id] = x.why;
     if (!redo.length) break;
     if (round === 2) { // hết lượt: dùng lại bản vừa tạo thay vì tạo mãi
-      const sb = S.load(slug);
-      for (const s of sb.scenes) for (const x of s.shots) if (redo.some((q) => q.id === x.id)) x.vtake -= 1;
-      S.save(slug, sb);
       log(`  ! ${redo.length} cảnh còn chỗ chưa đẹp sau 2 lần làm lại: ${redo.map((x) => x.id).join(', ')}. Xem phim rồi góp ý nếu cần.`);
       break;
     }
     ids = redo.map((x) => x.id);
+    await gen.images(slug, { log, signal, ids }); // cảnh được viết lại cả ảnh gốc
   }
+  await align(slug, [...fresh], { log, signal });
   setState(slug, { videoNotes: { ...(state(slug).videoNotes ?? {}), ...notes } });
 }
 
