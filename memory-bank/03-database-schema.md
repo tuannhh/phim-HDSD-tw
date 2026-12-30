@@ -82,7 +82,7 @@ Trường được chuẩn hoá trong `clean()` ở `tools/films.mjs`.
 | pronounce | { từ: cách đọc } | ≤ 200 mục. Ưu tiên khi đọc lời: cách đọc riêng của phim › từ điển chung `tu-dien.json` › từ điển có sẵn (`tools/tts/lexicon-tw.json`, `lexicon.json`) — `lexiconOf()` trong `tools/steps/script.mjs` |
 | publish | { drive, vimeo, youtube, vimeoTitle, vimeoDescription, vimeoPrivacy, youtubeTitle, youtubePrivacy, thumbMode, thumbAt, autoDescribe } | thumbMode = cách lấy thumbnail: `intro` (khung tiêu đề ở intro, mặc định) \| `frame` (giây `thumbAt`) \| `upload` \| `none`; '' ở phim cũ → `thumb.modeOf()` suy ra. intro/frame chụp lại sau mỗi lần render. autoDescribe (mặc định true): mô tả trống thì AI viết từ lời thoại trước khi tự đẩy |
 | replace | { <tên file quay cũ>: <đường dẫn file thay> } | 1.3.0: bản quay TW gửi thay khi góp ý; ingest lấy file thay cho file cùng tên. Đổi `sourcePath`/`sourceFile` trên form thì bỏ |
-| creative | { style, links, music, cap, aiLabel } | chỉ phim `su-kien`, `pr`: phong cách, link tư liệu (mỗi dòng một link), nguồn nhạc, trần credit OneAI (tối thiểu 20, mặc định 1000), ghi nhãn "Hình ảnh tạo bởi AI" |
+| creative | { style, links, music, cap, aiLabel } | chỉ phim `su-kien`, `pr`: phong cách, link tư liệu (mỗi dòng một link), nguồn nhạc, trần credit OneAI (tối thiểu 20, mặc định 2000), ghi nhãn "Hình ảnh tạo bởi AI" |
 | musicPath, video, createdAt, updatedAt | | do hệ thống ghi |
 
 **File riêng của phim Sự kiện, PR** (trong `projects/<slug>/`):

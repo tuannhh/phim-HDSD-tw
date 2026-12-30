@@ -155,3 +155,17 @@ test('nhân vật chuẩn tạo từ ảnh TW ("from"): cần ảnh thật, đ�
   assert.notEqual(gen.keys(b, img('1')).refKey.get('lan'), gen.keys(b, img('2')).refKey.get('lan'));
   assert.match(gen.refPrompt(b, b.refs[0]), /same character or object as in the reference image/);
 });
+
+test('phim phải sống: đo tỷ lệ video, nhắc khi còn nhiều ảnh tĩnh, đồ hoạ; làm mờ video nền; tiếng cảnh chỉ dặn khi bật', async () => {
+  const share = (list) => S.liveShare(list.map(([kind, d, type]) => ({ kind, start: 0, end: d, media: type ? { type } : null })));
+  assert.equal(share([['ai-video', 6, 'image'], ['do-hoa', 2], ['tu-lieu', 2, 'video']]), 0.8);
+  assert.equal(S.liveShare([]), 0);
+  const f = make('pr'), sb = board();
+  S.save(f.slug, sb);
+  lib.writeJSON(lib.P(f.slug).script, { lines: [{ id: 'c1', text: 'Mỗi ngày, kế toán phải xử lý hàng trăm chứng từ.' }] });
+  const c = await director.check(f.slug);
+  assert.ok(c.live < c.needLive && c.warnings.some((w) => /là video chuyển động/.test(w)), c.warnings.join('\n'));
+  const x = S.allShots(sb)[0];
+  assert.ok(!/ambient sound/.test(gen.videoPrompt(sb, x)) && /ambient sound/.test(gen.videoPrompt(sb, { ...x, sound: 0.2 })));
+  assert.match(S.validate({ ...sb, scenes: [{ ...sb.scenes[1], shots: [{ ...sb.scenes[1].shots[0], blur: 99 }] }] }).errors.join(), /blur/);
+});

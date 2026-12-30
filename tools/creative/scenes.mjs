@@ -103,6 +103,7 @@ export function validate(sb, { materials = new Map(), scriptIds = new Set(), att
       for (const r of x.refs ?? []) if (!refs.has(r)) errors.push(`${a}: không có nhân vật/bối cảnh "${r}" trong "refs".`);
       if (x.kind === 'tu-lieu') { if (!x.material) errors.push(`${a}: cảnh tư liệu cần "material".`); else src(x.material, a); }
       if (x.kind === 'man-hinh' && x.material) src(x.material, a);
+      if (x.blur != null && !(num(x.blur) && x.blur >= 0 && x.blur <= 40)) errors.push(`${a}: "blur" từ 0 tới 40.`);
       if (x.from != null && !(num(x.from) && x.from >= 0)) errors.push(`${a}: "from" là giây bắt đầu trong tư liệu.`);
       if (x.transition != null && !TRANSITIONS.includes(x.transition)) errors.push(`${a}: "transition" phải là ${TRANSITIONS.join(' | ')}.`);
       if (x.bg != null && (!isObj(x.bg) || badCss(x.bg.fill))) errors.push(`${a}: "bg" dạng { "fill": "…" } | { "mesh": ["#…", …] } | { "image": "…", "blur": 0–40, "dim": 0–1 }.`);
@@ -133,6 +134,13 @@ export function validate(sb, { materials = new Map(), scriptIds = new Set(), att
   const missing = [...scriptIds].filter((id) => !say.has(id));
   if (missing.length) errors.push(`Các câu lời đọc chưa có cảnh: ${missing.join(', ')}.`);
   return { errors, warnings };
+}
+
+/** tỷ lệ thời lượng (0–1) là chuyển động thật: video AI, video tư liệu, video quay phần mềm chiếu toàn khung */
+export function liveShare(shots) {
+  let live = 0, all = 0;
+  for (const x of shots ?? []) { const d = x.end - x.start; all += d; if (x.kind === 'ai-video' || x.media?.type === 'video') live += d; }
+  return all ? live / all : 0;
 }
 
 /** dự toán credit của bảng phân cảnh: { images, videos, music, total } — chưa trừ phần đã tạo */
@@ -217,7 +225,7 @@ export function layout(sb, { voiceOf, textOf, outro = 0, assetOf = () => ({}), r
         // thiếu một chút thì phát chậm lại (tối đa 25%), thiếu nhiều thì giữ khung cuối
         media.rate = have >= dur ? Math.min(+x.rate || 1, have / dur) : Math.max(0.75, have / dur);
       }
-      shots.push({ id: x.id, scene: s.id, kind: x.kind, start: +a.toFixed(3), end: +b.toFixed(3), media, cam: x.cam ?? null, bg: x.bg ? { ...x.bg, ...(x.bg.image ? { image: srcOf(x.bg.image) } : {}) } : null, dim: num(x.dim) ? x.dim : 0,
+      shots.push({ id: x.id, scene: s.id, kind: x.kind, start: +a.toFixed(3), end: +b.toFixed(3), media, cam: x.cam ?? null, bg: x.bg ? { ...x.bg, ...(x.bg.image ? { image: srcOf(x.bg.image) } : {}) } : null, dim: num(x.dim) ? x.dim : 0, blur: num(x.blur) ? x.blur : 0,
         transition: x.transition ?? (shots.length ? 'cut' : 'fade'), sound: num(x.sound) ? Math.max(0, Math.min(0.6, x.sound)) : 0, layers: (x.layers ?? []).filter(live).map(fix) });
       for (const e of x.sfx ?? []) { const at = time(e.at) ?? 0; sfx.push({ name: e.name, t: +(a + at).toFixed(3), vol: num(e.vol) ? Math.max(0, Math.min(1, e.vol)) : 0.35 }); }
     }

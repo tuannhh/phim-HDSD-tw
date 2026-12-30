@@ -119,7 +119,7 @@ function clean(input, partial = false, kind = DEFAULT_KIND) {
       style: K.styles.some((s) => s.id === x.style) ? x.style : K.styles[0].id,
       links: String(x.links ?? '').replace(/\r\n/g, '\n').trim().slice(0, 20000),
       music: ['oneai', 'file', 'none'].includes(x.music) ? x.music : 'oneai',
-      cap: Math.max(20, Math.min(20000, Math.round(+x.cap) || 1000)),
+      cap: Math.max(20, Math.min(20000, Math.round(+x.cap) || 2000)),
       aiLabel: bool(x.aiLabel, false),
     } : null;
   }

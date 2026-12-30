@@ -86,6 +86,8 @@ export async function check(slug, { log = () => {}, compose = false } = {}) {
     else if (d > 9 && x.kind !== 'man-hinh') warnings.push(`${x.id}: đứng một hình ${d.toFixed(1)} giây — nên chia thành nhiều cảnh quay.`);
     else if (d < 1.2) warnings.push(`${x.id}: chỉ hiện ${d.toFixed(1)} giây — dễ không kịp nhìn.`);
   }
+  const live = S.liveShare(r.tl.shots), need = styleOf(film)?.live ?? 0;
+  if (live < need) warnings.push(`Phim mới có ${Math.round(live * 100)}% thời lượng là video chuyển động, phong cách này cần ít nhất ${Math.round(need * 100)}%: đổi "ai-anh", "do-hoa" thành "ai-video", đặt chữ và khung điện thoại lên trên video.`);
   const [min, max] = K.seconds ?? [0, 1e9];
   if (r.tl.total > max * 1.1 || r.tl.total < min * 0.75) warnings.push(`Phim dài ${r.tl.total.toFixed(0)} giây; ${K.label} thường ${min} tới ${max} giây.`);
   for (const row of adRules.scanLines(lines)) warnings.push(`Từ ngữ quảng cáo — ${adRules.describe(row)}${K.adBlock ? ' Phim sẽ bị từ chối dựng tới khi TW sửa câu này.' : ''}`);
@@ -93,7 +95,7 @@ export async function check(slug, { log = () => {}, compose = false } = {}) {
   for (const row of screen) (K.adBlock ? errors : warnings).push(`Từ ngữ quảng cáo trên hình${K.adBlock ? ' (bắt buộc sửa)' : ''} — ${adRules.describe(row)}`);
   const credit = gen.remaining(slug, sb, film, r.lengths);
   if (credit.total + credit.spent > credit.cap) warnings.push(`Dự toán ${Math.ceil(credit.total)} credit OneAI${credit.spent ? ` (đã dùng ${credit.spent})` : ''}, vượt trần ${credit.cap} credit của phim: đổi bớt "ai-video" thành "ai-anh" hoặc "do-hoa".`);
-  return { ok: !errors.length, errors, warnings, estimated: r.est, total: +r.tl.total.toFixed(1), shots: r.tl.shots, lengths: r.lengths, credit,
+  return { ok: !errors.length, errors, warnings, estimated: r.est, live: +live.toFixed(2), needLive: need, total: +r.tl.total.toFixed(1), shots: r.tl.shots, lengths: r.lengths, credit,
     lines: r.tl.lines.map((l) => ({ ...l, src: 0 })) };
 }
 
@@ -142,15 +144,21 @@ export async function storyboard(slug, { log = console.log, signal } = {}) {
 1) Đọc hết kịch bản, xem các tư liệu hình liên quan. ${keep ? `Lời đọc TW đã sửa ở ${rel(p.script)}: giữ nguyên từng câu.` : 'Chọn đúng bản lời đọc mới nhất, giữ nguyên câu chữ của TW, tách thành cảnh.'}
 2) Nghĩ mạch hình cho cả phim trước (nhân vật, ẩn dụ xuyên suốt, bảng màu, nhịp), rồi mới viết từng cảnh. Phim này cần SÁNG TẠO: mỗi cảnh phải có ý hình riêng, cụ thể, bất ngờ mà vẫn dễ hiểu.
 3) Ở bước này chỉ cần "idea", "say", "shots" với "title", "kind", "seconds", "prompt", "motion", "refs", "material", "cue", "transition". CHƯA viết "layers" (bước sau, khi đã có ảnh và lời đọc thật); cảnh "do-hoa"/"man-hinh" tả rõ trong "title" sẽ thấy gì.
-4) Chạy "node tools/phim.mjs ${slug} check" tới khi hết lỗi; đọc cảnh báo về độ dài, credit.
+4) Chạy "node tools/phim.mjs ${slug} check" tới khi hết lỗi; đọc cảnh báo về độ dài, credit; cảnh báo về tỷ lệ video thì PHẢI sửa cho đạt.
 Trả lời cuối cho TW đọc (tiếng Việt, dưới 120 từ): ý tưởng hình của phim, độ dài, số cảnh; không nhắc tên file hay lệnh.`,
   ].join('\n\n');
   if (!keep) fs.rmSync(p.script, { force: true });
   fs.rmSync(p.storyboard, { force: true });
   log('AI đạo diễn đang đọc kịch bản và lập bảng phân cảnh…');
   let r;
-  try { r = await runClaude(prompt, 'canh', { log, signal, web: !!film.helpUrl, addDirs: addDirs(), film: slug }); } catch (e) { if (old && !exists(p.storyboard)) fs.copyFileSync(old, p.storyboard); throw e; }
-  const c = await check(slug);
+  const opts = { log, signal, web: !!film.helpUrl, addDirs: addDirs(), film: slug };
+  try { r = await runClaude(prompt, 'canh', opts); } catch (e) { if (old && !exists(p.storyboard)) fs.copyFileSync(old, p.storyboard); throw e; }
+  let c = await check(slug);
+  if (c.ok && c.live < c.needLive) { // còn nhiều ảnh tĩnh, đồ hoạ: nhắc AI sửa một lần trước khi đưa TW duyệt
+    log(`Mới có ${Math.round(c.live * 100)}% thời lượng là video: nhờ AI đổi thêm cảnh sang video…`);
+    await runClaude([head(film), context(slug), `Bảng phân cảnh ở ${rel(p.storyboard)} mới có ${Math.round(c.live * 100)}% thời lượng là video chuyển động; phong cách TW chọn cần ít nhất ${Math.round(c.needLive * 100)}%. Đổi các cảnh "ai-anh", "do-hoa", "man-hinh" phù hợp thành "ai-video" với "prompt" và "motion" cụ thể (chữ, khung điện thoại đặt lên trên video ở bước sau). Giữ nguyên lời đọc, mã cảnh, thứ tự cảnh. Chạy "node tools/phim.mjs ${slug} check" tới khi hết lỗi và hết cảnh báo về tỷ lệ video.`].join('\n\n'), 'canh', opts);
+    c = await check(slug);
+  }
   if (!c.ok) throw new Error(`Bảng phân cảnh còn lỗi:\n- ${c.errors.slice(0, 12).join('\n- ')}`);
   absorb(slug, { source: keep ? 'tw-sua' : 'tw' });
   writeJSON(path.join(p.dir, 'plan-notes.json'), { text: String(r.summary ?? '').slice(0, 4000), at: new Date().toISOString() });
@@ -180,7 +188,7 @@ export async function compose(slug, { log = console.log, signal } = {}) {
     `Nhiệm vụ: ${ids ? `dựng lớp hình cho các cảnh quay: ${ids.join(', ')}. KHÔNG đổi các cảnh khác.` : 'dựng lớp hình cho cả phim.'}
 1) XEM từng ảnh AI. Ảnh hỏng (tay, mặt méo; có chữ, logo, giao diện máy vẽ; sai nhân vật; không đúng ý cảnh) hoặc chưa tạo được → viết lại "prompt" (đơn giản, an toàn hơn), ứng dụng sẽ tạo lại. Ảnh đạt thì giữ nguyên "prompt", "refs": đổi một chữ là phải tạo lại, tốn credit.
 2) Cảnh "do-hoa" và "man-hinh": viết "bg", "layers", "sfx" cho đẹp như phim quảng cáo thật: bố cục rõ, chữ to, có chiều sâu, chuyển động liên tục khớp lời đọc (dùng "cue"). Màn hình phần mềm: diễn như thao tác thật (con trỏ, gõ chữ, chuyển màn, số chạy).
-3) Cảnh AI: thêm chữ từ khoá hoặc đồ hoạ phủ khi giúp hiểu câu nói (khoảng một phần ba số cảnh, không phải cảnh nào cũng có); tránh che mặt nhân vật; đặt "cam", "dim", "transition" cho hợp nhịp.
+3) Cảnh AI: "ai-video" có giao diện phần mềm thì đặt "phone"/"laptop" lên trên video (dùng "blur" 6 tới 14 hoặc "dim" để giao diện nổi rõ). Thêm chữ từ khoá hoặc đồ hoạ phủ khi giúp hiểu câu nói (khoảng một phần ba số cảnh, không phải cảnh nào cũng có); tránh che mặt nhân vật; đặt "cam", "dim", "transition" cho hợp nhịp.
 4) Giữ nguyên lời đọc, "kind", thứ tự cảnh, "title" mà TW đã duyệt.
 5) Chạy "node tools/phim.mjs ${slug} check" tới khi hết lỗi, rồi "stills" cho MỌI cảnh quay có lớp hình (mỗi lần 4 tới 8 ảnh, xem cả đầu và cuối cảnh nhiều chuyển động) và XEM ảnh: chữ không tràn, không đè lên nhau, không lệch khung thiết bị, đọc được trên nền. Sai thì sửa rồi xem lại.
 Trả lời cuối cho TW (dưới 80 từ): điểm nào cần TW xem kỹ khi duyệt ảnh; không nhắc tên file hay lệnh.`,

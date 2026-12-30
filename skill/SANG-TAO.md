@@ -20,7 +20,15 @@ Kịch bản thường là bảng Excel, cột đặt tên mỗi nơi một ki�
 | Mục đích | Chiếu ở hội thảo, giải thích khái niệm và tầm nhìn | Giới thiệu sản phẩm cho khách hàng |
 | Mạch | Bối cảnh → khái niệm → ứng dụng vào nghiệp vụ → tầm nhìn | Khó khăn → giải pháp → tính năng nổi bật → mời trải nghiệm |
 | Độ dài | 1 phút 30 giây tới 7 phút | 1 tới 2 phút |
-| Chất hình | Điện ảnh, viễn tưởng; ẩn dụ mạnh; màn hình lớn nên chữ to | Gần gũi, sáng, nhịp nhanh; giao diện thật trong khung điện thoại, laptop |
+| Chất hình | Video điện ảnh, viễn tưởng; ẩn dụ mạnh; màn hình lớn nên chữ to | Như phim quảng cáo quay thật: người thật, sáng, nhịp nhanh; giao diện trong khung điện thoại, laptop nổi trên cảnh quay |
+
+**Phim phải SỐNG: phần lớn thời lượng là video có chuyển động thật.** Lãnh đạo đã chê bản mẫu vẽ phẳng 2D và ảnh tĩnh cho trượt, phóng. Vì vậy:
+- Mặc định mọi cảnh là `ai-video`, kể cả cảnh chỉ hiện 1,5 tới 3 giây. Không tiết kiệm credit: đủ trần là được.
+- `style.look` là hình quay thật (`Photorealistic live-action commercial, shot on a full-frame cinema camera…`), hoặc 3D điện ảnh khi TW chọn phong cách "Thế giới 3D". KHÔNG dùng flat 2D, vector, tranh minh hoạ, infographic, trừ khi TW ghi rõ yêu cầu.
+- Trong cảnh phải CÓ VIỆC XẢY RA: người đi, quay lại, cười, mở cửa, bắt tay, xe chạy, mưa rơi, tóc bay, người phía sau đi lại. Không chọn khoảnh khắc đứng yên nhìn máy quay.
+- `ai-anh` chỉ làm nền mờ cho đồ hoạ. `do-hoa` thuần (nền màu + chữ) tối đa vài cảnh ngắn cho khái niệm, số liệu, tên sản phẩm cuối phim; còn lại đặt chữ lên trên video.
+- Cảnh nói về tính năng: `ai-video` nhân vật đang dùng điện thoại, máy tính trong tình huống thật, lớp `phone`/`laptop` nổi lên một bên khung. Có thể mờ video (`blur`) khi cần nhìn kỹ giao diện. `man-hinh` trên nền màu chỉ khi cần phóng rất to một chi tiết.
+- Ứng dụng đo tỷ lệ video và báo khi thiếu.
 
 Nguyên tắc dựng:
 - **Cứ 2 tới 5 giây đổi hình một lần.** Câu dài thì chia nhiều cảnh quay (`shots`), mỗi cảnh quay một ý hình.
@@ -36,11 +44,12 @@ Nguyên tắc dựng:
 
 - **TUYỆT ĐỐI không để hình AI chứa chữ, số, logo, giao diện phần mềm**: máy vẽ sai chính tả. Màn hình trong cảnh thì tả là "glowing abstract shapes" hoặc quay lưng lại máy quay. Chữ và giao diện do lớp hình của ứng dụng vẽ đè lên.
 - `prompt` (ảnh): chủ thể + hành động + bối cảnh + cỡ cảnh/góc máy + ánh sáng. Ví dụ: `Medium close-up of the young accountant rubbing her eyes behind a tall pile of paper folders, late evening office, single warm desk lamp, blue city light through the window, shallow depth of field`.
-- `motion` (video): MỘT chuyển động rõ của chủ thể + một chuyển động máy. Ví dụ: `She exhales and slides one folder aside, slow push-in`. Không cắt cảnh, không biến hình phức tạp, không quá hai hành động.
+- `motion` (video): MỘT hành động rõ, bắt đầu ngay từ khung đầu + một chuyển động máy có chủ ý (đi theo nhân vật, lướt ngang, vòng quanh, đẩy nhanh, cầm tay) + hậu cảnh sống. Ví dụ: `He strides briskly through the lobby, glances at his phone and smiles, colleagues walk past behind him, smooth tracking shot moving backwards in front of him`. Không cắt cảnh, không biến hình phức tạp, không quá hai hành động.
 - Người trong phim là người Việt Nam, trang phục công sở Việt Nam hiện đại, trừ khi kịch bản yêu cầu khác.
 - Không tả người thật có tên, nhân vật phim, thương hiệu khác. Không cảnh bạo lực, y tế nhạy cảm, trẻ em gặp nguy hiểm (OneAI sẽ từ chối).
 - Không nhắc phong cách chung trong từng `prompt`: ứng dụng tự nối `style.look` vào mọi hình.
-- Video 3 tới 10 giây. Cảnh chỉ hiện dưới 3 giây hoặc gần như tĩnh thì dùng `ai-anh` (ứng dụng tự đẩy máy nhẹ), rẻ hơn video nhiều.
+- Video 3 tới 10 giây; cảnh hiện ngắn hơn 3 giây vẫn dùng `ai-video` (ứng dụng tạo 3 giây rồi cắt), hành động phải thấy ngay trong giây đầu.
+- Người trong `refs`: tả như người thật (tuổi, tóc, dáng, trang phục), thêm `natural skin texture, candid expression`.
 - Nhân vật, mascot, bối cảnh xuất hiện từ hai cảnh trở lên: khai trong `refs` rồi trỏ tới bằng `refs` của cảnh quay. Mascot, nhân vật, sản phẩm mà TW ĐÃ CÓ ẢNH (kể cả ảnh dán trong kịch bản, logo trong tư liệu) thì phải theo ảnh đó, không tự nghĩ ra hình khác:
   - ảnh chỉ có đúng nhân vật, nền gọn: `"material": "tl4"`;
   - nhân vật nằm trong ảnh có chữ, có nhiều thứ khác: `"from": "tl2"` + `prompt` tả riêng nhân vật; ứng dụng tạo ảnh chuẩn sạch từ ảnh đó.
@@ -74,14 +83,14 @@ Nguyên tắc dựng:
 
 | kind | Khi nào dùng | Trường |
 |---|---|---|
-| `ai-video` | Cảnh có người, robot, không gian, chuyển động thật | `prompt`, `motion`, `refs` |
-| `ai-anh` | Cảnh ngắn hoặc gần tĩnh, nền cho đồ hoạ | `prompt`, `refs`, `cam` |
-| `do-hoa` | Khái niệm, sơ đồ, số liệu, chữ lớn | `bg`, `layers` |
+| `ai-video` | MẶC ĐỊNH: người, robot, không gian, sản phẩm trong đời thực; cả khi có chữ, khung điện thoại đặt lên trên | `prompt`, `motion`, `refs`, `blur`, `layers` |
+| `ai-anh` | Hiếm: nền mờ cho đồ hoạ | `prompt`, `refs`, `cam` |
+| `do-hoa` | Ít và ngắn: sơ đồ, số liệu, tên sản phẩm | `bg`, `layers` |
 | `man-hinh` | Giao diện phần mềm (tư liệu Figma, ảnh chụp, video quay) | `layers` có khung thiết bị, hoặc `material` để chiếu toàn khung |
 | `tu-lieu` | Ảnh, video TW đưa, dùng nguyên | `material`, `from` (giây bắt đầu) |
 
 - `transition` (cách vào cảnh quay): `cut` (mặc định) | `fade` | `zoom` | `slide-left` | `slide-up` | `wipe` | `flash` | `blur`. Đa số dùng `cut`; dùng chuyển cảnh khi đổi ý, đổi không gian.
-- `cam`: `{ "from": 1, "to": 1.12, "x": 0.5, "y": 0.4 }` đẩy máy trên ảnh/video. `dim`: 0 tới 0.7, phủ tối để chữ đọc rõ. `sound`: 0 tới 0.5, tiếng của video AI (mặc định tắt).
+- `cam`: `{ "from": 1, "to": 1.12, "x": 0.5, "y": 0.4 }` đẩy máy trên ảnh/video. `dim`: 0 tới 0.7, phủ tối để chữ đọc rõ. `blur`: 0 tới 40, làm mờ hình/video nền để giao diện nổi lên. `sound`: 0 tới 0.5, tiếng động thật của cảnh trong video AI (mặc định tắt); đặt 0.15 tới 0.3 cho cảnh có tiếng đáng nghe (phố, công trường, mưa, quán cà phê), chốt ngay từ bảng phân cảnh vì đổi từ tắt sang bật phải tạo lại video.
 - `sfx`: `[{ "name": "pop", "at": 0.4, "vol": 0.35 }]`; tên: `click`, `typing`, `pop`, `success`, `swish`.
 
 ## 5. Lớp hình (`layers`)

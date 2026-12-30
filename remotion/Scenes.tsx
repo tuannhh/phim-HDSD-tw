@@ -28,7 +28,7 @@ export type Layer = {
 type Media = { type: 'video' | 'image'; src: string; dur?: Num; from?: Num; rate?: Num; w?: Num; h?: Num; fit?: 'cover' | 'contain' } | null;
 export type Shot = {
   id: string; scene: string; kind: string; start: Num; end: Num; media: Media; cam?: { from?: Num; to?: Num; x?: Num; y?: Num } | null;
-  bg?: { fill?: string; mesh?: string[]; image?: string; blur?: Num; dim?: Num } | null; dim?: Num; transition?: string; sound?: Num; layers: Layer[];
+  bg?: { fill?: string; mesh?: string[]; image?: string; blur?: Num; dim?: Num } | null; dim?: Num; blur?: Num; transition?: string; sound?: Num; layers: Layer[];
 };
 export type ScenesProps = {
   base: string;
@@ -368,7 +368,7 @@ const ShotView: React.FC<{ s: Shot }> = ({ s }) => {
   if (s.transition === 'slide-left') style = { transform: `translateX(${(1 - p) * 100}%)` };
   if (s.transition === 'slide-up') style = { transform: `translateY(${(1 - p) * 100}%)` };
   if (s.transition === 'wipe') style = { clipPath: `inset(0 0 0 ${(1 - p) * 100}%)` };
-  const full: React.CSSProperties = { width: '100%', height: '100%', objectFit: s.media?.fit ?? 'cover', transform: `scale(${z})`, transformOrigin: `${(cam?.x ?? 0.5) * 100}% ${(cam?.y ?? 0.5) * 100}%` };
+  const full: React.CSSProperties = { width: '100%', height: '100%', objectFit: s.media?.fit ?? 'cover', filter: s.blur ? `blur(${s.blur}px)` : undefined, transform: `scale(${s.blur ? z * 1.05 : z})`, transformOrigin: `${(cam?.x ?? 0.5) * 100}% ${(cam?.y ?? 0.5) * 100}%` };
   const plain = !s.media || s.media.fit === 'contain';
   return (
     <AbsoluteFill style={{ ...style, overflow: 'hidden' }}>
@@ -383,6 +383,9 @@ const ShotView: React.FC<{ s: Shot }> = ({ s }) => {
     </AbsoluteFill>
   );
 };
+
+/** cảnh có khung điện thoại, máy tính (kể cả đặt trên video AI) → hiện nhãn dữ liệu minh hoạ */
+const hasDevice = (list?: Layer[]): boolean => (list ?? []).some((l) => ['phone', 'laptop', 'window'].includes(l.type) || hasDevice(l.children));
 
 const SFX_FILES: Record<string, string> = { click: 'click.m4a', typing: 'typing.m4a', pop: 'pop.m4a', success: 'success.m4a', swish: 'swish.m4a' };
 
@@ -408,7 +411,7 @@ export const Scenes: React.FC<ScenesProps> = ({ tl, film, base }) => {
           const from = Math.round(s.start * fps), to = Math.round(s.end * fps);
           return <Sequence key={s.id} from={from} durationInFrames={Math.max(1, to - from + (i < shots.length - 1 && shots[i + 1].transition !== 'cut' ? Math.round(TRANS * fps) : 0))} name={s.id}><ShotView s={s} /></Sequence>;
         })}
-        {cur && film.dataTag !== false && cur.kind === 'man-hinh' && film.tag ? <Img src={url(film.tag.file)} style={{ position: 'absolute', bottom: 18, [film.tag.side]: 22, width: 150 }} /> : null}
+        {cur && film.dataTag !== false && (cur.kind === 'man-hinh' || hasDevice(cur.layers)) && film.tag ? <Img src={url(film.tag.file)} style={{ position: 'absolute', bottom: 18, [film.tag.side]: 22, width: 150 }} /> : null}
         {cur && film.aiLabel && cur.kind.startsWith('ai-') ? <div style={{ position: 'absolute', left: 32, bottom: 28, fontFamily: FONT_BODY, fontSize: 20, fontWeight: 500, color: 'rgba(255,255,255,.8)', textShadow: '0 1px 6px rgba(0,0,0,.6)' }}>Hình ảnh do AI tạo</div> : null}
         {cap ? <div style={{ position: 'absolute', left: 200, right: 200, bottom: 54, textAlign: 'center' }}><span style={{ display: 'inline-block', background: 'rgba(8,15,40,.78)', color: '#fff', fontFamily: FONT_BODY, fontWeight: 600, fontSize: 36, lineHeight: 1.4, padding: '10px 26px', borderRadius: 12 }}>{cap}</span></div> : null}
         {tl.outro > 0 ? <Sequence from={body} name="outro"><AbsoluteFill><OffthreadVideo src={url('brand/outro.mp4')} muted style={{ width: '100%', height: '100%' }} /></AbsoluteFill><Audio src={url('brand/outro_audio.wav')} /></Sequence> : null}

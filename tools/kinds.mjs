@@ -50,8 +50,9 @@ export const KINDS = {
     adWarn: true, // chữ vi phạm quy định quảng cáo chỉ nhắc, không chặn (phim chiếu nội bộ sự kiện)
     seconds: [90, 420],
     styles: [
-      { id: 'dien-anh', label: 'Điện ảnh, viễn tưởng', desc: 'Gần như toàn cảnh AI: người, robot, không gian tương lai; chữ và đồ hoạ khái niệm phủ lên.' },
-      { id: 'ket-hop', label: 'Cảnh AI kết hợp giao diện phần mềm', desc: 'Cảnh AI mở đầu và nối mạch, giữa phim là màn hình phần mềm trong khung điện thoại, máy tính.' },
+      // live: tỷ lệ thời lượng tối thiểu là video chuyển động thật (director.check nhắc khi thiếu)
+      { id: 'dien-anh', live: 0.7, label: 'Điện ảnh, viễn tưởng', desc: 'Gần như toàn video AI như phim chiếu rạp: người, robot, không gian tương lai; chữ và đồ hoạ khái niệm phủ lên.' },
+      { id: 'ket-hop', live: 0.5, label: 'Video AI kết hợp giao diện phần mềm', desc: 'Video AI mở đầu và nối mạch, giữa phim là màn hình phần mềm trong khung điện thoại, máy tính.' },
     ],
     role: 'phim chiếu sự kiện',
   },
@@ -71,8 +72,8 @@ export const KINDS = {
     adBlock: true,
     seconds: [60, 150],
     styles: [
-      { id: 'nguoi-that', label: 'Người thật (cảnh AI) và giao diện', desc: 'Câu chuyện của nhân vật như phim quảng cáo thật, xen giao diện phần mềm.' },
-      { id: 'do-hoa', label: 'Đồ hoạ chuyển động và mascot', desc: 'Khung điện thoại, máy tính, minh hoạ phẳng, chữ động; ít hoặc không có người thật.' },
+      { id: 'nguoi-that', live: 0.7, label: 'Người thật (video AI) và giao diện', desc: 'Câu chuyện của nhân vật như phim quảng cáo quay thật; giao diện phần mềm nổi trên cảnh quay.' },
+      { id: '3d', live: 0.6, label: 'Thế giới 3D và mascot', desc: 'Video 3D sinh động như phim hoạt hình chiếu rạp, có mascot dẫn chuyện; không vẽ phẳng 2D, không ảnh tĩnh.' },
     ],
     role: 'phim PR sản phẩm',
   },

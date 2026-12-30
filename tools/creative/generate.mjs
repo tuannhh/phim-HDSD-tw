@@ -11,7 +11,7 @@ import * as S from './scenes.mjs';
 import * as mats from './materials.mjs';
 
 export const PARALLEL = 3;
-export const CAP_DEFAULT = 1000;
+export const CAP_DEFAULT = 2000;
 const IMAGE_RES = '2K', VIDEO_RES = '1080p';
 const storeFile = (slug) => path.join(S.genDir(slug), 'assets.json');
 export const store = (slug) => ({ items: {}, spent: 0, errors: {}, music: null, ...readJSON(storeFile(slug), {}) });
@@ -24,7 +24,7 @@ export const CLEAN = 'No text, no letters, no numbers, no captions, no logos, no
 const one = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 export const refPrompt = (sb, r) => one(`${r.from ? `Recreate exactly the same ${r.type === 'boi-canh' ? 'location' : 'character or object'} as in the reference image (same face, head, body, colors and details), ignoring everything else around it. ` : ''}${r.prompt}. ${r.type === 'nguoi' ? 'Character reference: one person, waist-up, facing the camera, neutral expression, plain soft background.' : r.type === 'boi-canh' ? 'Empty establishing shot of the location, no people.' : 'Single subject, centered, plain soft background.'} ${sb.style?.look ?? ''}. ${CLEAN}`);
 export const imagePrompt = (sb, x) => one(`${x.prompt}. ${sb.style?.look ?? ''}. ${(x.refs ?? []).length ? 'Keep every person, mascot and place exactly the same as in the reference images. ' : ''}${CLEAN}`);
-export const videoPrompt = (sb, x) => one(`${x.motion}. Scene: ${x.prompt}. ${sb.style?.look ?? ''}. Start from the first reference image and keep the same people, clothes, objects and place. Natural, physically plausible motion, stable faces and hands, one continuous shot, no cuts. ${CLEAN}`);
+export const videoPrompt = (sb, x) => one(`${x.motion}. Scene: ${x.prompt}. ${sb.style?.look ?? ''}. Start from the first reference image and keep the same people, clothes, objects and place. Natural, physically plausible motion, stable faces and hands, one continuous shot, no cuts. ${x.sound ? 'Natural ambient sound of the place only: no speech, no singing, no music. ' : ''}${CLEAN}`);
 
 /** khoá của ảnh nhân vật chuẩn, ảnh cảnh, video cảnh (seconds: số giây gửi OneAI) */
 export function keys(sb, materials = new Map()) {

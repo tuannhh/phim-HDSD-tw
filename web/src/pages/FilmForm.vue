@@ -40,7 +40,7 @@ const saving = ref('');
 // thumbMode: intro (khung tiêu đề ở intro) | frame (giây thumbAt) | upload | none — xem tools/thumb.mjs
 const PUBLISH0 = { drive: false, vimeo: false, vimeoTitle: '', vimeoDescription: '', vimeoPrivacy: '', youtube: false, youtubeTitle: '', youtubeDescription: '', youtubePrivacy: '', youtubeChannelId: '', youtubeChannel: '', youtubePlaylists: [], thumbMode: 'intro', thumbAt: 3, autoDescribe: true };
 
-const CREATIVE0 = { style: '', links: '', music: 'oneai', cap: 1000, aiLabel: false };
+const CREATIVE0 = { style: '', links: '', music: 'oneai', cap: 2000, aiLabel: false };
 
 const form = reactive({
   kind: 'hdsd', // loại phim: chọn khi tạo, không đổi sau đó (tools/kinds.mjs) — mỗi loại một nhánh pipeline
